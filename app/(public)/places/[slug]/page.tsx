@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import type { Metadata } from 'next'
 import { getPlaceBySlug, getCategories, getDistricts } from '@/lib/queries/places'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { getSafeServerUser } from '@/lib/supabase/server'
 import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin/auth-edge'
 import { PlaceGallery } from '@/components/places/PlaceGallery'
 import { PlaceMetadata } from '@/components/places/PlaceMetadata'
@@ -83,10 +83,7 @@ function StarRating({ rating }: { rating: number }) {
 export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps) {
   const { slug } = await params
 
-  const supabase = await createSupabaseServerClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const { supabase, user } = await getSafeServerUser()
 
   const place = await getPlaceBySlug(slug, user?.id ?? null)
   if (!place) notFound()

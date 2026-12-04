@@ -1,4 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
+import { createTimedSupabaseFetch } from '@/lib/supabase/fetch';
+
+const adminFetch = createTimedSupabaseFetch({
+  authTimeoutMs: 3500,
+  readTimeoutMs: 4500,
+  writeTimeoutMs: 15000,
+  retryTransientReads: true,
+  retryTimedOutReads: true,
+  retryDelayMs: 150,
+});
 
 /**
  * Server-only privileged Supabase client for administrative operations.
@@ -16,6 +26,9 @@ export function createSupabaseAdminClient() {
   }
 
   return createClient(url, serviceKey, {
+    global: {
+      fetch: adminFetch,
+    },
     auth: {
       autoRefreshToken: false,
       persistSession: false,

@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import { Search, SlidersHorizontal } from 'lucide-react'
 import { cookies } from 'next/headers'
 import { getPlacesForCards, getPlacesForMap, getCategories, getDistricts } from '@/lib/queries/places'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { getSafeServerUser } from '@/lib/supabase/server'
 import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin/auth-edge'
 import { PlaceCardSkeleton } from '@/components/places/PlaceCard'
 import { ExploreViewSwitcher } from '@/components/places/ExploreViewSwitcher'
@@ -122,10 +122,7 @@ export default async function ExplorePage({ searchParams }: ExplorePageProps) {
   const initialSelectedSlug = params.place || undefined
 
   // Fetch auth session & admin credentials
-  const supabase = await createSupabaseServerClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const { user } = await getSafeServerUser()
   const cookieStore = await cookies()
   const adminCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value
   const { valid: isAdmin } = await verifyAdminSessionToken(adminCookie)

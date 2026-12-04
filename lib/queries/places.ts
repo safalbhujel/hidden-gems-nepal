@@ -1,4 +1,5 @@
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { cache } from 'react'
+import { unstable_cache } from 'next/cache'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { parsePostgisPoint } from '@/lib/utils/geo'
 import {
@@ -24,6 +25,15 @@ import type {
 // Uses service role server-side strictly scoped to APPROVED/PENDING statuses so
 // newly submitted places appear immediately for all viewers.
 // ─────────────────────────────────────────────────────────────────────────────
+const getUserSavedPlaceIds = cache(async (userId: string): Promise<Set<string>> => {
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase
+    .from('saved_places')
+    .select('place_id')
+    .eq('user_id', userId)
+  return new Set((data ?? []).map((row) => row.place_id))
+})
+
 export async function getPlacesForCards(
   options: GetPlacesOptions = {}
 ): Promise<PlaceCardData[]> {
@@ -85,13 +95,11 @@ export async function getPlacesForCards(
   const { column, ascending } = sortMap[sort]
   query = query.order(column, { ascending })
 
-  const [placesRes, heartsIndex, extraCommentCounts, savedRes] = await Promise.all([
+  const [placesRes, heartsIndex, extraCommentCounts, savedSet] = await Promise.all([
     query,
     getHeartIndex(),
     getExtraCommentCounts(),
-    userId
-      ? supabase.from('saved_places').select('place_id').eq('user_id', userId)
-      : Promise.resolve({ data: [] as Array<{ place_id: string }> }),
+    userId ? getUserSavedPlaceIds(userId) : Promise.resolve(new Set<string>()),
   ])
 
   if (placesRes.error) {
@@ -103,10 +111,6 @@ export async function getPlacesForCards(
     )
     return []
   }
-
-  const savedSet = new Set(
-    (savedRes.data ?? []).map((row) => row.place_id)
-  )
 
   let rows = placesRes.data ?? []
 
@@ -381,41 +385,63 @@ export async function getPlacesForMap(
 
 // ─────────────────────────────────────────────────────────────────────────────
 // getCategories
-// Fetches all active categories (for filter chips on Explore page).
+// Fetches all active categories (cached 5m; errors throw so `[]` isn't pinned).
 // ─────────────────────────────────────────────────────────────────────────────
-export async function getCategories(): Promise<Category[]> {
-  const supabase = await createSupabaseServerClient()
+const fetchCategoriesCached = unstable_cache(
+  async (): Promise<Category[]> => {
+    const supabase = createSupabaseAdminClient()
+    const { data, error } = await supabase
+      .from('categories')
+      .select('id, name, slug, description, icon, is_active')
+      .eq('is_active', true)
+      .order('name')
 
-  const { data, error } = await supabase
-    .from('categories')
-    .select('id, name, slug, description, icon, is_active')
-    .eq('is_active', true)
-    .order('name')
+    if (error) {
+      throw new Error(error.message)
+    }
 
-  if (error) {
-    console.error('[getCategories] Supabase error:', error.message)
+    return (data ?? []) as Category[]
+  },
+  ['hgn-categories'],
+  { revalidate: 300, tags: ['categories'] }
+)
+
+export const getCategories = cache(async (): Promise<Category[]> => {
+  try {
+    return await fetchCategoriesCached()
+  } catch (err) {
+    console.error('[getCategories] Supabase error:', err instanceof Error ? err.message : err)
     return []
   }
-
-  return (data ?? []) as Category[]
-}
+})
 
 // ─────────────────────────────────────────────────────────────────────────────
 // getDistricts
-// Fetches all districts with their province names (for filter dropdown).
+// Fetches all districts with their province names (cached 5m; errors throw so `[]` isn't pinned).
 // ─────────────────────────────────────────────────────────────────────────────
-export async function getDistricts(): Promise<District[]> {
-  const supabase = await createSupabaseServerClient()
+const fetchDistrictsCached = unstable_cache(
+  async (): Promise<District[]> => {
+    const supabase = createSupabaseAdminClient()
+    const { data, error } = await supabase
+      .from('districts')
+      .select('id, name, slug, province_id, provinces ( id, name )')
+      .order('name')
 
-  const { data, error } = await supabase
-    .from('districts')
-    .select('id, name, slug, province_id, provinces ( id, name )')
-    .order('name')
+    if (error) {
+      throw new Error(error.message)
+    }
 
-  if (error) {
-    console.error('[getDistricts] Supabase error:', error.message)
+    return (data ?? []) as unknown as District[]
+  },
+  ['hgn-districts'],
+  { revalidate: 300, tags: ['districts'] }
+)
+
+export const getDistricts = cache(async (): Promise<District[]> => {
+  try {
+    return await fetchDistrictsCached()
+  } catch (err) {
+    console.error('[getDistricts] Supabase error:', err instanceof Error ? err.message : err)
     return []
   }
-
-  return (data ?? []) as unknown as District[]
-}
+})

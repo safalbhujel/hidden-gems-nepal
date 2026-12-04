@@ -93,7 +93,7 @@ export function PlaceCard({
           <div className="relative aspect-[16/11] overflow-hidden bg-muted">
             <Link
               href={`/places/${place.slug}`}
-              className="block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="relative block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label={`Uncover ${place.name}`}
             >
               {hasCover ? (

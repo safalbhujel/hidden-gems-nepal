@@ -2,12 +2,14 @@
 // Server-only storage & sync helpers for place heart reactions, follow-up comments,
 // and review average recalculation. Uses SUPABASE_SERVICE_ROLE_KEY via admin client.
 
+import { cache } from 'react';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
 const BUCKET = 'place-videos';
 const HEARTS_OBJECT_PATH = '_system/place_hearts.json';
 const COMMENTS_PREFIX = '_system/comments';
 const COMMENT_COUNTS_PATH = '_system/comment_counts.json';
+const CACHE_TTL_MS = 15000;
 
 export interface ExtraPlaceComment {
   id: string;
@@ -23,6 +25,9 @@ export interface ExtraPlaceComment {
 
 type HeartsIndex = Record<string, string[]>;
 type CommentCountsIndex = Record<string, number>;
+
+let heartsMemCache: { data: HeartsIndex; expiresAt: number } | null = null;
+let commentCountsMemCache: { data: CommentCountsIndex; expiresAt: number } | null = null;
 
 async function downloadJsonObject<T>(path: string, fallback: T): Promise<T> {
   try {
@@ -54,15 +59,21 @@ async function uploadJsonObject(path: string, payload: unknown): Promise<boolean
   return true;
 }
 
-export async function getHeartIndex(): Promise<HeartsIndex> {
-  return downloadJsonObject<HeartsIndex>(HEARTS_OBJECT_PATH, {});
-}
+export const getHeartIndex = cache(async (): Promise<HeartsIndex> => {
+  if (heartsMemCache && Date.now() < heartsMemCache.expiresAt) {
+    return heartsMemCache.data;
+  }
+  const data = await downloadJsonObject<HeartsIndex>(HEARTS_OBJECT_PATH, {});
+  heartsMemCache = { data, expiresAt: Date.now() + CACHE_TTL_MS };
+  return data;
+});
 
 export async function toggleHeartInStore(
   placeId: string,
   userId: string
 ): Promise<{ liked: boolean; count: number; ok: boolean }> {
-  const index = await getHeartIndex();
+  const fresh = await downloadJsonObject<HeartsIndex>(HEARTS_OBJECT_PATH, {});
+  const index = { ...fresh };
   const current = Array.isArray(index[placeId]) ? index[placeId] : [];
   const exists = current.includes(userId);
   const updated = exists
@@ -71,6 +82,9 @@ export async function toggleHeartInStore(
 
   index[placeId] = updated;
   const ok = await uploadJsonObject(HEARTS_OBJECT_PATH, index);
+  if (ok) {
+    heartsMemCache = { data: index, expiresAt: Date.now() + CACHE_TTL_MS };
+  }
   return {
     liked: !exists,
     count: updated.length,
@@ -78,9 +92,14 @@ export async function toggleHeartInStore(
   };
 }
 
-export async function getExtraCommentCounts(): Promise<CommentCountsIndex> {
-  return downloadJsonObject<CommentCountsIndex>(COMMENT_COUNTS_PATH, {});
-}
+export const getExtraCommentCounts = cache(async (): Promise<CommentCountsIndex> => {
+  if (commentCountsMemCache && Date.now() < commentCountsMemCache.expiresAt) {
+    return commentCountsMemCache.data;
+  }
+  const data = await downloadJsonObject<CommentCountsIndex>(COMMENT_COUNTS_PATH, {});
+  commentCountsMemCache = { data, expiresAt: Date.now() + CACHE_TTL_MS };
+  return data;
+});
 
 export async function getExtraCommentsForPlace(
   placeId: string
@@ -101,9 +120,10 @@ export async function addExtraCommentForPlace(
   const savedList = await uploadJsonObject(path, updated);
   if (!savedList) return false;
 
-  const counts = await getExtraCommentCounts();
-  counts[commentItem.place_id] = updated.length;
+  const freshCounts = await downloadJsonObject<CommentCountsIndex>(COMMENT_COUNTS_PATH, {});
+  const counts = { ...freshCounts, [commentItem.place_id]: updated.length };
   await uploadJsonObject(COMMENT_COUNTS_PATH, counts);
+  commentCountsMemCache = { data: counts, expiresAt: Date.now() + CACHE_TTL_MS };
   return true;
 }
 
@@ -129,9 +149,10 @@ export async function deleteExtraCommentForPlace(
     return { deleted: false, remainingCount: existing.length };
   }
 
-  const counts = await getExtraCommentCounts();
-  counts[placeId] = updated.length;
+  const freshCounts = await downloadJsonObject<CommentCountsIndex>(COMMENT_COUNTS_PATH, {});
+  const counts = { ...freshCounts, [placeId]: updated.length };
   await uploadJsonObject(COMMENT_COUNTS_PATH, counts);
+  commentCountsMemCache = { data: counts, expiresAt: Date.now() + CACHE_TTL_MS };
   return { deleted: true, remainingCount: updated.length };
 }
 

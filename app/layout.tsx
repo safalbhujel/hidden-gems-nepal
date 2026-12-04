@@ -5,7 +5,7 @@ import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { Navbar, type NavbarUserProfile } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getSafeServerUser } from "@/lib/supabase/server";
 import { resolveUserAvatar } from "@/lib/constants/avatars";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
@@ -21,10 +21,7 @@ export const metadata: Metadata = {
 
 async function getInitialUserProfile(): Promise<NavbarUserProfile | null> {
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const { supabase, user } = await getSafeServerUser();
 
     if (!user) return null;
 

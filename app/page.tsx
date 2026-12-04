@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { SmartSearchBar } from '@/components/search/SmartSearchBar'
 import { FeaturedGemsClient } from '@/components/places/FeaturedGemsClient'
 import { getPlacesForCards, getCategories, getDistricts } from '@/lib/queries/places'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { getSafeServerUser } from '@/lib/supabase/server'
 import { resolveUserAvatar } from '@/lib/constants/avatars'
 import { CategoryIcon } from '@/components/icons/CategoryIcon'
 import { WelcomeBanner } from '@/components/home/WelcomeBanner'
@@ -39,10 +39,7 @@ interface HomePageProps {
 
 export default async function HomePage({ searchParams }: HomePageProps = {}) {
   const resolvedParams = searchParams ? await searchParams : undefined
-  const supabase = await createSupabaseServerClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const { supabase, user } = await getSafeServerUser()
 
   let username: string | null = null
   let avatarUrl: string | null = null
