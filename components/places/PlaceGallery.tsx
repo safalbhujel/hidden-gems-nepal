@@ -5,126 +5,124 @@ import Image from 'next/image'
 import { ChevronLeft, ChevronRight, ImageOff } from 'lucide-react'
 import type { PlaceImage } from '@/lib/types/places'
 import { cn } from '@/lib/utils'
+import { canOptimizePlaceImage } from '@/lib/utils/media'
 
 interface PlaceGalleryProps {
   images: PlaceImage[]
   placeName: string
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PlaceGallery
-//
-// Displays 1-6 images with:
-//  - A large hero image (current slide)
-//  - Thumbnail strip (desktop) / dot indicators (mobile)
-//  - Prev / Next arrow buttons with keyboard support
-// ─────────────────────────────────────────────────────────────────────────────
 export function PlaceGallery({ images, placeName }: PlaceGalleryProps) {
   const [activeIndex, setActiveIndex] = useState(0)
+  const [previousIndex, setPreviousIndex] = useState<number | null>(null)
+  const [request, setRequest] = useState<number | null>(null)
+  const [error, setError] = useState(false)
+  const current = images[activeIndex] ?? images[0]
+  const loading = request !== null && request !== activeIndex ? images[request] : undefined
 
-  if (images.length === 0) {
+  if (!current) {
     return (
-      <div className="flex aspect-[16/9] items-center justify-center rounded-xl bg-muted border">
-        <div className="flex flex-col items-center gap-3 text-muted-foreground">
-          <ImageOff className="h-12 w-12 opacity-40" />
-          <p className="text-sm font-medium">No images yet</p>
+      <div className="grid aspect-video place-items-center rounded-xl border bg-muted text-muted-foreground">
+        <div className="flex items-center gap-2 text-sm font-medium">
+          <ImageOff aria-hidden="true" className="size-5" /> No images yet
         </div>
       </div>
     )
   }
 
-  const prev = () => setActiveIndex((i) => (i - 1 + images.length) % images.length)
-  const next = () => setActiveIndex((i) => (i + 1) % images.length)
+  function select(index: number) {
+    setError(false)
+    setRequest(index)
+  }
 
-  const current = images[activeIndex]
+  function step(direction: -1 | 1) {
+    select(((request ?? activeIndex) + direction + images.length) % images.length)
+  }
+
+  const previous = previousIndex === null ? undefined : images[previousIndex]
+  const layers = [...new Set([previous, current, loading])].filter((photo) => photo !== undefined)
 
   return (
-    <div className="space-y-3">
-      {/* ── Hero image ──────────────────────────────────────────────────── */}
-      <div className="relative aspect-[16/9] overflow-hidden rounded-2xl bg-muted group">
-        <Image
-          key={current.image_url}
-          src={current.image_url}
-          alt={`${placeName} — photo ${activeIndex + 1}`}
-          fill
-          sizes="(max-width: 768px) 100vw, 80vw"
-          className="object-cover transition-opacity duration-300"
-          priority={activeIndex === 0}
-        />
+    <div
+      role="group"
+      aria-label={placeName + ' photo gallery'}
+      className="space-y-3"
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault()
+          step(event.key === 'ArrowRight' ? 1 : -1)
+        }
+      }}
+    >
+      <div className="relative aspect-video overflow-hidden rounded-xl bg-muted">
+        {layers.map((photo) => {
+          const waiting = loading === photo
+          const showing = current === photo
+          return (
+            <Image
+              key={photo.id}
+              src={photo.image_url}
+              alt={showing ? placeName + ' — photo ' + (activeIndex + 1) : ''}
+              fill
+              sizes="(max-width: 640px) 94vw, (max-width: 1023px) 91vw, (max-width: 1400px) 63vw, 900px"
+              unoptimized={!canOptimizePlaceImage(photo.image_url)}
+              fetchPriority={activeIndex === 0 && showing ? 'high' : undefined}
+              loading="eager"
+              className={cn('gallery-photo object-cover', showing && 'gallery-photo-active', waiting && 'gallery-photo-pending')}
+              onLoad={waiting ? () => {
+                if (request !== null) {
+                  setActiveIndex(request)
+                  setPreviousIndex(activeIndex)
+                  setRequest(null)
+                }
+              } : undefined}
+              onError={() => {
+                if (waiting) setRequest(null)
+                setError(true)
+              }}
+            />
+          )
+        })}
 
-        {/* Counter pill */}
-        {images.length > 1 && (
-          <div className="absolute top-3 right-3 bg-black/50 text-white text-xs font-semibold px-2.5 py-1 rounded-full backdrop-blur-sm select-none">
-            {activeIndex + 1} / {images.length}
-          </div>
-        )}
-
-        {/* Navigation arrows */}
         {images.length > 1 && (
           <>
-            <button
-              onClick={prev}
-              aria-label="Previous image"
-              className="absolute left-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-background/80 backdrop-blur-sm border opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity hover:bg-background"
-            >
-              <ChevronLeft className="h-5 w-5" />
+            <p className="absolute top-3 right-3 z-2 rounded-md bg-black/70 px-2.5 py-1 text-xs font-semibold text-white tabular-nums" aria-live="polite">
+              {activeIndex + 1} / {images.length}
+            </p>
+            <button type="button" onClick={() => step(-1)} aria-label="Previous image" className="gallery-arrow left-3">
+              <ChevronLeft aria-hidden="true" className="size-5" />
             </button>
-            <button
-              onClick={next}
-              aria-label="Next image"
-              className="absolute right-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-background/80 backdrop-blur-sm border opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity hover:bg-background"
-            >
-              <ChevronRight className="h-5 w-5" />
+            <button type="button" onClick={() => step(1)} aria-label="Next image" className="gallery-arrow right-3">
+              <ChevronRight aria-hidden="true" className="size-5" />
             </button>
           </>
         )}
+        {error && <p role="status" className="absolute right-3 bottom-3 left-3 z-2 rounded-md bg-black/70 px-3 py-2 text-sm text-white">This photo could not load.</p>}
       </div>
 
-      {/* ── Thumbnails (desktop) / Dots (mobile) ────────────────────────── */}
       {images.length > 1 && (
-        <>
-          {/* Thumbnails — hidden on mobile */}
-          <div className="hidden sm:flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-            {images.map((img, i) => (
-              <button
-                key={img.id}
-                onClick={() => setActiveIndex(i)}
-                aria-label={`View photo ${i + 1}`}
-                className={cn(
-                  'relative flex-shrink-0 h-16 w-24 overflow-hidden rounded-lg border-2 transition-all',
-                  i === activeIndex
-                    ? 'border-primary opacity-100'
-                    : 'border-transparent opacity-60 hover:opacity-90'
-                )}
-              >
-                <Image
-                  src={img.image_url}
-                  alt={`Thumbnail ${i + 1}`}
-                  fill
-                  sizes="96px"
-                  className="object-cover"
-                />
-              </button>
-            ))}
-          </div>
-
-          {/* Dot indicators — mobile only */}
-          <div className="flex sm:hidden justify-center gap-1.5">
-            {images.map((_, i) => (
-              <button
-                key={i}
-                onClick={() => setActiveIndex(i)}
-                aria-label={`Photo ${i + 1}`}
-                className={cn(
-                  'h-2 rounded-full transition-all duration-200',
-                  i === activeIndex
-                    ? 'w-6 bg-primary'
-                    : 'w-2 bg-muted-foreground/40 hover:bg-muted-foreground/60'
-                )}
+        <div className="flex flex-wrap justify-center gap-1 sm:justify-start sm:gap-2" aria-label="Choose a photo">
+          {images.map((photo, index) => (
+            <button
+              key={photo.id}
+              type="button"
+              onClick={() => select(index)}
+              aria-label={'View photo ' + (index + 1)}
+              aria-current={index === activeIndex ? 'true' : undefined}
+              className="gallery-thumbnail relative grid size-8 place-items-center overflow-hidden rounded-md border-2 border-transparent sm:h-16 sm:w-24 sm:aria-[current=true]:border-primary"
+            >
+              <span className={cn('size-2 rounded-full sm:hidden', index === activeIndex ? 'bg-primary' : 'bg-muted-foreground')} />
+              <Image
+                src={photo.image_url}
+                alt=""
+                fill
+                sizes="96px"
+                unoptimized={!canOptimizePlaceImage(photo.image_url)}
+                className="hidden object-cover sm:block"
               />
-            ))}
-          </div>
-        </>
+            </button>
+          ))}
+        </div>
       )}
     </div>
   )

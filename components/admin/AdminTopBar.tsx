@@ -2,7 +2,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -10,7 +10,6 @@ import {
   Bell,
   ExternalLink,
   LogOut,
-  ShieldCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { logoutAdminAction } from '@/lib/admin/auth-actions';
@@ -18,9 +17,11 @@ import { logoutAdminAction } from '@/lib/admin/auth-actions';
 interface AdminTopBarProps {
   onOpenCommandPalette: () => void;
   pendingCount?: number;
+  navigationTrigger?: React.ReactNode;
 }
 
-export function AdminTopBar({ onOpenCommandPalette, pendingCount = 0 }: AdminTopBarProps) {
+export function AdminTopBar({ onOpenCommandPalette, pendingCount = 0, navigationTrigger }: AdminTopBarProps) {
+  const notificationsButton = useRef<HTMLButtonElement>(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const [notificationsRead, setNotificationsRead] = useState(false);
 
@@ -29,9 +30,10 @@ export function AdminTopBar({ onOpenCommandPalette, pendingCount = 0 }: AdminTop
   }
 
   return (
-    <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-border/80 bg-background/95 px-4 backdrop-blur-md sm:px-6">
+    <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-border/80 bg-background px-2 sm:px-6">
       {/* ── Left: Brand & Admin Console Identifier ────────────────────── */}
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+        {navigationTrigger}
         <Link href="/admin" className="flex items-center gap-2.5">
           <Image
             src="/icons/HiddenGemsNepal_Affinity.svg"
@@ -53,23 +55,20 @@ export function AdminTopBar({ onOpenCommandPalette, pendingCount = 0 }: AdminTop
             <span className="text-xs font-bold tracking-tight text-foreground">
               Admin Console
             </span>
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
-              v1.2.0
-            </span>
           </div>
         </Link>
       </div>
 
       {/* ── Center: Global ⌘K Search Bar ──────────────────────────────── */}
-      <div className="flex flex-1 items-center justify-center px-4 max-w-lg">
+      <div className="flex min-w-0 flex-1 items-center justify-center px-2 sm:px-4 max-w-lg">
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          className="group flex h-9 w-full items-center justify-between rounded-xl border border-border/80 bg-muted/40 px-3.5 text-xs text-muted-foreground transition-all hover:border-primary/50 hover:bg-muted/70 hover:text-foreground"
+          className="group flex h-9 w-full items-center justify-between rounded-xl border border-border/80 bg-muted/40 px-3.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:bg-muted/70 hover:text-foreground"
         >
           <div className="flex items-center gap-2 truncate">
             <Search className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary transition-colors" strokeWidth={1.75} />
-            <span className="truncate">Search gems, submitters, districts, or actions...</span>
+            <span className="truncate">Search admin pages…</span>
           </div>
           <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded border border-border/80 bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground shadow-2xs">
             <span>⌘</span>K
@@ -91,7 +90,18 @@ export function AdminTopBar({ onOpenCommandPalette, pendingCount = 0 }: AdminTop
         </Link>
 
         {/* Notifications Dropdown */}
-        <div className="relative">
+        <div
+          className="relative"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setShowNotifications(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && showNotifications) {
+              setShowNotifications(false);
+              notificationsButton.current?.focus();
+            }
+          }}
+        >
           <Button
             type="button"
             variant="ghost"
@@ -101,19 +111,20 @@ export function AdminTopBar({ onOpenCommandPalette, pendingCount = 0 }: AdminTop
               if (!notificationsRead) setNotificationsRead(true);
             }}
             className="relative h-9 w-9 rounded-xl text-muted-foreground hover:text-foreground"
+            ref={notificationsButton}
             aria-label="Notifications"
+            aria-expanded={showNotifications}
           >
             <Bell className="h-4 w-4" strokeWidth={1.75} />
             {!notificationsRead && pendingCount > 0 && (
               <span className="absolute top-2 right-2 flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-500" />
               </span>
             )}
           </Button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-border/80 bg-background/98 p-3 shadow-xl backdrop-blur-xl animate-in fade-in-0 zoom-in-95 z-50">
+            <div className="fixed top-15 right-3 z-50 w-[min(20rem,calc(100vw-1.5rem))] origin-top-right rounded-xl border bg-popover p-3 shadow-lg motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 duration-150 ease-ui-out sm:absolute sm:top-full sm:right-0 sm:mt-2">
               <div className="flex items-center justify-between border-b border-border/60 pb-2 mb-2 px-1">
                 <p className="text-xs font-bold uppercase tracking-wider text-foreground">
                   Notifications
@@ -133,15 +144,6 @@ export function AdminTopBar({ onOpenCommandPalette, pendingCount = 0 }: AdminTop
                     Requires admin verification before map publishing.
                   </p>
                 </Link>
-                <div className="rounded-lg p-2 hover:bg-muted/60 transition-colors">
-                  <p className="font-semibold text-foreground flex items-center gap-1.5">
-                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-                    <span>Spatial Registry Sync Active</span>
-                  </p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    PostGIS 77 districts telemetry verified.
-                  </p>
-                </div>
               </div>
             </div>
           )}
@@ -149,7 +151,7 @@ export function AdminTopBar({ onOpenCommandPalette, pendingCount = 0 }: AdminTop
 
         {/* Admin Profile Pill */}
         <div className="flex items-center gap-2 border-l border-border/80 pl-2 sm:pl-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary font-bold text-white text-xs shadow-xs">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary font-bold text-primary-foreground text-xs shadow-xs">
             S
           </div>
           <div className="hidden lg:block text-left">

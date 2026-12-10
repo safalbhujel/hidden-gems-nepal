@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { User } from "@supabase/supabase-js";
 import { createTimedSupabaseFetch } from "@/lib/supabase/fetch";
+import { resolveUserAvatar } from "@/lib/constants/avatars";
 
 const SUPABASE_AUTH_TIMEOUT_MS = 3500;
 const fetchWithTimeout = createTimedSupabaseFetch({
@@ -84,4 +85,21 @@ export const getSafeServerUser = cache(async (): Promise<{
     console.warn("[getSafeServerUser] Falling back cleanly:", err);
     return { supabase, user: null };
   }
+});
+
+export const getServerUserProfile = cache(async () => {
+  const { supabase, user } = await getSafeServerUser();
+  if (!user) return null;
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("username, avatar_url")
+    .eq("id", user.id)
+    .maybeSingle();
+  const metadataName = user.user_metadata?.username;
+  const username = profile?.username
+    || (typeof metadataName === "string" ? metadataName : null)
+    || user.email?.split("@")[0];
+  const { avatarUrl } = resolveUserAvatar(profile?.avatar_url, user.user_metadata);
+  return username ? { username, avatarUrl } : null;
 });

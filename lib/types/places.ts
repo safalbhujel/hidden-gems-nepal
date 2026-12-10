@@ -94,9 +94,10 @@ export interface PlaceCardData {
     name: string
     slug?: string
   } | null
-  // Only the first (cover) image
+  // Keep the cover for callers that only render one image.
   cover_image_url: string | null
   image_count?: number
+  image_urls?: string[]
   // Live engagement & interaction fields
   heart_count?: number
   is_hearted?: boolean

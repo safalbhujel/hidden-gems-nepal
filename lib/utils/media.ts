@@ -24,6 +24,20 @@ export interface UploadedImageItem {
   sourceType: 'upload' | 'url';
 }
 
+export function canOptimizePlaceImage(src: string) {
+  if (src.startsWith('/') && !src.startsWith('//')) return true;
+
+  try {
+    const url = new URL(src);
+    return url.protocol === 'https:' && !url.port && (
+      url.hostname === 'images.unsplash.com' ||
+      (/\.supabase\.(co|com)$/.test(url.hostname) && url.pathname.startsWith('/storage/v1/object/public/'))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function detectPlatform(url: string): SocialPlatform {
   if (!url) return 'web';
   const lower = url.toLowerCase().trim();

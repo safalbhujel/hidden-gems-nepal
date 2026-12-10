@@ -122,8 +122,8 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
   return (
     <div className="min-h-screen bg-background">
       {/* ── Back navigation bar ──────────────────────────────────────────── */}
-      <div className="border-b bg-background/95 backdrop-blur sticky top-16 z-30">
-        <div className="container mx-auto max-w-7xl px-4 py-3 flex items-center justify-between gap-3">
+      <div className="border-b bg-background sticky top-17 z-30">
+        <div className="site-shell py-3 flex items-center justify-between gap-3">
           <Link
             href="/explore"
             className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
@@ -154,7 +154,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
         </div>
       </div>
 
-      <div className="container mx-auto max-w-7xl px-4 py-8">
+      <div className="site-shell py-8">
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-10">
           {/* ═══════════════════════════════════════════════════════
               LEFT — Main content column
@@ -162,14 +162,11 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
           <div className="space-y-8 min-w-0">
             {isPending && (
               <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 sm:p-5 flex items-start gap-3.5 text-amber-900 dark:text-amber-200">
-                <Clock className="h-5 w-5 text-amber-500 shrink-0 mt-0.5 animate-pulse" />
+                <Clock className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
                 <div className="space-y-1 text-xs sm:text-sm">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-foreground">
                       Community Submission · Under Review
-                    </span>
-                    <span className="text-[10px] bg-amber-500/20 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-semibold border border-amber-500/30">
-                      Checking Details
                     </span>
                   </div>
                   <p className="text-muted-foreground leading-relaxed text-xs">
@@ -244,7 +241,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                 )}
               </div>
 
-              <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight leading-tight">
+              <h1 className="trail-heading">
                 {place.name}
               </h1>
 

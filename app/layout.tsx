@@ -3,10 +3,9 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
-import { Navbar, type NavbarUserProfile } from "@/components/layout/navbar";
+import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
-import { getSafeServerUser } from "@/lib/supabase/server";
-import { resolveUserAvatar } from "@/lib/constants/avatars";
+import { getServerUserProfile } from "@/lib/supabase/server";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 
@@ -19,44 +18,12 @@ export const metadata: Metadata = {
   },
 };
 
-async function getInitialUserProfile(): Promise<NavbarUserProfile | null> {
-  try {
-    const { supabase, user } = await getSafeServerUser();
-
-    if (!user) return null;
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("username, avatar_url")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    const handle =
-      profile?.username ||
-      (typeof user.user_metadata?.username === "string"
-        ? user.user_metadata.username
-        : null) ||
-      user.email?.split("@")[0] ||
-      null;
-
-    if (!handle) return null;
-
-    const { avatarUrl } = resolveUserAvatar(
-      profile?.avatar_url,
-      user.user_metadata
-    );
-    return { username: handle, avatarUrl };
-  } catch {
-    return null;
-  }
-}
-
 export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const initialUserProfile = await getInitialUserProfile();
+  const initialUserProfile = await getServerUserProfile().catch(() => null);
 
   return (
     <html
@@ -71,9 +38,10 @@ export default async function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <div className="flex min-h-screen flex-col bg-background">
+          <div className="flex min-h-dvh flex-col bg-background">
+            <a className="site-skip-link" href="#main-content">Skip to content</a>
             <Navbar initialUserProfile={initialUserProfile} />
-            <main className="flex-1">{children}</main>
+            <main id="main-content" tabIndex={-1} className="flex-1">{children}</main>
             <Footer />
           </div>
         </ThemeProvider>

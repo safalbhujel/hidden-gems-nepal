@@ -45,15 +45,20 @@ import {
 } from '@/app/(auth)/actions';
 import { AvatarCropModal } from './AvatarCropModal';
 import { EditPlaceModal } from '@/components/places/EditPlaceModal';
-import type { PlaceCardData } from '@/lib/types/places';
+import type { Category, District, PlaceCardData } from '@/lib/types/places';
+import { parsePostgisPoint } from '@/lib/utils/geo';
 
-export interface SubmittedPlaceItem {
+export interface SubmittedPlaceItem extends Pick<
+  PlaceCardData,
+  'description' | 'why_special' | 'category_id' | 'district_id' | 'best_season' | 'budget' | 'travel_tips' | 'map_url'
+> {
   id: string;
   name: string;
   slug: string;
   status: string;
   hidden_score: number;
   created_at: string;
+  location?: unknown;
   districts?: { name: string } | Array<{ name: string }> | null;
   place_images?: Array<{ image_url: string; sort_order: number }>;
 }
@@ -100,6 +105,8 @@ interface ProfileDashboardProps {
   submittedPlaces: SubmittedPlaceItem[];
   savedPlaces: SavedPlaceItem[];
   reviewsCount: number;
+  categories: Category[];
+  districts: District[];
 }
 
 export function ProfileDashboard({
@@ -108,6 +115,8 @@ export function ProfileDashboard({
   submittedPlaces,
   savedPlaces,
   reviewsCount,
+  categories,
+  districts,
 }: ProfileDashboardProps) {
   const [activeTab, setActiveTab] = useState<'submissions' | 'saved' | 'badges' | 'settings'>('submissions');
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
@@ -380,17 +389,14 @@ export function ProfileDashboard({
   return (
     <div className="space-y-8">
       {/* ── Top Hero Card: Identity, Avatar & Explorer Tier ───────────────── */}
-      <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-card p-6 sm:p-8 shadow-xs">
-        {/* Ambient subtle glow */}
-        <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-primary/8 blur-3xl" />
-        <div className="pointer-events-none absolute -left-20 -bottom-20 h-64 w-64 rounded-full bg-primary/4 blur-3xl" />
+      <div className="relative rounded-xl border bg-card p-5 sm:p-8">
 
         <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-6">
           {/* Left: Avatar with Change Trigger + Handle Info */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-5">
             {/* Avatar Container with subtle interactive frame */}
             <div className="relative group shrink-0 self-start sm:self-auto">
-              <div className="relative h-24 w-24 sm:h-28 sm:w-28 overflow-hidden rounded-full ring-2 ring-primary/30 bg-muted/40 shadow-sm transition-all group-hover:ring-primary/60">
+              <div className="relative h-24 w-24 sm:h-28 sm:w-28 overflow-hidden rounded-full ring-2 ring-primary/30 bg-muted/40 shadow-sm transition-shadow group-hover:ring-primary/60">
                 <Image
                   src={currentAvatarUrl}
                   alt={handle}
@@ -404,7 +410,7 @@ export function ProfileDashboard({
                 type="button"
                 onClick={() => setIsAvatarModalOpen(true)}
                 title="Change Profile Photo"
-                className="absolute inset-0 rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[11px] font-semibold cursor-pointer backdrop-blur-xs"
+                className="absolute inset-0 rounded-full bg-black/50 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[11px] font-semibold cursor-pointer backdrop-blur-xs"
               >
                 <Camera className="h-4 w-4 mb-0.5 text-white" />
                 <span>Adjust</span>
@@ -437,11 +443,7 @@ export function ProfileDashboard({
                 </button>
                 <span className="text-xs text-muted-foreground font-medium">· Field Member</span>
               </div>
-
-              {/* Bio or default motto */}
-              <p className="text-xs sm:text-sm text-muted-foreground max-w-lg leading-relaxed pt-0.5">
-                {bioInput || 'Documenting uncrowded ridges, glacial valleys, and solitary footpaths across Nepal.'}
-              </p>
+              {bioInput && <p className="max-w-lg pt-0.5 text-sm leading-relaxed text-muted-foreground">{bioInput}</p>}
 
               {/* Quick Actions: Edit Profile & Change Avatar */}
               <div className="flex flex-wrap items-center gap-2.5 pt-1.5">
@@ -452,7 +454,7 @@ export function ProfileDashboard({
                   onClick={() => {
                     setActiveTab('settings');
                     setTimeout(() => {
-                      document.getElementById('edit-profile-section')?.scrollIntoView({ behavior: 'smooth' });
+                      document.getElementById('edit-profile-section')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
                     }, 50);
                   }}
                   className="h-8 gap-1.5 text-xs font-semibold rounded-xl bg-card hover:bg-muted border-border/80 cursor-pointer shadow-xs"
@@ -485,7 +487,7 @@ export function ProfileDashboard({
             {/* Progress bar */}
             <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
               <div
-                className="bg-gradient-to-r from-primary to-[#FF8500] h-full rounded-full transition-all duration-500"
+                className="bg-primary h-full rounded-full"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -637,7 +639,7 @@ export function ProfileDashboard({
                 return (
                   <div
                     key={place.id}
-                    className="flex flex-col rounded-2xl border border-border/80 bg-card overflow-hidden shadow-xs hover:shadow-md transition-shadow justify-between"
+                    className="flex flex-col rounded-2xl border border-border/80 bg-card overflow-hidden shadow-xs hover:border-primary/50 transition-colors justify-between"
                   >
                     <div className="relative aspect-[16/10] w-full bg-muted">
                       <Image
@@ -687,12 +689,11 @@ export function ProfileDashboard({
                           variant="outline"
                           size="sm"
                           onClick={() => {
+                            const coords = parsePostgisPoint(place.location);
                             const cardData: PlaceCardData = {
-                              id: place.id,
-                              name: place.name,
-                              slug: place.slug,
-                              status: place.status,
-                              hidden_score: place.hidden_score,
+                              ...place,
+                              latitude: coords?.lat ?? null,
+                              longitude: coords?.lng ?? null,
                               average_rating: 0,
                               review_count: 0,
                               submitted_by: user.id,
@@ -757,7 +758,7 @@ export function ProfileDashboard({
                   <Link
                     key={place.id}
                     href={`/places/${place.slug}`}
-                    className="group flex flex-col rounded-2xl border border-border/80 bg-card overflow-hidden shadow-xs hover:shadow-md hover:border-primary/50 transition-all justify-between"
+                    className="group flex flex-col rounded-2xl border border-border/80 bg-card overflow-hidden hover:border-primary/50 transition-colors justify-between"
                   >
                     <div className="relative aspect-[16/10] w-full bg-muted">
                       <Image
@@ -1182,7 +1183,7 @@ export function ProfileDashboard({
       {/* ── Avatar Selection Modal ───────────────────────────────────────── */}
       {isAvatarModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border/80 bg-card p-6 shadow-2xl space-y-6">
+          <div className="relative w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-3xl border border-border/80 bg-card p-6 shadow-2xl space-y-6">
             <div className="flex items-center justify-between border-b border-border/60 pb-3">
               <div>
                 <h3 className="text-base font-bold text-foreground flex items-center gap-2">
@@ -1322,6 +1323,8 @@ export function ProfileDashboard({
           isOpen={Boolean(editingPlace)}
           onClose={() => setEditingPlace(null)}
           place={editingPlace}
+          categories={categories}
+          districts={districts}
         />
       )}
     </div>

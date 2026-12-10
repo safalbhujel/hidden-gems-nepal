@@ -22,9 +22,11 @@ import type { Category, District, PlaceCardData } from '@/lib/types/places';
 import { LocationPickerMap, type Coordinates, type LocationDetails } from '@/components/maps/LocationPickerMap';
 import { submitPlace } from '@/app/submit/actions';
 import { PlaceCard } from '@/components/places/PlaceCard';
+import { HiddenScoreField, VisitSeasonField } from '@/components/places/PlaceVisitFields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { preparePlacePhotos } from '@/lib/utils/prepare-place-photos';
 import {
   detectPlatform,
   getPlatformLabel,
@@ -101,6 +103,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [submittedPlace, setSubmittedPlace] = useState<PlaceCardData | null>(null);
+  const [uploadWarning, setUploadWarning] = useState<string | null>(null);
 
   // ── Images State ──────────────────────────────────────────────────────────
   const [images, setImages] = useState<ImageItem[]>([]);
@@ -249,48 +252,49 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
     formData.set('longitude', String(coords.lng));
     formData.set('address', address);
 
-    // Append images
-    const pastedUrls: string[] = [];
-    images.forEach((img) => {
-      if (img.file) {
-        formData.append('image_files', img.file);
-      } else if (img.sourceType === 'url') {
-        pastedUrls.push(img.previewUrl);
+    try {
+      const videoBytes = mediaSources.reduce((total, source) => total + (source.file?.size ?? 0), 0);
+      const photos = await preparePlacePhotos(images.map((image) => image.file ?? image.previewUrl), videoBytes);
+      for (const photo of photos) formData.append('photos', photo);
+
+      const linkSources: Array<{ url: string; platform: SocialPlatform; title?: string; author?: string }> = [];
+      for (const source of mediaSources) {
+        if (source.file) {
+          formData.append('video_files', source.file);
+        } else {
+          linkSources.push({
+            url: source.url,
+            platform: source.platform,
+            title: source.title,
+            author: source.author,
+          });
+        }
       }
-    });
-    formData.set('image_urls_json', JSON.stringify(pastedUrls));
+      formData.set('media_sources_json', JSON.stringify(linkSources));
 
-    // Append videos and social media link sources
-    const linkSources: Array<{ url: string; platform: SocialPlatform; title?: string; author?: string }> = [];
-    mediaSources.forEach((source) => {
-      if (source.file) {
-        formData.append('video_files', source.file);
-      } else {
-        linkSources.push({
-          url: source.url,
-          platform: source.platform,
-          title: source.title,
-          author: source.author,
-        });
+      const res = await submitPlace(formData);
+      if (res.error) {
+        setErrorMessage(res.error);
+      } else if (res.success) {
+        setSubmittedPlace(res.submittedPlace ?? null);
+        setUploadWarning(res.warning ?? null);
+        for (const image of images) if (image.file) URL.revokeObjectURL(image.previewUrl);
+        for (const source of mediaSources) if (source.file) URL.revokeObjectURL(source.url);
+        setImages([]);
+        setMediaSources([]);
+        setIsSuccess(true);
       }
-    });
-    formData.set('media_sources_json', JSON.stringify(linkSources));
-
-    const res = await submitPlace(formData);
-    setIsSubmitting(false);
-
-    if (res.error) {
-      setErrorMessage(res.error);
-    } else if (res.success) {
-      setSubmittedPlace(res.submittedPlace ?? null);
-      setIsSuccess(true);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'The submission could not be sent. Please try again.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   if (isSuccess) {
     return (
-      <div className="space-y-8 animate-in fade-in-0 slide-in-from-bottom-4 duration-500">
-        <div className="flex flex-col items-center justify-center rounded-3xl border border-border bg-card p-8 sm:p-10 text-center shadow-sm">
+      <div className="space-y-8 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 duration-240 ease-ui-out">
+        <div className="flex flex-col items-center justify-center rounded-xl border bg-card p-6 text-center sm:p-10">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary mb-4">
             <CheckCircle2 className="h-8 w-8" />
           </div>
@@ -300,6 +304,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
           <p className="mt-2 max-w-md text-sm text-muted-foreground leading-relaxed">
             Travelers can now see your card, react with a heart, save it, leave comments, and get Google Maps directions right to your pinned location.
           </p>
+          {uploadWarning && <p role="status" className="mt-3 text-sm font-medium text-primary-ink">{uploadWarning}</p>}
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             {submittedPlace && (
               <Button
@@ -360,7 +365,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
       )}
 
       {/* ── Section 1: Location Identity ─────────────────────────────────── */}
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
+      <div className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
         <h3 className="text-lg font-bold flex items-center gap-2 text-foreground">
           <span>1. Place Details</span>
         </h3>
@@ -460,7 +465,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
       </div>
 
       {/* ── Section 3: Visual Documentation & Media Sources ─────────────── */}
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-6">
+      <div className="rounded-xl border bg-card p-4 sm:p-6 space-y-6">
         <div>
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
@@ -488,22 +493,23 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
           {/* Action Row: File Upload Dropzone + URL Input */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* File Upload Button / Area */}
-            <div
+            <button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
               className="flex flex-col items-center justify-center border-2 border-dashed border-border/80 hover:border-primary/50 hover:bg-primary/5 rounded-xl p-4 text-center cursor-pointer transition-colors"
             >
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept="image/png,image/jpeg,image/webp,image/jpg"
-                onChange={handleAddFiles}
-                className="hidden"
-              />
-              <UploadCloud className="h-6 w-6 text-primary mb-1" />
-              <p className="text-xs font-semibold text-foreground">Click to upload photos</p>
-              <p className="text-[11px] text-muted-foreground mt-0.5">JPG, PNG, WebP up to 15MB each</p>
-            </div>
+              <UploadCloud aria-hidden="true" className="mb-1 size-6 text-primary-ink" />
+              <span className="text-sm font-semibold text-foreground">Upload photos</span>
+              <span className="mt-0.5 text-xs text-muted-foreground">JPG, PNG or WebP</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/png,image/jpeg,image/webp,image/jpg"
+              onChange={handleAddFiles}
+              hidden
+            />
 
             {/* Paste Image URL Input */}
             <div className="flex flex-col justify-center border border-border/80 rounded-xl p-4 bg-card/60 space-y-2">
@@ -756,7 +762,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
       </div>
 
       {/* ── Section 4: Travel Tips & Costs ─────────────────────────── */}
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
+      <div className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
         <h3 className="text-lg font-bold text-foreground">4. Travel Tips & Costs</h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -765,10 +771,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
             <Input id="budget" name="budget" placeholder="e.g. Free, or NPR 300 for tea and snacks" />
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="best_season">Best Time to Visit</Label>
-            <Input id="best_season" name="best_season" placeholder="e.g. October to April, early morning for clear views" />
-          </div>
+          <VisitSeasonField />
         </div>
 
         <div className="space-y-2">
@@ -781,6 +784,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
             className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
+        <HiddenScoreField />
       </div>
 
       {/* Submit Button */}

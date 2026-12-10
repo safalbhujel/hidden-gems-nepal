@@ -153,7 +153,6 @@ export function LocationPickerMap({
           zoom: Math.max(mapRef.current.getZoom(), 14),
           pitch: 45,
           duration: 1200,
-          essential: true,
         });
       }
 
@@ -538,7 +537,6 @@ export function LocationPickerMap({
       zoom: 15,
       pitch: 45,
       duration: 1000,
-      essential: true,
     });
   };
 
@@ -557,7 +555,6 @@ export function LocationPickerMap({
           pitch: 0,
           bearing: 0,
           duration: 1000,
-          essential: true,
         });
         break;
       }
@@ -570,7 +567,6 @@ export function LocationPickerMap({
           pitch: 55,
           bearing: -15,
           duration: 1200,
-          essential: true,
         });
         break;
       }
@@ -581,7 +577,6 @@ export function LocationPickerMap({
           pitch: 68,
           bearing: 25,
           duration: 1400,
-          essential: true,
         });
         break;
       }
@@ -592,7 +587,6 @@ export function LocationPickerMap({
           pitch: 45,
           bearing: 10,
           duration: 1200,
-          essential: true,
         });
         break;
       }
@@ -603,7 +597,6 @@ export function LocationPickerMap({
           pitch: 52,
           bearing: -20,
           duration: 1300,
-          essential: true,
         });
         break;
       }
@@ -614,7 +607,6 @@ export function LocationPickerMap({
           pitch: 55,
           bearing: 15,
           duration: 1200,
-          essential: true,
         });
         break;
       }
@@ -625,7 +617,6 @@ export function LocationPickerMap({
           pitch: 35,
           bearing: 0,
           duration: 1200,
-          essential: true,
         });
         break;
       }

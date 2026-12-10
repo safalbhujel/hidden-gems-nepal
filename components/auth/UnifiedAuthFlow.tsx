@@ -541,10 +541,8 @@ export function UnifiedAuthFlow({
     <div
       role="region"
       aria-label={mode === 'signup' ? 'Explorer Sign Up' : 'Explorer Sign In'}
-      className="relative w-full max-w-[420px] sm:max-w-[460px] rounded-3xl border border-border/80 bg-card/95 p-7 sm:p-9 shadow-2xl shadow-black/[0.04] backdrop-blur-xl transition-all duration-300 dark:border-white/10 dark:bg-card/90 dark:shadow-black/40"
+      className="account-panel relative"
     >
-      {/* Top subtle golden shimmer line */}
-      <div className="absolute inset-x-8 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FF8500]/50 to-transparent" />
 
       {/* ════════════════════════════════════════════════════════════════════════
          VIEW 1: SIGN IN — DIRECT EMAIL + PASSWORD (Instant Login)
@@ -580,7 +578,7 @@ export function UnifiedAuthFlow({
               <span>NEPAL TRAVEL GUIDE</span>
             </div>
 
-            <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground font-serif leading-tight">
+            <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground leading-tight">
               Welcome back
             </h1>
             <p className="mt-2 text-xs sm:text-sm text-muted-foreground max-w-[320px] mx-auto leading-relaxed">
@@ -619,7 +617,7 @@ export function UnifiedAuthFlow({
             type="button"
             onClick={handleGoogleSignIn}
             disabled={isPending || isGoogleLoading}
-            className="mt-6 flex h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-2xl border border-border/80 bg-background/80 px-4 text-sm font-semibold text-foreground shadow-xs transition-all duration-200 hover:border-border hover:bg-muted/60 active:scale-[0.99] disabled:opacity-60"
+            className="mt-6 flex h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-2xl border border-border/80 bg-background/80 px-4 text-sm font-semibold text-foreground shadow-xs transition-[border-color,background-color,box-shadow,color] duration-200 hover:border-border hover:bg-muted/60 active:scale-[0.99] disabled:opacity-60"
           >
             {isGoogleLoading ? (
               <>
@@ -664,7 +662,7 @@ export function UnifiedAuthFlow({
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
                   disabled={isPending}
-                  className="h-12 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground/50 transition-all focus:border-primary focus:ring-4 focus:ring-primary/15"
+                  className="h-12 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
               </div>
             </div>
@@ -695,7 +693,7 @@ export function UnifiedAuthFlow({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isPending}
-                  className="h-12 rounded-2xl border-border/80 bg-background/70 pl-4 pr-11 text-sm text-foreground placeholder:text-muted-foreground/50 transition-all focus:border-primary focus:ring-4 focus:ring-primary/15"
+                  className="h-12 rounded-2xl border-border/80 bg-background/70 pl-4 pr-11 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
                 <button
                   type="button"
@@ -716,7 +714,7 @@ export function UnifiedAuthFlow({
             <Button
               type="submit"
               disabled={isPending || !email.trim() || !password}
-              className="mt-2 h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 transition-all duration-200 hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/35 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
+              className="mt-2 h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 ease-ui-out hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
             >
               {isPending ? (
                 <>
@@ -783,7 +781,7 @@ export function UnifiedAuthFlow({
               <span>CREATE AN ACCOUNT</span>
             </div>
 
-            <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground font-serif leading-tight">
+            <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground leading-tight">
               Create your account
             </h1>
             <p className="mt-2 text-xs sm:text-sm text-muted-foreground max-w-[320px] mx-auto leading-relaxed">
@@ -832,7 +830,7 @@ export function UnifiedAuthFlow({
             type="button"
             onClick={handleGoogleSignIn}
             disabled={isPending || isGoogleLoading}
-            className="mt-6 flex h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-2xl border border-border/80 bg-background/80 px-4 text-sm font-semibold text-foreground shadow-xs transition-all duration-200 hover:border-border hover:bg-muted/60 active:scale-[0.99] disabled:opacity-60"
+            className="mt-6 flex h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-2xl border border-border/80 bg-background/80 px-4 text-sm font-semibold text-foreground shadow-xs transition-[border-color,background-color,box-shadow,color] duration-200 hover:border-border hover:bg-muted/60 active:scale-[0.99] disabled:opacity-60"
           >
             {isGoogleLoading ? (
               <>
@@ -876,7 +874,7 @@ export function UnifiedAuthFlow({
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="e.g. Aarav Sharma"
                 disabled={isPending}
-                className="h-11 rounded-2xl border-border/80 bg-background/70 px-4 text-sm text-foreground placeholder:text-muted-foreground/50 transition-all focus:border-primary focus:ring-4 focus:ring-primary/15"
+                className="h-11 rounded-2xl border-border/80 bg-background/70 px-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
               />
             </div>
 
@@ -900,7 +898,7 @@ export function UnifiedAuthFlow({
                   onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
                   placeholder="e.g. safal_travels"
                   disabled={isPending}
-                  className="h-11 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground/50 transition-all focus:border-primary focus:ring-4 focus:ring-primary/15"
+                  className="h-11 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
               </div>
             </div>
@@ -924,7 +922,7 @@ export function UnifiedAuthFlow({
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
                   disabled={isPending}
-                  className="h-11 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground/50 transition-all focus:border-primary focus:ring-4 focus:ring-primary/15"
+                  className="h-11 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
               </div>
             </div>
@@ -947,7 +945,7 @@ export function UnifiedAuthFlow({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isPending}
-                  className="h-11 rounded-2xl border-border/80 bg-background/70 pl-4 pr-11 text-sm text-foreground placeholder:text-muted-foreground/50 transition-all focus:border-primary focus:ring-4 focus:ring-primary/15"
+                  className="h-11 rounded-2xl border-border/80 bg-background/70 pl-4 pr-11 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
                 <button
                   type="button"
@@ -979,7 +977,7 @@ export function UnifiedAuthFlow({
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   disabled={isPending}
-                  className="h-11 rounded-2xl border-border/80 bg-background/70 pl-4 pr-11 text-sm text-foreground placeholder:text-muted-foreground/50 transition-all focus:border-primary focus:ring-4 focus:ring-primary/15"
+                  className="h-11 rounded-2xl border-border/80 bg-background/70 pl-4 pr-11 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
                 <button
                   type="button"
@@ -996,7 +994,7 @@ export function UnifiedAuthFlow({
             <Button
               type="submit"
               disabled={isPending || !email.trim() || !username.trim() || !password || !confirmPassword}
-              className="mt-3 h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 transition-all duration-200 hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/35 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
+              className="mt-3 h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 ease-ui-out hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
             >
               {isPending ? (
                 <>
@@ -1077,7 +1075,7 @@ export function UnifiedAuthFlow({
               />
             </Link>
 
-            <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground font-serif leading-tight">
+            <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground leading-tight">
               Check your inbox
             </h1>
             <p className="mt-2 text-xs sm:text-sm text-muted-foreground leading-relaxed">
@@ -1184,7 +1182,7 @@ export function UnifiedAuthFlow({
                   onChange={(e) => handleDigitChange(idx, e.target.value)}
                   onKeyDown={(e) => handleDigitKeyDown(idx, e)}
                   disabled={isPending}
-                  className="h-14 w-11 sm:h-14 sm:w-12 rounded-2xl border border-border/80 bg-background/80 text-center font-mono text-2xl font-bold text-foreground shadow-xs transition-all duration-150 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/20 dark:bg-background/60"
+                  className="h-12 w-8 min-w-0 sm:h-14 sm:w-12 rounded-2xl border border-border/80 bg-background/80 text-center font-mono text-2xl font-bold text-foreground shadow-xs transition-[border-color,background-color,box-shadow,color] duration-150 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/20 dark:bg-background/60"
                   aria-label={`Digit ${idx + 1}`}
                 />
               ))}
@@ -1210,7 +1208,7 @@ export function UnifiedAuthFlow({
                   onChange={(e) => handleDigitChange(idx, e.target.value)}
                   onKeyDown={(e) => handleDigitKeyDown(idx, e)}
                   disabled={isPending}
-                  className="h-14 w-11 sm:h-14 sm:w-12 rounded-2xl border border-border/80 bg-background/80 text-center font-mono text-2xl font-bold text-foreground shadow-xs transition-all duration-150 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/20 dark:bg-background/60"
+                  className="h-12 w-8 min-w-0 sm:h-14 sm:w-12 rounded-2xl border border-border/80 bg-background/80 text-center font-mono text-2xl font-bold text-foreground shadow-xs transition-[border-color,background-color,box-shadow,color] duration-150 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/20 dark:bg-background/60"
                   aria-label={`Digit ${idx + 1}`}
                 />
               ))}
@@ -1219,7 +1217,7 @@ export function UnifiedAuthFlow({
             <Button
               type="submit"
               disabled={isPending || digits.join('').length !== 6}
-              className="h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 transition-all duration-200 hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/35 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
+              className="h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 ease-ui-out hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
             >
               {isPending ? (
                 <>

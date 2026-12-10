@@ -42,8 +42,7 @@ import { parseCoordinates } from '@/lib/services/geocoding';
 interface ExploreMapProps {
   places: PlaceMapPin[];
   className?: string;
-  selectedPlaceSlug?: string;
-  onSelectPlace?: (place: PlaceMapPin | null) => void;
+  initialSelectedSlug?: string;
 }
 
 const QUICK_FILTERS = [
@@ -58,12 +57,14 @@ const QUICK_FILTERS = [
 export function ExploreMap({
   places,
   className = 'h-[620px] w-full',
-  selectedPlaceSlug,
-  onSelectPlace,
+  initialSelectedSlug,
 }: ExploreMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
-  const markersRef = useRef<Map<string, mapboxgl.Marker>>(new Map());
+  const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+  const [mapStatus, setMapStatus] = useState<'loading' | 'ready' | 'unavailable'>(
+    () => token && mapboxgl.supported() ? 'loading' : 'unavailable'
+  );
 
   // Search dialogue state & refs
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
@@ -72,14 +73,13 @@ export function ExploreMap({
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
-  const [clickedPlace, setClickedPlace] = useState<PlaceMapPin | null>(null);
+  const [selectedSlug, setSelectedSlug] = useState(initialSelectedSlug);
   const [isLocating, setIsLocating] = useState(false);
+  const [locationMessage, setLocationMessage] = useState('');
   const [activePreset, setActivePreset] = useState<'overview' | 'cinematic' | 'mountain'>('overview');
   const [activeLayer, setActiveLayer] = useState<'outdoors' | 'satellite'>('satellite');
 
-  const activePlace = selectedPlaceSlug
-    ? places.find((p) => p.slug === selectedPlaceSlug) ?? clickedPlace
-    : clickedPlace;
+  const activePlace = places.find((place) => place.slug === selectedSlug);
 
   // Direct coordinate detection from search input
   const detectedCoords = useMemo(() => {
@@ -105,25 +105,9 @@ export function ExploreMap({
       .slice(0, 3);
   }, [places]);
 
-  // Fly to external selected place if changed via prop
-  useEffect(() => {
-    if (selectedPlaceSlug) {
-      const target = places.find((p) => p.slug === selectedPlaceSlug);
-      if (target) {
-        mapRef.current?.flyTo({
-          center: [target.longitude, target.latitude],
-          zoom: 14,
-          pitch: 45,
-          duration: 1200,
-        });
-      }
-    }
-  }, [selectedPlaceSlug, places]);
-
   const handleSelectPlace = useCallback(
     (place: PlaceMapPin | null) => {
-      setClickedPlace(place);
-      onSelectPlace?.(place);
+      setSelectedSlug(place?.slug);
 
       if (place && mapRef.current) {
         mapRef.current.easeTo({
@@ -133,7 +117,7 @@ export function ExploreMap({
         });
       }
     },
-    [onSelectPlace]
+    []
   );
 
   // Smooth cinematic flight to a selected gem
@@ -141,7 +125,7 @@ export function ExploreMap({
     (place: PlaceMapPin) => {
       setIsSearchOpen(false);
       setSearchQuery(place.name);
-      handleSelectPlace(place);
+      setSelectedSlug(place.slug);
 
       mapRef.current?.flyTo({
         center: [place.longitude, place.latitude],
@@ -150,10 +134,9 @@ export function ExploreMap({
         bearing: -15,
         speed: 1.25,
         curve: 1.4,
-        essential: true,
       });
     },
-    [handleSelectPlace]
+    []
   );
 
   // Smooth cinematic flight to direct coordinates
@@ -167,7 +150,6 @@ export function ExploreMap({
       bearing: -15,
       speed: 1.25,
       curve: 1.4,
-      essential: true,
     });
   }, []);
 
@@ -268,16 +250,13 @@ export function ExploreMap({
 
   // Initialize Mapbox map
   useEffect(() => {
-    if (!mapContainerRef.current) return;
-
-    const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-    if (!token) return;
-
-    mapboxgl.accessToken = token;
+    const container = mapContainerRef.current;
+    if (!container || !token || !mapboxgl.supported()) return;
 
     const map = new mapboxgl.Map({
-      container: mapContainerRef.current,
-      style: MAP_CONFIG.style,
+      accessToken: token,
+      container,
+      style: MAP_CONFIG.satelliteStyle,
       center: NEPAL_CENTER,
       zoom: MAP_CONFIG.defaultZoom,
       minZoom: MAP_CONFIG.minZoom,
@@ -285,6 +264,7 @@ export function ExploreMap({
       maxBounds: NEPAL_BOUNDS,
       pitch: MAP_CONFIG.camera.pitch,
       bearing: MAP_CONFIG.camera.bearing,
+      cooperativeGestures: true,
       attributionControl: false,
     });
 
@@ -292,13 +272,22 @@ export function ExploreMap({
       new mapboxgl.NavigationControl({ showCompass: true, visualizePitch: true }),
       'top-right'
     );
+    map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right');
 
     map.on('style.load', () => {
       setupEnhancedMap(map);
     });
 
-    map.on('load', () => {
+    const loadTimeout = window.setTimeout(() => setMapStatus('unavailable'), 15000);
+    map.once('load', () => {
+      window.clearTimeout(loadTimeout);
       mapRef.current = map;
+      setMapStatus('ready');
+    });
+    map.on('error', ({ error }) => {
+      if (!mapRef.current && 'status' in error && (error.status === 401 || error.status === 403)) {
+        setMapStatus('unavailable');
+      }
     });
 
     // Close preview card and search dropdown when clicking map canvas
@@ -310,118 +299,57 @@ export function ExploreMap({
       }
     });
 
-    const currentMarkers = markersRef.current;
     return () => {
-      currentMarkers.forEach((m) => m.remove());
-      currentMarkers.clear();
+      window.clearTimeout(loadTimeout);
       map.remove();
+      container.replaceChildren();
       mapRef.current = null;
     };
-  }, [handleSelectPlace]);
+  }, [handleSelectPlace, token]);
 
-  // Update Markers whenever `places` prop changes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (mapStatus !== 'ready' || !map) return;
 
-    // Remove obsolete markers
-    markersRef.current.forEach((marker, id) => {
-      if (!places.some((p) => p.id === id)) {
-        marker.remove();
-        markersRef.current.delete(id);
-      }
-    });
-
-    // Add or retain markers
-    places.forEach((place) => {
-      if (markersRef.current.has(place.id)) return;
-
-      const isApproved = place.status === 'APPROVED';
-      const badgeBg = isApproved
-        ? 'linear-gradient(135deg, #FF8500 0%, #E65100 100%)'
-        : 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)';
-      const arrowColor = isApproved ? '#E65100' : '#1E293B';
-      const pulseColor = isApproved ? 'rgba(255, 133, 0, 0.35)' : 'rgba(245, 158, 11, 0.3)';
-      const borderColor = isApproved ? 'rgba(255, 255, 255, 0.85)' : 'rgba(245, 158, 11, 0.8)';
-      const iconSvg = isApproved
-        ? `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="filter: drop-shadow(0 1px 2px rgba(0,0,0,0.4));"><polyline points="20 6 9 17 4 12"/></svg>`
-        : `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
-
-      const el = document.createElement('div');
-      el.className =
-        'custom-marker-node cursor-pointer group transition-transform duration-300 hover:scale-120 active:scale-[0.98]';
-      el.innerHTML = `
-        <div style="position: relative; display: flex; align-items: center; justify-content: center;">
-          <div style="
-            position: absolute;
-            width: 36px;
-            height: 36px;
-            border-radius: 9999px;
-            background: ${pulseColor};
-            animation: ping 2.5s cubic-bezier(0, 0, 0.2, 1) infinite;
-          "></div>
-
-          <div style="
-            position: relative;
-            display: flex;
-            align-items: center;
-            gap: 4.5px;
-            background: ${badgeBg};
-            color: #FFFFFF;
-            padding: 4px 9px;
-            border-radius: 9999px;
-            font-family: inherit;
-            font-weight: 800;
-            font-size: 11px;
-            letter-spacing: 0.02em;
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.5);
-            border: 1.5px solid ${borderColor};
-            backdrop-filter: blur(8px);
-            transition: all 0.2s ease;
-          ">
-            ${iconSvg}
-            <span style="text-shadow: 0 1px 2px rgba(0,0,0,0.4);">${place.hidden_score.toFixed(1)}</span>
-            <div style="
-              position: absolute;
-              bottom: -5px;
-              left: 50%;
-              transform: translateX(-50%);
-              width: 0;
-              height: 0;
-              border-left: 5px solid transparent;
-              border-right: 5px solid transparent;
-              border-top: 5px solid ${arrowColor};
-            "></div>
-          </div>
-        </div>
-      `;
-
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
+    const markers = places.map((place) => {
+      const markerButton = document.createElement('button');
+      markerButton.type = 'button';
+      markerButton.className = 'custom-marker-node explore-map-marker';
+      markerButton.dataset.pending = String(place.status === 'PENDING');
+      markerButton.textContent = place.hidden_score.toFixed(1);
+      markerButton.setAttribute('aria-label', place.name + ', hidden score ' + markerButton.textContent);
+      markerButton.setAttribute('role', 'button');
+      markerButton.addEventListener('click', (event) => {
+        event.stopPropagation();
         handleSelectPlace(place);
       });
 
-      const marker = new mapboxgl.Marker({
-        element: el,
-        anchor: 'bottom',
-      })
+      return new mapboxgl.Marker({ element: markerButton, anchor: 'bottom' })
         .setLngLat([place.longitude, place.latitude])
         .addTo(map);
-
-      markersRef.current.set(place.id, marker);
     });
 
-    // Auto-fit if places exist and no single search item is pinned
-    if (places.length > 1 && map && !selectedPlaceSlug) {
+    const target = places.find((place) => place.slug === initialSelectedSlug);
+    if (target) {
+      map.jumpTo({ center: [target.longitude, target.latitude], zoom: 14, pitch: 45 });
+    } else if (places.length > 0) {
       const bounds = new mapboxgl.LngLatBounds();
-      places.forEach((p) => bounds.extend([p.longitude, p.latitude]));
-      map.fitBounds(bounds, { padding: 80, maxZoom: 13, duration: 1000 });
+      places.forEach((place) => bounds.extend([place.longitude, place.latitude]));
+      map.fitBounds(bounds, { padding: 64, maxZoom: 12, duration: 0 });
     }
-  }, [places, handleSelectPlace, selectedPlaceSlug]);
+
+    return () => markers.forEach((marker) => marker.remove());
+  }, [places, handleSelectPlace, initialSelectedSlug, mapStatus]);
+
 
   // "Near Me" GPS Action
   const handleFindNearMe = () => {
-    if (!navigator.geolocation || !mapRef.current) return;
+    if (!mapRef.current) return;
+    if (!navigator.geolocation) {
+      setLocationMessage('Location is unavailable in this browser.');
+      return;
+    }
+    setLocationMessage('');
     setIsLocating(true);
 
     navigator.geolocation.getCurrentPosition(
@@ -430,7 +358,7 @@ export function ExploreMap({
         const { longitude, latitude } = pos.coords;
 
         if (!isWithinNepal(longitude, latitude)) {
-          alert('Your current GPS location appears to be outside Nepal.');
+          setLocationMessage('Your current location appears to be outside Nepal.');
           return;
         }
 
@@ -438,12 +366,13 @@ export function ExploreMap({
           center: [longitude, latitude],
           zoom: 13,
           speed: MAP_CONFIG.animation.flyToSpeed,
-          essential: true,
         });
       },
       (err) => {
         setIsLocating(false);
-        console.warn('Geolocation error:', err.message);
+        setLocationMessage(err.code === err.PERMISSION_DENIED
+          ? 'Allow location access in your browser to use Near Me.'
+          : 'Your location could not be found. Try again.');
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
@@ -461,7 +390,6 @@ export function ExploreMap({
       pitch: preset.pitch,
       bearing: preset.bearing,
       speed: MAP_CONFIG.animation.flyToSpeed,
-      essential: true,
     });
   };
 
@@ -474,9 +402,9 @@ export function ExploreMap({
   };
 
   return (
-    <div className={`relative flex flex-col overflow-hidden rounded-2xl border border-border bg-muted/20 ${className}`}>
+    <div data-map-status={mapStatus} className={`relative flex flex-col overflow-hidden rounded-xl border border-border bg-muted/20 ${className}`}>
       {/* ── Floating Map Top Controls Overlay (Z-Index 30) ────────────────── */}
-      <div className="pointer-events-none absolute inset-x-0 top-3 z-30 px-3 sm:px-4">
+      <div className="map-interaction pointer-events-none absolute inset-x-0 top-3 z-30 px-3 sm:px-4">
         {/* Row 1: Spacious Search Dialogue Bar + Quick Actions (Desktop & Mobile) */}
         <div className="flex items-center justify-between gap-2.5">
           {/* Left: Expansive Place Search Bar */}
@@ -485,7 +413,7 @@ export function ExploreMap({
             <div ref={searchContainerRef} className="pointer-events-auto relative flex-1">
               {/* Search Trigger Bar */}
               <div
-                className={`group relative flex items-center h-11 w-full rounded-2xl border transition-all duration-200 bg-background/95 dark:bg-background/90 backdrop-blur-xl shadow-[0_8px_25px_rgba(0,0,0,0.10)] ${
+                className={`group relative flex items-center h-11 w-full rounded-2xl border transition-colors duration-200 bg-background/95 dark:bg-background/90 backdrop-blur-xl shadow-[0_8px_25px_rgba(0,0,0,0.10)] ${
                   isSearchOpen
                     ? 'border-[#FF8500] ring-2 ring-[#FF8500]/25'
                     : 'border-border/80 hover:border-border'
@@ -540,10 +468,10 @@ export function ExploreMap({
                       <button
                         type="button"
                         onClick={() => handleFlyToCoords(detectedCoords)}
-                        className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-background/95 hover:bg-background border border-[#FF8500]/30 transition-all text-left group cursor-pointer shadow-xs"
+                        className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-background/95 hover:bg-background border border-[#FF8500]/30 transition-colors text-left group cursor-pointer shadow-xs"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FF8500] text-white shadow-xs">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
                             <Crosshair className="h-4 w-4" />
                           </div>
                           <div className="truncate">
@@ -773,7 +701,7 @@ export function ExploreMap({
               size="sm"
               onClick={handleFindNearMe}
               disabled={isLocating}
-              className="h-11 px-3.5 rounded-2xl border border-border/80 bg-background/95 hover:bg-background text-foreground shadow-sm backdrop-blur-xl transition-all active:scale-[0.98] cursor-pointer"
+              className="h-11 px-3.5 rounded-2xl border border-border/80 bg-background/95 hover:bg-background text-foreground shadow-sm backdrop-blur-xl transition-colors active:scale-[0.98] cursor-pointer"
             >
               {isLocating ? (
                 <Loader2 className="h-4 w-4 animate-spin text-[#FF8500]" />
@@ -792,17 +720,29 @@ export function ExploreMap({
       </div>
 
       {/* ── Map Container ────────────────────────────────────────────────────── */}
-      <div ref={mapContainerRef} className="h-full w-full" />
+      <div ref={mapContainerRef} inert={mapStatus !== 'ready'} className="h-full w-full" />
+
+      {mapStatus !== 'ready' && (
+        <div className="absolute inset-0 grid place-items-center bg-muted p-6 text-center text-sm text-muted-foreground" role="status">
+          {mapStatus === 'loading' ? 'Loading interactive map…' : 'The map is unavailable. Switch to Grid to browse places.'}
+        </div>
+      )}
+
+      {locationMessage && (
+        <div role="status" className="map-interaction absolute inset-x-3 top-17 z-30 rounded-lg border bg-card px-3 py-2 text-sm sm:right-auto">
+          {locationMessage}
+        </div>
+      )}
 
       {/* ── Floating Map Tools Dock: Layers & Camera Views (Z-Index 20) ────── */}
-      <div className="pointer-events-auto absolute bottom-4 left-3.5 sm:left-4 z-20 flex items-center gap-2 overflow-x-auto no-scrollbar max-w-[calc(100%-1.75rem)]">
+      <div className="map-interaction pointer-events-auto absolute bottom-9 left-3.5 sm:left-4 z-20 flex items-center gap-2 overflow-x-auto no-scrollbar max-w-[calc(100%-1.75rem)]">
         {/* Style Layer Toggle (Terrain vs Satellite) */}
         <div className="flex items-center h-10 rounded-2xl border border-border/80 bg-background/95 dark:bg-background/90 p-1 shadow-md backdrop-blur-xl shrink-0">
           <button
             type="button"
             onClick={() => handleToggleLayer('outdoors')}
             title="Topographic Terrain with 3D Elevation"
-            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
               activeLayer === 'outdoors'
                 ? 'bg-foreground text-background shadow-xs font-bold'
                 : 'text-muted-foreground hover:text-foreground'
@@ -815,7 +755,7 @@ export function ExploreMap({
             type="button"
             onClick={() => handleToggleLayer('satellite')}
             title="Photorealistic Satellite Imagery"
-            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
               activeLayer === 'satellite'
                 ? 'bg-foreground text-background shadow-xs font-bold'
                 : 'text-muted-foreground hover:text-foreground'
@@ -832,9 +772,9 @@ export function ExploreMap({
             type="button"
             onClick={() => handleCameraPreset('overview')}
             title="Full 2D Flat Overview of Nepal"
-            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
               activePreset === 'overview'
-                ? 'bg-[#FF8500] text-white shadow-xs'
+                ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -846,9 +786,9 @@ export function ExploreMap({
             type="button"
             onClick={() => handleCameraPreset('cinematic')}
             title="3D Cinematic Slanted Perspective"
-            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
               activePreset === 'cinematic'
-                ? 'bg-[#FF8500] text-white shadow-xs'
+                ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -860,9 +800,9 @@ export function ExploreMap({
             type="button"
             onClick={() => handleCameraPreset('mountain')}
             title="High Himalayas Dramatic View"
-            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
               activePreset === 'mountain'
-                ? 'bg-[#FF8500] text-white shadow-xs'
+                ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -873,12 +813,13 @@ export function ExploreMap({
       </div>
 
       {/* ── Instagram / Story Style Floating Place Card ──────────────────────── */}
-      {activePlace && (
-        <div className="absolute bottom-4 left-4 right-4 z-30 sm:left-auto sm:right-4 sm:w-[380px] animate-in fade-in slide-in-from-bottom-5 duration-300">
+      {mapStatus === 'ready' && activePlace && (
+        <div className="absolute bottom-22 left-4 right-4 z-30 sm:left-auto sm:right-4 sm:w-[380px] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 duration-200 ease-ui-out">
           <div className="relative flex gap-3.5 overflow-hidden rounded-2xl border border-border/80 bg-background/95 p-3.5 text-foreground shadow-[0_20px_40px_-15px_rgba(0,0,0,0.15)] backdrop-blur-xl">
             {/* Close Button */}
             <button
               type="button"
+              aria-label="Close place preview"
               onClick={() => handleSelectPlace(null)}
               className="absolute right-2.5 top-2.5 z-10 rounded-full bg-muted/80 p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
             >
@@ -957,7 +898,7 @@ export function ExploreMap({
 
                   <Link
                     href={`/places/${activePlace.slug}`}
-                    className="inline-flex items-center gap-1 rounded-xl bg-[#FF8500] hover:bg-[#e07500] px-3 py-1.5 text-xs font-bold text-white shadow-[0_4px_12px_rgba(255,133,0,0.3)] active:scale-[0.98] transition-all"
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#FF8500] hover:bg-[#e07500] px-3 py-1.5 text-xs font-bold text-white shadow-[0_4px_12px_rgba(255,133,0,0.3)] active:scale-[0.98] transition-colors"
                   >
                     <span>Uncover</span>
                     <ExternalLink className="h-3 w-3" />

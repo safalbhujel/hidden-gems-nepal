@@ -2,11 +2,15 @@
 name: HiddenGems Nepal
 description: Discover the Nepal that everyone misses.
 colors:
-  primary: "hsl(28 100% 50%)"
+  primary: "#FF8500"
+  primary-ink: "hsl(26 100% 28%)"
+  primary-ink-dark: "hsl(32 100% 65%)"
   accent: "hsl(196 100% 50%)"
   neutral-bg: "hsl(60 9% 97%)"
   neutral-fg: "hsl(0 0% 9%)"
   muted-bg: "hsl(60 5% 92%)"
+  photo-text: "#fffaf5"
+  photo-secondary: "#f4eadb"
 typography:
   display:
     fontFamily: "var(--font-sans), system-ui, sans-serif"
@@ -22,7 +26,7 @@ rounded:
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
-    textColor: "hsl(0 0% 100%)"
+    textColor: "{colors.neutral-fg}"
     rounded: "{rounded.md}"
   button-outline:
     backgroundColor: "transparent"
@@ -48,15 +52,15 @@ Earthy, tactile, and restrained. It should feel like a well-crafted field journa
 The palette balances warm, earthy tones with cool, crisp accents.
 
 ### Primary
-- **Sunset Orange** (hsl(28 100% 50%)): Used for primary actions, active states, and drawing the eye to the most important element on the screen.
+- **Sunset Orange** matches the brand mark and is used on primary actions and the contribution panel. Small orange text uses a higher-contrast orange for its surface.
 
 ### Secondary
 - **Glacial Cyan** (hsl(196 100% 50%)): Used sparingly for highlights, secondary interactive elements, or map markers to contrast against the earthy background.
 
 ### Neutral
-- **Cream Background** (hsl(60 9% 97%)): The primary canvas. Warmer than pure white to reduce eye strain and provide an earthy feel.
-- **Charcoal Text** (hsl(0 0% 9%)): Primary text color. Softer than pure black.
-- **Muted Cream** (hsl(60 5% 92%)): Used for subtle boundaries, tags, and secondary backgrounds.
+- **Cream Background** provides the primary canvas.
+- **Charcoal Text** provides the primary text color.
+- **Muted Cream** supports secondary surfaces, including the district index and account screens.
 
 ### Named Rules
 **The Content-First Rule.** The Sunset Orange and Glacial Cyan are used sparingly. If a screen feels overwhelmingly colorful, tone it down. Color exists to guide, not distract.
@@ -94,7 +98,7 @@ Tactile and clear. Controls should feel physical enough to tap easily on a trail
 
 ### Buttons
 - **Shape:** Softly rounded (12px / 0.75rem).
-- **Primary:** Sunset Orange background with white text.
+- **Primary:** Sunset Orange with charcoal text in both themes.
 - **Hover / Focus:** Clear visual change, maintaining the physical feel.
 - **Outline / Ghost:** Transparent backgrounds with charcoal text for secondary actions.
 
@@ -118,3 +122,7 @@ Tactile and clear. Controls should feel physical enough to tap easily on a trail
 - **Don't** use decorative shadows on static cards or images.
 - **Don't** overuse Sunset Orange. It should remain a clear indicator of action or primary focus.
 - **Don't** use highly stylized display fonts; the typography must remain highly legible for travelers reading on small screens outdoors.
+
+## Motion
+
+The homepage opens with a photographic camera settle and a stagger from the heading to search. The recent places marquee scrolls gently and pauses for interaction. Its cards can also be browsed manually with reduced motion enabled. Galleries keep the current frame visible while the next image loads. Drawers and controls use short transitions for changes in position and state.

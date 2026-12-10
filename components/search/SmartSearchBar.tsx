@@ -1,218 +1,207 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, Loader2, TrendingUp, MapPin, Compass } from 'lucide-react'
+import { ArrowUpRight, LoaderCircle, MapPin, Search } from 'lucide-react'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
+import { placeSearchFilter } from '@/lib/utils/place-search'
 import { cn } from '@/lib/utils'
 
 interface Suggestion {
   slug: string
   name: string
-  district: string | null
-  category: string | null
+  district?: string
+  category?: string
 }
 
-function fuzzyScore(text: string, query: string): number {
-  const t = text.toLowerCase()
-  const q = query.toLowerCase()
-  if (t === q) return 100
-  if (t.startsWith(q)) return 80
-  if (t.includes(q)) return 60
-  let qi = 0
-  for (let i = 0; i < t.length && qi < q.length; i++) {
-    if (t[i] === q[qi]) qi++
-  }
-  return qi === q.length ? 30 : 0
+interface SearchResult {
+  term: string
+  suggestions: Suggestion[]
 }
 
-const TRENDING = [
-  { label: 'Hidden waterfalls', query: 'waterfall' },
-  { label: 'Rooftop cafes', query: 'cafe' },
-  { label: 'Secret viewpoints', query: 'viewpoint' },
-  { label: 'Village trails', query: 'trail' },
+const POPULAR_SEARCHES = [
+  { name: 'Hidden waterfalls', term: 'waterfall' },
+  { name: 'Rooftop cafes', term: 'cafe' },
+  { name: 'Secret viewpoints', term: 'viewpoint' },
+  { name: 'Village trails', term: 'trail' },
 ]
+
+function rank(name: string, term: string) {
+  const label = name.toLowerCase()
+  const query = term.toLowerCase()
+  if (label === query) return 3
+  if (label.startsWith(query)) return 2
+  return label.includes(query) ? 1 : 0
+}
+
+async function findSuggestions(term: string, signal: AbortSignal): Promise<Suggestion[]> {
+  const { data, error } = await createSupabaseBrowserClient()
+    .from('places')
+    .select('slug, name, districts ( name ), categories ( name )')
+    .eq('status', 'APPROVED')
+    .or(placeSearchFilter(term))
+    .limit(8)
+    .abortSignal(signal)
+
+  if (error || !data) return []
+  return data.map((row) => ({
+    slug: row.slug,
+    name: row.name,
+    district: (Array.isArray(row.districts) ? row.districts[0] : row.districts)?.name,
+    category: (Array.isArray(row.categories) ? row.categories[0] : row.categories)?.name,
+  })).sort((a, b) => rank(b.name, term) - rank(a.name, term))
+}
 
 interface SmartSearchBarProps {
   placeholder?: string
   className?: string
 }
 
-export function SmartSearchBar({ placeholder = 'Search hidden cafes, waterfalls, districts…', className }: SmartSearchBarProps) {
+export function SmartSearchBar({ placeholder = 'Search places…', className }: SmartSearchBarProps) {
   const router = useRouter()
-  const inputRef = useRef<HTMLInputElement>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
-
+  const listId = useId()
   const [query, setQuery] = useState('')
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([])
-  const [loading, setLoading] = useState(false)
+  const [result, setResult] = useState<SearchResult | null>(null)
   const [open, setOpen] = useState(false)
-  const [activeIdx, setActiveIdx] = useState(-1)
-
-  const fetchSuggestions = useCallback(async (q: string) => {
-    if (q.trim().length < 2) { setSuggestions([]); setLoading(false); return }
-    setLoading(true)
-    const supabase = createSupabaseBrowserClient()
-    const { data, error } = await supabase
-      .from('places')
-      .select('slug, name, districts ( name ), categories ( name )')
-      .eq('status', 'APPROVED')
-      .or('name.ilike.%' + q.trim() + '%,description.ilike.%' + q.trim() + '%')
-      .limit(8)
-    setLoading(false)
-    if (error || !data) return
-    const ranked = data.map((row) => {
-      const dist = Array.isArray(row.districts) ? row.districts[0] : row.districts
-      const cat = Array.isArray(row.categories) ? row.categories[0] : row.categories
-      return { slug: row.slug, name: row.name, district: dist?.name ?? null, category: cat?.name ?? null, score: fuzzyScore(row.name, q) }
-    }).sort((a, b) => b.score - a.score)
-    setSuggestions(ranked)
-  }, [])
+  const [activeIndex, setActiveIndex] = useState(-1)
+  const term = query.trim()
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (query.trim()) fetchSuggestions(query)
-      else { setSuggestions([]); setLoading(false) }
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [query, fetchSuggestions])
+    if (!open || term.length < 2) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const suggestions = await findSuggestions(term, controller.signal)
+        if (!controller.signal.aborted) setResult({ term, suggestions })
+      } catch {
+        if (!controller.signal.aborted) setResult({ term, suggestions: [] })
+      }
+    }, 250)
 
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setOpen(false)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
     }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+  }, [open, term])
 
-  const navigate = useCallback((q: string) => {
-    if (!q.trim()) return
+  const suggestions = result?.term === term ? result.suggestions : []
+  const pending = open && term.length >= 2 && result?.term !== term
+  const searchHref = (value: string) => '/explore?search=' + encodeURIComponent(value)
+  const options = term
+    ? suggestions.map(({ slug, name, district, category }) => ({
+        name,
+        href: '/places/' + encodeURIComponent(slug),
+        context: [district, category].filter(Boolean).join(' · '),
+      }))
+    : POPULAR_SEARCHES.map(({ name, term }) => ({ name, href: searchHref(term), context: '' }))
+  const expanded = open && options.length > 0
+
+  function navigate(href: string) {
     setOpen(false)
-    router.push('/explore?search=' + encodeURIComponent(q.trim()))
-  }, [router])
-
-  const navigateToSlug = useCallback((slug: string) => {
-    setOpen(false)
-    router.push('/places/' + slug)
-  }, [router])
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const items = query.trim().length >= 2 ? suggestions : []
-    if (!open) return
-    if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIdx((i) => Math.min(i + 1, items.length - 1)) }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIdx((i) => Math.max(i - 1, -1)) }
-    else if (e.key === 'Enter') { e.preventDefault(); if (activeIdx >= 0 && items[activeIdx]) navigateToSlug(items[activeIdx].slug); else navigate(query) }
-    else if (e.key === 'Escape') { setOpen(false); inputRef.current?.blur() }
+    setActiveIndex(-1)
+    router.push(href)
   }
 
-  const showSuggestions = open && query.trim().length >= 2 && suggestions.length > 0
-  const showTrending = open && query.trim().length === 0
-
   return (
-    <div ref={containerRef} className={cn('relative w-full', className)}>
-      <div className="relative">
-        {loading
-          ? <Loader2 className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground animate-spin pointer-events-none z-10" />
-          : <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground pointer-events-none z-10" />
+    <form
+      action="/explore"
+      className={cn('relative w-full text-left text-foreground', className)}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (term) navigate(searchHref(term))
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setOpen(false)
+          setActiveIndex(-1)
         }
-        {/*
-          Flat-By-Default: removed shadow-lg from the input.
-          Focus state uses border-primary + ring token for clear feedback.
-          border-2 provides clear structural definition without needing shadow.
-        */}
+      }}
+    >
+      <div className="relative">
+        {pending ? (
+          <LoaderCircle aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 animate-spin text-muted-foreground" />
+        ) : (
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground" />
+        )}
         <input
-          ref={inputRef}
           type="search"
+          name="search"
           role="combobox"
           autoComplete="off"
           spellCheck={false}
+          enterKeyHint="search"
           value={query}
           placeholder={placeholder}
           aria-label="Search places"
-          aria-expanded={open}
-          aria-controls="search-suggestions-dropdown"
-          className="w-full pl-12 pr-32 h-14 text-base rounded-full border-2 border-border bg-background focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 placeholder:text-muted-foreground transition-colors"
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); setActiveIdx(-1) }}
+          aria-autocomplete="list"
+          aria-expanded={expanded}
+          aria-controls={expanded ? listId : undefined}
+          aria-activedescendant={expanded && options[activeIndex] ? listId + '-' + activeIndex : undefined}
+          className="h-14 w-full min-w-0 rounded-xl border border-input bg-background pr-21 pl-10 text-base outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/25"
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setOpen(true)
+            setActiveIndex(-1)
+          }}
           onFocus={() => setOpen(true)}
-          onKeyDown={handleKeyDown}
+          onClick={() => setOpen(true)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Escape' && open) {
+              event.preventDefault()
+              setOpen(false)
+              setActiveIndex(-1)
+            }
+            if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && options.length > 0) {
+              event.preventDefault()
+              setOpen(true)
+              setActiveIndex((index) => event.key === 'ArrowDown'
+                ? Math.min(index + 1, options.length - 1)
+                : Math.max(index - 1, 0))
+            }
+            if (event.key === 'Enter' && expanded && options[activeIndex]) {
+              event.preventDefault()
+              navigate(options[activeIndex].href)
+            }
+          }}
         />
-        {/* Search button — uses bg-primary token */}
         <button
-          type="button"
-          onClick={() => navigate(query)}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-primary hover:bg-primary/90 h-10 px-6 font-semibold text-primary-foreground text-sm transition-colors"
+          type="submit"
+          className="absolute top-1/2 right-1.5 inline-flex h-11 -translate-y-1/2 items-center justify-center rounded-lg bg-primary px-3.5 text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98]"
         >
           Search
         </button>
       </div>
 
-      {(showSuggestions || showTrending) && (
-        <div id="search-suggestions-dropdown" className="absolute top-full left-0 right-0 mt-2 z-50">
-          {/*
-            Dropdown is a floating popover — one of the two permitted uses of
-            elevation per the Flat-By-Default rule. Uses border + bg-background
-            for definition; no shadow-xl.
-          */}
-          <div className="bg-background border border-border rounded-xl overflow-hidden divide-y divide-border">
-            {showTrending && (
-              <div className="p-3">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide px-2 mb-2 flex items-center gap-1.5">
-                  <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
-                  Popular Searches
-                </p>
-                <ul>
-                  {TRENDING.map((t) => (
-                    <li key={t.query}>
-                      <button type="button" onClick={() => { setQuery(t.query); navigate(t.query) }} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm hover:bg-muted transition-colors text-left">
-                        <Search className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                        <span>{t.label}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {showSuggestions && (
-              <div className="p-2">
-                <ul>
-                  {suggestions.map((s, i) => (
-                    <li key={s.slug}>
-                      <button
-                        type="button"
-                        onClick={() => navigateToSlug(s.slug)}
-                        onMouseEnter={() => setActiveIdx(i)}
-                        className={cn('w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors text-left', i === activeIdx ? 'bg-primary/5' : 'hover:bg-muted')}
-                      >
-                        <div className="flex-shrink-0 h-8 w-8 rounded-lg bg-muted flex items-center justify-center">
-                          <Compass className="h-4 w-4 text-primary" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="font-medium truncate">{s.name}</p>
-                          {(s.district || s.category) && (
-                            <p className="text-xs text-muted-foreground flex items-center gap-1 truncate">
-                              {s.district && <><MapPin className="h-3 w-3 flex-shrink-0" />{s.district}</>}
-                              {s.district && s.category && <span>·</span>}
-                              {s.category && <span>{s.category}</span>}
-                            </p>
-                          )}
-                        </div>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  onClick={() => navigate(query)}
-                  className="w-full mt-1 flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-primary font-semibold hover:bg-primary/5 transition-colors"
-                >
-                  <Search className="h-4 w-4" />
-                  Search all results for &ldquo;{query}&rdquo;
-                </button>
-              </div>
-            )}
-          </div>
+      <span className="sr-only" role="status">{pending ? 'Finding places…' : ''}</span>
+      {expanded && (
+        <div className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-xl border border-border bg-popover shadow-lg">
+          {!term && <p className="px-4 pt-3 pb-1 text-xs font-semibold text-muted-foreground">Popular Searches</p>}
+          <ul id={listId} role="listbox" aria-label={term ? 'Matching places' : 'Popular searches'} className="max-h-60 overflow-auto p-1.5">
+            {options.map(({ href, name, context }, index) => (
+              <li
+                id={listId + '-' + index}
+                key={href}
+                role="option"
+                aria-selected={index === activeIndex}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => navigate(href)}
+                className={cn('flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors', index === activeIndex && 'bg-muted')}
+              >
+                {term
+                  ? <MapPin aria-hidden="true" className="size-4 shrink-0 text-primary" />
+                  : <Search aria-hidden="true" className="size-4 shrink-0 text-primary" />}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{name}</span>
+                  {context && <span className="block truncate text-xs text-muted-foreground">{context}</span>}
+                </span>
+                <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              </li>
+            ))}
+          </ul>
         </div>
       )}
-    </div>
+    </form>
   )
 }

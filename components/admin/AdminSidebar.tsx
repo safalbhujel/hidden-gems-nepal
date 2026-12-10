@@ -24,6 +24,7 @@ import { logoutAdminAction } from '@/lib/admin/auth-actions';
 
 interface AdminSidebarProps {
   pendingCount?: number;
+  onNavigate?: () => void;
 }
 
 const PRIMARY_NAV = [
@@ -39,7 +40,7 @@ const PRIMARY_NAV = [
   { label: 'Settings', href: '/admin/settings', icon: Settings },
 ];
 
-export function AdminSidebar({ pendingCount = 0 }: AdminSidebarProps) {
+export function AdminSidebar({ pendingCount = 0, onNavigate }: AdminSidebarProps) {
   const pathname = usePathname();
 
   async function handleLogout() {
@@ -47,7 +48,7 @@ export function AdminSidebar({ pendingCount = 0 }: AdminSidebarProps) {
   }
 
   return (
-    <aside className="sticky top-16 h-[calc(100vh-4rem)] w-64 md:w-72 shrink-0 border-r border-border/80 bg-card/60 p-4 flex flex-col justify-between overflow-y-auto">
+    <aside className={cn('flex flex-col justify-between gap-5 p-4', !onNavigate && 'sticky top-16 h-[calc(100dvh-4rem)] w-64 overflow-y-auto border-r bg-card')}>
       {/* ── Top Navigation Group ────────────────────────────────────── */}
       <div className="space-y-6">
         <div>
@@ -67,10 +68,12 @@ export function AdminSidebar({ pendingCount = 0 }: AdminSidebarProps) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={onNavigate}
                   className={cn(
-                    'group relative flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition-all duration-150',
+                    'group relative flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors duration-150',
                     isActive
-                      ? 'bg-foreground text-background shadow-xs'
+                      ? 'bg-muted text-foreground'
                       : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                   )}
                 >
@@ -91,7 +94,7 @@ export function AdminSidebar({ pendingCount = 0 }: AdminSidebarProps) {
                       className={cn(
                         'flex h-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold',
                         isActive
-                          ? 'bg-primary text-white'
+                          ? 'bg-primary text-primary-foreground'
                           : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
                       )}
                     >
@@ -112,13 +115,14 @@ export function AdminSidebar({ pendingCount = 0 }: AdminSidebarProps) {
           <div className="space-y-1 text-xs font-medium">
             <Link
               href="/admin/activity"
+              onClick={onNavigate}
               className="flex items-center gap-3 rounded-xl px-3 py-2 text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors"
             >
               <Shield className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
               <span>Audit Trail</span>
             </Link>
             <Link
-              href="/docs"
+              href="https://github.com/safalbhujel/hidden-gems-nepal/tree/main/docs"
               target="_blank"
               className="flex items-center gap-3 rounded-xl px-3 py-2 text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors"
             >
@@ -133,7 +137,7 @@ export function AdminSidebar({ pendingCount = 0 }: AdminSidebarProps) {
       <div className="pt-4 border-t border-border/80">
         <div className="flex items-center justify-between rounded-xl bg-background/80 p-2.5 border border-border/60">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-white text-xs font-bold uppercase">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground text-xs font-bold uppercase">
               SB
             </div>
             <div className="truncate">

@@ -1,36 +1,33 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import {
   MapPin,
   Star,
   Lock,
-  CheckCircle2,
-  Clock,
   Pencil,
   MessageCircle,
   ChevronDown,
   ArrowUpRight,
   Map as MapIcon,
-  Camera,
   Calendar,
   Wallet,
   Compass,
 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { CategoryIcon } from '@/components/icons/CategoryIcon';
 import type { PlaceCardData, Category, District } from '@/lib/types/places';
 import { cn } from '@/lib/utils';
 import { EditPlaceModal } from '@/components/places/EditPlaceModal';
+import { PlaceCardPhotos } from '@/components/places/PlaceCardPhotos';
+import { formatVisitSeason } from '@/lib/constants/visit-seasons';
 import {
   HeartReactButton,
   SaveBookmarkButton,
 } from '@/components/places/PlaceActionButtons';
 import { GoogleMapsIcon } from '@/components/places/GoogleMapsIcon';
 import { PlaceReviewsSection } from '@/components/places/PlaceReviewsSection';
-import { buildGoogleMapsDirectionsUrl, isHttpUrl } from '@/lib/utils/geo';
+import { buildGoogleMapsDirectionsUrl } from '@/lib/utils/geo';
 
 interface PlaceCardProps {
   place: PlaceCardData;
@@ -40,6 +37,7 @@ interface PlaceCardProps {
   categories?: Category[];
   districts?: District[];
   defaultExpanded?: boolean;
+  prioritizeImage?: boolean;
 }
 
 export function PlaceCard({
@@ -50,18 +48,18 @@ export function PlaceCard({
   categories = [],
   districts = [],
   defaultExpanded = false,
+  prioritizeImage = false,
 }: PlaceCardProps) {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const detailsId = useId();
   const [avgRating, setAvgRating] = useState(place.average_rating ?? 0);
   const [reviewCount, setReviewCount] = useState(place.review_count ?? 0);
   const [commentCount, setCommentCount] = useState(
     place.comment_count ?? place.review_count ?? 0
   );
 
-  const hasCover = Boolean(place.cover_image_url);
   const hasRating = avgRating > 0;
-  const isApproved = place.status === 'APPROVED';
   const isPending = place.status === 'PENDING';
   const canEdit = Boolean((currentUserId && place.submitted_by === currentUserId) || isAdmin);
 
@@ -73,87 +71,40 @@ export function PlaceCard({
     Number.isFinite(place.latitude) &&
     Number.isFinite(place.longitude);
 
-  const curiosityLine =
-    place.why_special?.trim() ||
-    place.description?.trim() ||
-    'A quiet spot shared by locals. Open the guide to see the trail and directions.';
-
-  const displayAddress = !isHttpUrl(place.map_url) ? place.map_url : null;
+  const photos = place.image_urls?.length ? place.image_urls : place.cover_image_url ? [place.cover_image_url] : [];
+  const placeHref = '/places/' + encodeURIComponent(place.slug);
+  const summary = place.description?.trim() || place.why_special?.trim() || '';
 
   return (
     <>
       <article
         className={cn(
-          'gem-card group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/90 bg-card transition-[transform,border-color,box-shadow] duration-200 hover:border-primary/55 hover:shadow-[0_14px_34px_-14px_rgba(255,133,0,0.22)]',
+          'gem-card group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-card transition-[transform,border-color] duration-200 ease-ui-out hover:border-primary/55',
           className
         )}
       >
         <div>
-          {/* ── Interactive Media Frame (Clickable -> /places/[slug]) ─────── */}
-          <div className="relative aspect-[16/11] overflow-hidden bg-muted">
-            <Link
-              href={`/places/${place.slug}`}
-              className="relative block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={`Uncover ${place.name}`}
-            >
-              {hasCover ? (
-                <Image
-                  src={place.cover_image_url!}
-                  alt={place.name}
-                  fill
-                  unoptimized
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                  className="gem-card-image object-cover transition-transform duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]"
-                />
-              ) : (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-muted to-muted/60">
-                  <CategoryIcon
-                    name={place.categories?.name}
-                    icon={place.categories?.icon}
-                    className="h-12 w-12 text-primary/40"
-                  />
-                  <span className="text-[11px] font-medium text-muted-foreground">
-                    Tap to see spot details
-                  </span>
-                </div>
-              )}
+          <PlaceCardPhotos
+            photos={photos}
+            placeName={place.name}
+            href={placeHref}
+            prioritizeImage={prioritizeImage}
+            pending={isPending}
+          />
 
-              {/* Legibility vignette for badges and bottom curiosity teaser */}
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/30" />
-            </Link>
-
-            {/* Top Left: Verification + Photo Count */}
-            <div className="pointer-events-none absolute top-3 left-3 z-10 flex items-center gap-1.5 flex-wrap">
-              {isApproved && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400 border border-emerald-500/40 backdrop-blur-xs">
-                  <CheckCircle2 className="h-3 w-3 text-emerald-400" />
-                  <span>Verified</span>
-                </span>
-              )}
-              {isPending && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-bold text-amber-300 border border-amber-400/40 backdrop-blur-xs">
-                  <Clock className="h-3 w-3 text-amber-400" />
-                  <span>New Spot · In Review</span>
-                </span>
-              )}
-              {typeof place.image_count === 'number' && place.image_count > 1 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white/90 border border-white/15 backdrop-blur-xs">
-                  <Camera className="h-2.5 w-2.5" />
-                  <span>{place.image_count}</span>
-                </span>
-              )}
-            </div>
-
-            {/* Top Right: Hidden Score + Quick Save Bookmark */}
-            <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
-              <div
-                className="pointer-events-none flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold border border-white/20 text-[#FF8500] backdrop-blur-xs"
-                title={`Hidden Score: ${place.hidden_score} out of 100`}
-              >
-                <Lock className="h-3 w-3" aria-hidden="true" />
-                <span className="tabular-nums">{place.hidden_score}</span>
+          <div className="space-y-3 px-4 py-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                {place.districts && (
+                  <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                    <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-primary-ink" />
+                    <span className="truncate">{place.districts.name}</span>
+                  </p>
+                )}
+                <Link href={placeHref} className="block hover:text-primary-ink focus-visible:text-primary-ink">
+                  <h3 className="line-clamp-2 text-xl font-semibold leading-tight tracking-tight">{place.name}</h3>
+                </Link>
               </div>
-
               <SaveBookmarkButton
                 placeId={place.id}
                 placeName={place.name}
@@ -162,151 +113,74 @@ export function PlaceCard({
                 userId={currentUserId}
                 size="sm"
                 showLabel={false}
-                className="h-7 w-7 p-0 rounded-full bg-black/70 border-white/20 text-white hover:border-primary hover:bg-primary hover:text-white backdrop-blur-xs"
+                className="size-9 shrink-0"
               />
             </div>
 
-            {/* Bottom Overlay: Category Pill + Insider Curiosity Hook */}
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                {place.categories && (
-                  <Badge className="bg-background/92 text-foreground border-0 text-[11px] font-semibold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 backdrop-blur-xs shadow-xs">
-                    <CategoryIcon
-                      name={place.categories.name}
-                      icon={place.categories.icon}
-                      className="h-3 w-3 text-primary"
-                    />
-                    <span>{place.categories.name}</span>
-                  </Badge>
-                )}
+            {summary && <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">{summary}</p>}
 
-                {hasCoords && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-medium text-white/90 border border-white/15 backdrop-blur-xs">
-                    <MapPin className="h-2.5 w-2.5 text-[#FF8500]" />
-                    <span>Pinned</span>
-                  </span>
-                )}
-              </div>
-
-              {place.why_special && (
-                <p className="line-clamp-1 text-xs font-medium text-white/90 drop-shadow-xs">
-                  &ldquo;{place.why_special}&rdquo;
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs">
+              {place.categories && (
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                  <CategoryIcon slug={place.categories.slug} name={place.categories.name} icon={place.categories.icon} className="size-3.5 shrink-0 text-primary-ink" />
+                  <span>{place.categories.name}</span>
+                </span>
               )}
-            </div>
-          </div>
-
-          {/* ── Card Header & Curiosity Teaser ────────────────────────────── */}
-          <div className="p-4 pb-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              {place.districts ? (
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-                  <span className="font-semibold text-foreground/85 truncate">
-                    {place.districts.name}
-                  </span>
-                  {displayAddress && (
-                    <span className="truncate text-muted-foreground/75">
-                      · {displayAddress}
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <span className="text-xs text-muted-foreground">Nepal</span>
-              )}
-
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={() => setIsEditOpen(true)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/50 hover:bg-primary hover:text-white hover:border-primary px-2 py-0.5 text-[11px] font-semibold text-foreground transition-colors cursor-pointer shrink-0"
-                  title="Edit place details"
-                >
-                  <Pencil className="h-3 w-3" />
-                  <span>Edit</span>
-                </button>
-              )}
+              <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary/12 px-2 py-1 font-semibold text-primary-ink" title={`Hidden Score: ${place.hidden_score} out of 100`}>
+                <Lock aria-hidden="true" className="size-3.5" />
+                <span>Hidden Score <span className="tabular-nums">{place.hidden_score}</span></span>
+              </span>
             </div>
 
-            <Link
-              href={`/places/${place.slug}`}
-              className="block focus-visible:outline-none focus-visible:underline"
-            >
-              <h3 className="text-lg font-extrabold leading-snug tracking-tight text-foreground group-hover:text-primary transition-colors line-clamp-1">
-                {place.name}
-              </h3>
-            </Link>
-
-            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed line-clamp-2">
-              {curiosityLine}
-            </p>
-
-            {/* ── Social & Reaction Bar (Heart React, Rating, Comment, Save) ── */}
-            <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-border/60">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <HeartReactButton
-                  placeId={place.id}
-                  placeSlug={place.slug}
-                  initialCount={place.heart_count ?? 0}
-                  initialLiked={Boolean(place.is_hearted)}
-                  userId={currentUserId}
-                  size="sm"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setIsExpanded((prev) => !prev)}
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-border/80 bg-background/80 px-2.5 text-xs font-semibold text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors cursor-pointer"
-                  title="Read or add a comment"
-                >
-                  <MessageCircle className="h-3.5 w-3.5 text-primary" />
-                  <span className="tabular-nums font-bold">{commentCount}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsExpanded(true)}
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-border/80 bg-background/80 px-2.5 text-xs font-semibold text-foreground hover:border-amber-500/50 transition-colors cursor-pointer"
-                  title="View or add rating"
-                >
-                  <Star
-                    className={cn(
-                      'h-3.5 w-3.5 shrink-0',
-                      hasRating ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground/60'
-                    )}
-                  />
-                  <span className="tabular-nums font-bold">
-                    {hasRating ? avgRating.toFixed(1) : 'Rate'}
-                  </span>
-                  {hasRating && (
-                    <span className="text-[10px] text-muted-foreground font-normal">
-                      ({reviewCount})
-                    </span>
-                  )}
-                </button>
-              </div>
-
-              <SaveBookmarkButton
+            <div className="flex flex-wrap items-center gap-1.5 border-t pt-2">
+              <HeartReactButton
                 placeId={place.id}
-                placeName={place.name}
                 placeSlug={place.slug}
-                initialSaved={Boolean(place.is_saved)}
+                initialCount={place.heart_count ?? 0}
+                initialLiked={Boolean(place.is_hearted)}
                 userId={currentUserId}
                 size="sm"
-                showLabel
               />
+              <button
+                type="button"
+                onClick={() => setIsExpanded((open) => !open)}
+                aria-label={`${commentCount} comments`}
+                aria-controls={detailsId}
+                aria-expanded={isExpanded}
+                className="gem-card-action"
+              >
+                <MessageCircle aria-hidden="true" className="size-3.5" />
+                <span className="tabular-nums">{commentCount}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsExpanded(true)}
+                aria-label={hasRating ? `Rated ${avgRating.toFixed(1)} out of 5, ${reviewCount} ratings` : 'Rate this place'}
+                aria-controls={detailsId}
+                aria-expanded={isExpanded}
+                className="gem-card-action"
+              >
+                <Star aria-hidden="true" className={cn('size-3.5', hasRating && 'fill-current text-primary-ink')} />
+                <span className="tabular-nums">{hasRating ? avgRating.toFixed(1) : 'Rate'}</span>
+              </button>
+              {canEdit && (
+                <button type="button" onClick={() => setIsEditOpen(true)} className="gem-card-action ml-auto">
+                  <Pencil aria-hidden="true" className="size-3.5" /> Edit
+                </button>
+              )}
             </div>
           </div>
         </div>
 
+
         {/* ── Expandable Quick Peek Drawer (Map Pin, Google Directions, Notes, Quick Review) ── */}
-        <div className="gem-expand-grid" data-open={isExpanded}>
+        <div id={detailsId} className="gem-expand-grid" data-open={isExpanded} inert={!isExpanded}>
           <div className="gem-expand-inner">
             <div className="border-t border-border/70 bg-muted/25 p-4 space-y-3.5">
               {/* Highlight quote */}
               {place.why_special && (
                 <div className="rounded-xl border border-primary/20 bg-primary/5 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-primary mb-0.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-primary-ink mb-0.5">
                     What Makes It Special
                   </p>
                   <p className="text-xs text-foreground leading-relaxed">
@@ -325,7 +199,7 @@ export function PlaceCard({
                         <p className="text-[10px] font-semibold text-muted-foreground uppercase">
                           Best Time
                         </p>
-                        <p className="font-medium text-foreground truncate">{place.best_season}</p>
+                        <p className="font-medium text-foreground truncate">{formatVisitSeason(place.best_season)}</p>
                       </div>
                     </div>
                   )}
@@ -423,9 +297,10 @@ export function PlaceCard({
             type="button"
             onClick={() => setIsExpanded((prev) => !prev)}
             aria-expanded={isExpanded}
+            aria-controls={detailsId}
             className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border/80 bg-background hover:bg-muted px-3 text-xs font-semibold text-foreground transition-colors cursor-pointer shrink-0"
           >
-            <span>{isExpanded ? 'Less' : 'Quick Peek'}</span>
+            <span>{isExpanded ? 'Less' : 'Quick details'}</span>
             <ChevronDown
               className={cn(
                 'h-3.5 w-3.5 text-muted-foreground transition-transform duration-200',
@@ -438,7 +313,7 @@ export function PlaceCard({
             href={`/places/${place.slug}`}
             className="flex-1 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground px-4 text-xs sm:text-sm font-bold transition-[transform,background-color] duration-150 active:scale-[0.98] shadow-xs whitespace-nowrap"
           >
-            <span>Uncover This Gem</span>
+            <span>View place</span>
             <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </Link>
         </div>

@@ -1,5 +1,6 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
+import { getCategories, getDistricts } from '@/lib/queries/places';
 import {
   ProfileDashboard,
   type SubmittedPlaceItem,
@@ -24,7 +25,7 @@ export default async function ProfilePage() {
   }
 
   // Fetch profile, submitted places, saved places, and user reviews in parallel
-  const [profileRes, placesRes, savedRes, reviewsRes] = await Promise.all([
+  const [profileRes, placesRes, savedRes, reviewsRes, categories, districts] = await Promise.all([
     supabase
       .from('profiles')
       .select('id, username, full_name, email, bio, avatar_url, created_at')
@@ -40,6 +41,15 @@ export default async function ProfilePage() {
         status,
         hidden_score,
         created_at,
+        description,
+        why_special,
+        category_id,
+        district_id,
+        best_season,
+        budget,
+        travel_tips,
+        location,
+        map_url,
         districts ( name ),
         place_images ( image_url, sort_order )
       `)
@@ -69,6 +79,8 @@ export default async function ProfilePage() {
       .from('reviews')
       .select('id')
       .eq('user_id', user.id),
+    getCategories(),
+    getDistricts(),
   ]);
 
   // If user signed in via Google and has no avatar saved yet, automatically set it
@@ -91,6 +103,8 @@ export default async function ProfilePage() {
           submittedPlaces={(placesRes.data || []) as unknown as SubmittedPlaceItem[]}
           savedPlaces={(savedRes.data || []) as unknown as SavedPlaceItem[]}
           reviewsCount={reviewsRes.data?.length || 0}
+          categories={categories}
+          districts={districts}
         />
       </div>
     </div>

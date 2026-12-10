@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import type { Place } from '@/lib/types/places'
 import { Separator } from '@/components/ui/separator'
+import { formatVisitSeason } from '@/lib/constants/visit-seasons'
 
 interface PlaceMetadataProps {
   place: Place
@@ -43,7 +44,7 @@ export function PlaceMetadata({ place }: PlaceMetadataProps) {
   const items = [
     { icon: <Wallet className="h-4.5 w-4.5" />, label: 'Budget', value: place.budget },
     { icon: <Clock className="h-4.5 w-4.5" />, label: 'Best Time to Visit', value: place.best_time },
-    { icon: <Leaf className="h-4.5 w-4.5" />, label: 'Best Season', value: place.best_season },
+    { icon: <Leaf className="h-4.5 w-4.5" />, label: 'Best Season', value: place.best_season ? formatVisitSeason(place.best_season) : null },
     { icon: <Mountain className="h-4.5 w-4.5" />, label: 'Difficulty', value: place.difficulty },
   ].filter((item) => item.value !== null && item.value !== undefined && item.value.trim().length > 0)
 

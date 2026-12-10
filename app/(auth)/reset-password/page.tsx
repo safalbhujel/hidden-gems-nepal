@@ -59,16 +59,9 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="relative flex min-h-[calc(100dvh-4rem)] items-center justify-center overflow-hidden bg-background px-4 py-12 sm:px-6">
-      {/* Ambient warm glow in background */}
-      <div
-        className="pointer-events-none absolute top-1/3 left-1/2 -z-10 h-[360px] w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#FF8500]/8 blur-[100px] dark:bg-[#FF8500]/12"
-        aria-hidden="true"
-      />
+    <div className="account-shell">
 
-      <div className="relative w-full max-w-[440px] rounded-3xl border border-border/80 bg-card/90 p-7 sm:p-9 shadow-2xl shadow-black/[0.04] backdrop-blur-xl transition-all duration-300 dark:border-white/10 dark:bg-card/90 dark:shadow-black/40">
-        {/* Top subtle golden shimmer line */}
-        <div className="absolute inset-x-8 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FF8500]/50 to-transparent" />
+      <div className="account-panel relative">
 
         {/* ── Brand Header & Logo ─────────────────────────────────────────── */}
         <div className="flex flex-col items-center text-center">
@@ -133,7 +126,7 @@ export default function ResetPasswordPage() {
                         placeholder="••••••••"
                         autoComplete="new-password"
                         disabled={isLoading}
-                        className="h-12 rounded-xl border-border/80 bg-background/70 pr-11 pl-4 text-sm text-foreground transition-all duration-150 placeholder:text-muted-foreground/60 focus:border-primary focus:bg-background focus:ring-3 focus:ring-primary/15"
+                        className="h-12 rounded-xl border-border/80 bg-background/70 pr-11 pl-4 text-sm text-foreground transition-[border-color,background-color,box-shadow,color] duration-150 placeholder:text-muted-foreground focus:border-primary focus:bg-background focus:ring-3 focus:ring-primary/15"
                         {...field}
                       />
                       <button
@@ -170,7 +163,7 @@ export default function ResetPasswordPage() {
                       placeholder="••••••••"
                       autoComplete="new-password"
                       disabled={isLoading}
-                      className="h-12 rounded-xl border-border/80 bg-background/70 px-4 text-sm text-foreground transition-all duration-150 placeholder:text-muted-foreground/60 focus:border-primary focus:bg-background focus:ring-3 focus:ring-primary/15"
+                      className="h-12 rounded-xl border-border/80 bg-background/70 px-4 text-sm text-foreground transition-[border-color,background-color,box-shadow,color] duration-150 placeholder:text-muted-foreground focus:border-primary focus:bg-background focus:ring-3 focus:ring-primary/15"
                       {...field}
                     />
                   </FormControl>
@@ -182,7 +175,7 @@ export default function ResetPasswordPage() {
             <Button
               type="submit"
               disabled={isLoading}
-              className="mt-2 h-12 w-full cursor-pointer rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 transition-all duration-200 hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/35 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
+              className="mt-2 h-12 w-full cursor-pointer rounded-xl bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 ease-ui-out hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
             >
               {isLoading ? (
                 <div className="flex items-center gap-2">

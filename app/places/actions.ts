@@ -13,6 +13,7 @@ import {
 } from '@/lib/supabase/interactions';
 import { resolveUserAvatar } from '@/lib/constants/avatars';
 import type { Review } from '@/lib/types/places';
+import { HIDDEN_SCORE_ERROR, parseHiddenScore } from '@/lib/utils/hidden-score';
 
 export interface UpdatePlaceResult {
   success: boolean;
@@ -91,7 +92,9 @@ export async function updatePlaceAction(formData: FormData): Promise<UpdatePlace
   const district_id = formData.get('district_id')?.toString() || null;
   const description = formData.get('description')?.toString().trim();
   const why_special = formData.get('why_special')?.toString().trim();
-  const hidden_score_raw = formData.get('hidden_score')?.toString();
+  const scoreField = formData.get('hidden_score');
+  const hiddenScore = scoreField === null ? undefined : parseHiddenScore(scoreField);
+  if (hiddenScore === null) return { success: false, error: HIDDEN_SCORE_ERROR };
   const best_season = formData.get('best_season')?.toString().trim() || null;
   const budget = formData.get('budget')?.toString().trim() || null;
   const travel_tips = formData.get('travel_tips')?.toString().trim() || null;
@@ -105,7 +108,6 @@ export async function updatePlaceAction(formData: FormData): Promise<UpdatePlace
 
   const latitude = latStr ? parseFloat(latStr) : null;
   const longitude = lngStr ? parseFloat(lngStr) : null;
-  const hidden_score = hidden_score_raw ? parseInt(hidden_score_raw, 10) : undefined;
 
   const updatePayload: Record<string, unknown> = {
     name,
@@ -120,9 +122,7 @@ export async function updatePlaceAction(formData: FormData): Promise<UpdatePlace
     updated_at: new Date().toISOString(),
   };
 
-  if (hidden_score !== undefined && !isNaN(hidden_score)) {
-    updatePayload.hidden_score = Math.min(100, Math.max(1, hidden_score));
-  }
+  if (hiddenScore !== undefined) updatePayload.hidden_score = hiddenScore;
   if (
     latitude !== null &&
     longitude !== null &&

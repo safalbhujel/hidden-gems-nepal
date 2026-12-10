@@ -2,7 +2,8 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
 import { useRouter } from 'next/navigation';
 import {
   Search,
@@ -33,121 +34,84 @@ const QUICK_ROUTES = [
   { label: 'Review Moderation', href: '/admin/reviews', icon: MessageSquare, category: 'Navigation' },
   { label: 'Featured Spotlight Manager', href: '/admin/featured', icon: Star, category: 'Navigation' },
   { label: 'Platform Settings', href: '/admin/settings', icon: Settings, category: 'Navigation' },
-  { label: 'Public Interactive Map', href: '/explore', icon: ExternalLink, category: 'Live Site' },
+  { label: 'Public Interactive Map', href: '/explore?view=map', icon: ExternalLink, category: 'Live Site' },
 ];
 
 export function AdminCommandPalette({ isOpen, onClose }: AdminCommandPaletteProps) {
   const router = useRouter();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const filtered = QUICK_ROUTES.filter(({ label }) => label.toLowerCase().includes(query.trim().toLowerCase()));
 
-  const filtered = QUICK_ROUTES.filter((r) =>
-    r.label.toLowerCase().includes(query.toLowerCase().trim())
-  );
-
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        if (isOpen) onClose();
-      } else if (e.key === 'Escape' && isOpen) {
-        onClose();
-      } else if (isOpen) {
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          setSelectedIndex((prev) => (prev + 1) % Math.max(1, filtered.length));
-        } else if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          setSelectedIndex((prev) => (prev <= 0 ? filtered.length - 1 : prev - 1));
-        } else if (e.key === 'Enter') {
-          e.preventDefault();
-          if (filtered[selectedIndex]) {
-            router.push(filtered[selectedIndex].href);
-            onClose();
-          }
-        }
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, filtered, selectedIndex, router]);
-
-  if (!isOpen) return null;
+  function select(href: string) {
+    router.push(href);
+    onClose();
+  }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
-      <div
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border/80 bg-background/98 p-0 shadow-2xl backdrop-blur-2xl animate-in zoom-in-95 duration-150"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Search Input Box */}
-        <div className="flex items-center border-b border-border/80 px-4 py-3">
-          <Search className="h-4 w-4 text-primary shrink-0 mr-3" strokeWidth={1.75} />
-          <input
-            type="text"
-            autoFocus
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSelectedIndex(0);
-            }}
-            placeholder="Search commands, destinations, or admin screens..."
-            className="w-full bg-transparent text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <Dialog.Root open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-60 bg-black/50" />
+        <Dialog.Popup initialFocus={inputRef} className="fixed top-[min(12vh,6rem)] left-1/2 z-60 w-[min(36rem,calc(100%-2rem))] -translate-x-1/2 overflow-hidden rounded-xl border bg-popover shadow-xl">
+          <Dialog.Title className="sr-only">Search admin pages</Dialog.Title>
+          <div className="flex items-center gap-3 border-b px-4 py-3">
+            <Search aria-hidden="true" className="size-4 shrink-0 text-primary" />
+            <input
+              ref={inputRef}
+              type="search"
+              value={query}
+              role="combobox"
+              aria-label="Search admin pages"
+              aria-autocomplete="list"
+              aria-expanded={filtered.length > 0}
+              aria-controls={filtered.length > 0 ? listId : undefined}
+              aria-activedescendant={filtered[selectedIndex] ? listId + '-' + selectedIndex : undefined}
+              placeholder="Search admin pages…"
+              className="h-10 min-w-0 flex-1 rounded-lg bg-background px-3 text-base text-foreground placeholder:text-muted-foreground"
+              onChange={(event) => { setQuery(event.target.value); setSelectedIndex(0); }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || !filtered.length) return;
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                  event.preventDefault();
+                  const direction = event.key === 'ArrowDown' ? 1 : -1;
+                  setSelectedIndex((index) => (index + direction + filtered.length) % filtered.length);
+                } else if (event.key === 'Enter' && filtered[selectedIndex]) {
+                  event.preventDefault();
+                  select(filtered[selectedIndex].href);
+                }
+              }}
+            />
+            <Dialog.Close aria-label="Close search" className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-muted">
+              <X aria-hidden="true" className="size-4" />
+            </Dialog.Close>
+          </div>
 
-        {/* Results List */}
-        <div className="max-h-80 overflow-y-auto p-2 space-y-1">
           {filtered.length === 0 ? (
-            <div className="py-8 text-center text-xs text-muted-foreground">
-              No matching commands or routes found for &ldquo;{query}&rdquo;
-            </div>
+            <p className="px-4 py-8 text-center text-sm text-muted-foreground">No matching admin pages.</p>
           ) : (
-            filtered.map((item, idx) => {
-              const Icon = item.icon;
-              const isSelected = selectedIndex === idx;
-
-              return (
-                <div
-                  key={item.href}
-                  onClick={() => {
-                    router.push(item.href);
-                    onClose();
-                  }}
-                  className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'bg-primary text-white shadow-xs'
-                      : 'text-foreground hover:bg-muted/70'
-                  }`}
+            <ul id={listId} role="listbox" aria-label="Admin pages" className="max-h-[min(22rem,60dvh)] overflow-y-auto p-2">
+              {filtered.map(({ href, label, icon: Icon }, index) => (
+                <li
+                  key={href}
+                  id={listId + '-' + index}
+                  role="option"
+                  aria-selected={selectedIndex === index}
+                  onMouseEnter={() => setSelectedIndex(index)}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => select(href)}
+                  className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm font-medium aria-selected:bg-muted"
                 >
-                  <div className="flex items-center gap-3">
-                    <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                    <span>{item.label}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-[10px] opacity-75">
-                    <span>{item.category}</span>
-                    <ArrowRight className="h-3 w-3" />
-                  </div>
-                </div>
-              );
-            })
+                  <Icon aria-hidden="true" className="size-4 shrink-0 text-primary" />
+                  <span className="flex-1">{label}</span>
+                  <ArrowRight aria-hidden="true" className="size-4 text-muted-foreground" />
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
-
-        {/* Footer shortcuts helper */}
-        <div className="flex items-center justify-between border-t border-border/60 bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground">
-          <span>Navigation: ↑↓ to navigate · Enter to select · Esc to close</span>
-          <span className="font-semibold text-primary">HiddenGems Nepal Admin</span>
-        </div>
-      </div>
-    </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

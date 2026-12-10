@@ -4,11 +4,14 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import { detectPlatform, type MediaSource } from '@/lib/utils/media';
+import { DEFAULT_HIDDEN_SCORE, HIDDEN_SCORE_ERROR, parseHiddenScore } from '@/lib/utils/hidden-score';
+import { isHttpUrl } from '@/lib/utils/geo';
 import type { PlaceCardData } from '@/lib/types/places';
 
 export interface SubmitPlaceState {
   error?: string;
   success?: boolean;
+  warning?: string;
   submittedPlace?: PlaceCardData;
 }
 
@@ -32,8 +35,12 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
   const latStr = formData.get('latitude')?.toString();
   const lngStr = formData.get('longitude')?.toString();
   const budget = formData.get('budget')?.toString() || null;
-  const best_season = formData.get('best_season')?.toString() || null;
+  const best_season = formData.get('best_season')?.toString().trim() || null;
   const travel_tips = formData.get('travel_tips')?.toString().trim() || null;
+  const scoreField = formData.get('hidden_score');
+  const hiddenScore = scoreField === null ? DEFAULT_HIDDEN_SCORE : parseHiddenScore(scoreField);
+
+  if (hiddenScore === null) return { error: HIDDEN_SCORE_ERROR };
 
   if (!name || !description || !why_special) {
     return { error: 'Please fill in all required fields (Name, Description, Why Special).' };
@@ -117,7 +124,6 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
   }
 
   const video_url = mediaSources.length > 0 ? JSON.stringify(mediaSources) : null;
-  const hiddenScore = Math.floor(Math.random() * 20) + 75;
 
   // ── Insert place record into database ─────────────────────────────────────
   const { data: insertedPlace, error: insertError } = await dbClient
@@ -169,35 +175,32 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
   }
 
   // ── Handle images: both uploaded files and pasted image URLs ──────────────
-  const imageUrlsToInsert: string[] = [];
-
-  const imageUrlsRaw = formData.get('image_urls_json')?.toString();
-  if (imageUrlsRaw) {
+  let photos = formData.getAll('photos');
+  if (photos.length === 0) {
+    const legacyFiles = formData.getAll('image_files');
+    const legacyUrls: string[] = [];
     try {
-      const parsedUrls = JSON.parse(imageUrlsRaw);
-      if (Array.isArray(parsedUrls)) {
-        for (const u of parsedUrls) {
-          if (typeof u === 'string' && u.trim().startsWith('http')) {
-            imageUrlsToInsert.push(u.trim());
-          }
-        }
-      }
+      const storedUrls: unknown = JSON.parse(formData.get('image_urls_json')?.toString() ?? '[]');
+      if (Array.isArray(storedUrls)) legacyUrls.push(...storedUrls.filter((url): url is string => typeof url === 'string'));
     } catch (e) {
       console.warn('[submitPlace] Failed to parse image_urls_json:', e);
     }
+    photos = [...legacyUrls, ...legacyFiles];
   }
 
-  const imageFiles = formData.getAll('image_files') as File[];
-  for (const imgFile of imageFiles) {
-    if (imgFile && typeof imgFile.size === 'number' && imgFile.size > 0) {
+  const imageUrlsToInsert: string[] = [];
+  const requestedPhotos = photos.filter((photo) => typeof photo === 'string' ? photo.trim() !== '' : photo.size > 0);
+  for (const photo of requestedPhotos) {
+    if (typeof photo === 'string') {
+      if (isHttpUrl(photo.trim())) imageUrlsToInsert.push(photo.trim());
+    } else if (!photo.type || photo.type.startsWith('image/')) {
       try {
-        const fileExt = imgFile.name.split('.').pop() || 'jpg';
+        const fileExt = photo.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '') || 'jpg';
         const cleanName = `${user.id}/${insertedPlace.id}/${Date.now()}-${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
         const { error: uploadErr } = await dbClient.storage
           .from('place-images')
-          .upload(cleanName, imgFile, {
-            contentType: imgFile.type || 'image/jpeg',
-            upsert: true,
+          .upload(cleanName, photo, {
+            contentType: photo.type || 'image/jpeg',
           });
 
         if (!uploadErr) {
@@ -226,6 +229,7 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
     const { error: imgInsertErr } = await dbClient.from('place_images').insert(imageRows);
     if (imgInsertErr) {
       console.error('[submitPlace] Error saving place_images:', imgInsertErr);
+      imageUrlsToInsert.length = 0;
     }
   }
 
@@ -278,7 +282,12 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
       : null,
     cover_image_url: imageUrlsToInsert[0] ?? null,
     image_count: imageUrlsToInsert.length,
+    image_urls: imageUrlsToInsert,
   };
 
-  return { success: true, submittedPlace };
+  const missingPhotos = requestedPhotos.length - imageUrlsToInsert.length;
+  const warning = missingPhotos > 0
+    ? `${missingPhotos} ${missingPhotos === 1 ? 'photo could' : 'photos could'} not be saved with this place.`
+    : undefined;
+  return { success: true, submittedPlace, warning };
 }

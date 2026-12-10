@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./trailguide.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -17,8 +18,8 @@
 @layer base {
   :root {
     /* ── Background & Surfaces ───────────────────────────────────────────── */
-    --background:     60 9% 97%;   /* Cream Background  #F8F8F6 */
-    --foreground:      0 0%  9%;   /* Charcoal Text     #171717 */
+    --background:     60 9% 97%;
+    --foreground:     0 0% 9%;
 
     --card:            0 0% 100%;  /* Pure white — pops against cream canvas  */
     --card-foreground: 0 0%  9%;
@@ -27,16 +28,17 @@
     --popover-foreground: 0 0% 9%;
 
     /* ── Brand: Sunset Orange ────────────────────────────────────────────── */
-    --primary:            28 100% 50%;   /* #FF8500 */
-    --primary-foreground:  0   0% 100%; /* White on orange */
+    --primary:            31.3 100% 50%; /* #FF8500, the orange in the logo */
+    --primary-foreground: 0 0% 9%;
+    --primary-ink:        26 100% 28%;
 
     /* ── Secondary: Charcoal (inverted from foreground for button use) ───── */
     --secondary:           0  0%  9%;
     --secondary-foreground: 0  0% 100%;
 
     /* ── Muted Cream: tags, chips, subtle fill ───────────────────────────── */
-    --muted:           60  5% 92%;   /* #EDECEA */
-    --muted-foreground: 0  0% 45%;
+    --muted:           60 5% 92%;
+    --muted-foreground: 0 0% 43%;
 
     /* ── Accent: Glacial Cyan ────────────────────────────────────────────── */
     --accent:           196 100% 50%;   /* #00AFFF */
@@ -46,9 +48,9 @@
     --destructive:           0 84.2% 60.2%;
     --destructive-foreground: 0  0% 98%;
 
-    --border:  60  5% 88%;   /* Subtle border harmonising with cream */
-    --input:   60  5% 88%;
-    --ring:    28 100% 50%;  /* Sunset Orange focus ring */
+    --border:  60 5% 88%;
+    --input:   60 5% 82%;
+    --ring:    26 100% 28%;
 
     /* ── Border Radius: 12px system-wide ────────────────────────────────── */
     --radius: 0.75rem;
@@ -56,8 +58,8 @@
     /* ── Sidebar (shadcn sidebar component; inherits brand) ─────────────── */
     --sidebar:                    60 9% 97%;
     --sidebar-foreground:          0  0%  9%;
-    --sidebar-primary:            28 100% 50%;
-    --sidebar-primary-foreground:  0  0% 100%;
+    --sidebar-primary:            var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
     --sidebar-accent:             60  5% 92%;
     --sidebar-accent-foreground:   0  0%  9%;
     --sidebar-border:             60  5% 88%;
@@ -83,8 +85,9 @@
     --popover-foreground: 60 9% 97%;
 
     /* Sunset Orange lifted +5 % for dark-mode contrast */
-    --primary:            28 100% 55%;
-    --primary-foreground:  0   0% 100%;
+    --primary:            31.3 100% 50%;
+    --primary-foreground: 0 0% 9%;
+    --primary-ink:        32 100% 65%;
 
     --secondary:       60  9% 97%;   /* Cream element in dark mode */
     --secondary-foreground: 0  0%  9%;
@@ -98,14 +101,14 @@
     --destructive:           0 62.8% 30.6%;
     --destructive-foreground: 0  0% 98%;
 
-    --border:  0  0% 18%;
-    --input:   0  0% 18%;
-    --ring:   28 100% 55%;
+    --border:  0 0% 23%;
+    --input:   0 0% 30%;
+    --ring:    var(--primary-ink);
 
     --sidebar:                     0  0% 12%;
     --sidebar-foreground:          60  9% 97%;
-    --sidebar-primary:             28 100% 55%;
-    --sidebar-primary-foreground:   0  0% 100%;
+    --sidebar-primary:             var(--primary);
+    --sidebar-primary-foreground:  var(--primary-foreground);
     --sidebar-accent:               0  0% 18%;
     --sidebar-accent-foreground:   60  9% 97%;
     --sidebar-border:               0  0% 18%;
@@ -127,7 +130,22 @@
   }
   html {
     @apply font-sans;
+    scroll-padding-top: 5rem;
   }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.24);
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 3px;
+  }
+
+  :where(button, a, [role="button"]) {
+    touch-action: manipulation;
+  }
+
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -145,6 +163,7 @@
   --color-popover-foreground:   hsl(var(--popover-foreground));
   --color-primary:              hsl(var(--primary));
   --color-primary-foreground:   hsl(var(--primary-foreground));
+  --color-primary-ink:          hsl(var(--primary-ink));
   --color-secondary:            hsl(var(--secondary));
   --color-secondary-foreground: hsl(var(--secondary-foreground));
   --color-muted:                hsl(var(--muted));
@@ -190,31 +209,12 @@
   /* Motion Curves (Emil Kowalski / Apple UI discipline) */
   --ease-ui-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-ui-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-ui-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Hero Logo Motion & Micro-Interaction Feedback
    ──────────────────────────────────────────────────────────────────────────── */
-@keyframes hero-logo-float {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
-
-@keyframes hero-glow-pulse {
-  0%, 100% {
-    opacity: 0.45;
-    transform: scale(0.96);
-  }
-  50% {
-    opacity: 0.85;
-    transform: scale(1.08);
-  }
-}
-
 @keyframes heart-pop {
   0% {
     transform: scale(1);
@@ -241,16 +241,6 @@
   }
 }
 
-.animate-hero-logo {
-  animation: hero-logo-float 6s ease-in-out infinite;
-  will-change: transform;
-}
-
-.animate-hero-glow {
-  animation: hero-glow-pulse 6s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
 .animate-heart-pop {
   animation: heart-pop 280ms var(--ease-ui-out) forwards;
 }
@@ -259,11 +249,7 @@
   animation: ring-burst 420ms var(--ease-ui-out) forwards;
 }
 
-/* Gate card image hover zoom strictly to fine pointer devices so touch taps never stick */
 @media (hover: hover) and (pointer: fine) {
-  .gem-card:hover .gem-card-image {
-    transform: scale(1.05);
-  }
   .gem-card:hover {
     transform: translateY(-3px);
   }
@@ -289,17 +275,22 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-hero-logo,
-  .animate-hero-glow,
-  .animate-heart-pop,
-  .animate-ring-burst {
+  *,
+  *::before,
+  *::after {
     animation: none !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-  .gem-card:hover,
-  .gem-card:hover .gem-card-image {
+  .gem-card:hover, .motion-arrow {
     transform: none !important;
   }
-  .gem-expand-grid {
-    transition: opacity 150ms ease !important;
+}
+
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"]),
+  select,
+  textarea {
+    font-size: 1rem;
   }
 }

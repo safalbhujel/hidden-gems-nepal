@@ -1,3 +1,4 @@
+import { placeSearchFilter } from '@/lib/utils/place-search'
 import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -49,8 +50,6 @@ export async function getPlacesForCards(
 
   const supabase = createSupabaseAdminClient()
 
-  const fetchLimit = (categorySlug || districtSlug) ? Math.min(limit * 10, 200) : limit
-
   let query = supabase
     .from('places')
     .select(
@@ -78,11 +77,13 @@ export async function getPlacesForCards(
     `
     )
     .in('status', ['APPROVED', 'PENDING'])
-    .range(offset, offset + fetchLimit - 1)
+    .range(offset, offset + limit - 1)
 
+  if (categorySlug) query = query.filter('categories.slug', 'eq', categorySlug).filter('categories', 'not.is', null)
+  if (districtSlug) query = query.filter('districts.slug', 'eq', districtSlug).filter('districts', 'not.is', null)
   if (search && search.trim().length > 0) {
     const term = search.trim()
-    query = query.or(`name.ilike.%${term}%,description.ilike.%${term}%`)
+    query = query.or(placeSearchFilter(term))
   }
 
   const sortMap: Record<SortOption, { column: string; ascending: boolean }> = {
@@ -103,32 +104,10 @@ export async function getPlacesForCards(
   ])
 
   if (placesRes.error) {
-    console.error(
-      '[getPlacesForCards] Supabase error:',
-      placesRes.error.message,
-      placesRes.error.details,
-      placesRes.error.hint
-    )
-    return []
+    throw new Error('Could not load place cards', { cause: placesRes.error })
   }
 
-  let rows = placesRes.data ?? []
-
-  if (categorySlug) {
-    rows = rows.filter((row) => {
-      const cat = Array.isArray(row.categories) ? row.categories[0] : row.categories
-      return cat?.slug === categorySlug
-    })
-  }
-
-  if (districtSlug) {
-    rows = rows.filter((row) => {
-      const dist = Array.isArray(row.districts) ? row.districts[0] : row.districts
-      return dist?.slug === districtSlug
-    })
-  }
-
-  rows = rows.slice(0, limit)
+  const rows = placesRes.data ?? []
 
   return rows.map((row) => {
     const sortedImages = [...(row.place_images ?? [])].sort(
@@ -171,6 +150,7 @@ export async function getPlacesForCards(
       districts: district ? { id: district.id, name: district.name, slug: district.slug } : null,
       cover_image_url: sortedImages[0]?.image_url ?? null,
       image_count: sortedImages.length,
+      image_urls: sortedImages.map(({ image_url }) => image_url),
     } satisfies PlaceCardData
   })
 }
@@ -323,35 +303,20 @@ export async function getPlacesForMap(
     .in('status', ['APPROVED', 'PENDING'])
     .not('location', 'is', null)
 
+  if (categorySlug) query = query.filter('categories.slug', 'eq', categorySlug).filter('categories', 'not.is', null)
+  if (districtSlug) query = query.filter('districts.slug', 'eq', districtSlug).filter('districts', 'not.is', null)
   if (search && search.trim().length > 0) {
     const term = search.trim()
-    query = query.or(`name.ilike.%${term}%,description.ilike.%${term}%`)
+    query = query.or(placeSearchFilter(term))
   }
 
   const { data, error } = await query
 
   if (error) {
-    console.error('[getPlacesForMap] Supabase error:', error.message)
-    return []
+    throw new Error('Could not load map pins', { cause: error })
   }
 
-  let rows = data ?? []
-
-  if (categorySlug) {
-    rows = rows.filter((row) => {
-      const cat = Array.isArray(row.categories) ? row.categories[0] : row.categories
-      return cat?.slug === categorySlug
-    })
-  }
-
-  if (districtSlug) {
-    rows = rows.filter((row) => {
-      const dist = Array.isArray(row.districts) ? row.districts[0] : row.districts
-      return dist?.slug === districtSlug
-    })
-  }
-
-  return rows.flatMap((row) => {
+  return (data ?? []).flatMap((row) => {
     const coords = parsePostgisPoint(row.location)
     if (!coords) return []
 

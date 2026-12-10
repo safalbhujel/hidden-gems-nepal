@@ -5,7 +5,7 @@
 import { useActionState, use } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Shield, Lock, ArrowRight, AlertCircle, KeyRound, Info } from 'lucide-react';
+import { Lock, ArrowRight, AlertCircle, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { loginAdminAction, type AdminAuthResult } from '@/lib/admin/auth-actions';
 
@@ -23,12 +23,7 @@ export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
   );
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#FAF8F5] px-4 py-12 selection:bg-[#C85A32]/20 selection:text-[#C85A32]">
-      {/* Subtle warm ambient backdrop glow */}
-      <div
-        className="pointer-events-none absolute top-1/2 left-1/2 -z-10 h-[500px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#C85A32]/5 blur-[120px]"
-        aria-hidden="true"
-      />
+    <div className="account-shell min-h-dvh">
 
       <div className="w-full max-w-[420px]">
         {/* ── Brand Logo Header ───────────────────────────────────────── */}
@@ -44,23 +39,16 @@ export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
             />
           </Link>
 
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E5E0] bg-white px-3 py-1 shadow-sm">
-            <Shield className="h-3.5 w-3.5 text-[#C85A32]" />
-            <span className="text-[11px] font-semibold tracking-wider uppercase text-[#1A1A1A]">
-              Restricted Terminal
-            </span>
-          </div>
-
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#1A1A1A]">
+          <h1 className="mt-4 text-2xl font-bold tracking-tight text-foreground">
             Admin Authentication
           </h1>
-          <p className="mt-1.5 text-xs text-[#6B6B6B]">
+          <p className="mt-1.5 text-xs text-muted-foreground">
             Authorized personnel only. Please sign in to access the moderation console.
           </p>
         </div>
 
         {/* ── Login Card ──────────────────────────────────────────────── */}
-        <div className="rounded-2xl border border-[#E8E5E0] bg-white p-7 shadow-sm">
+        <div className="account-panel">
           {state?.error && (
             <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/80 p-3.5 text-xs text-red-800">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
@@ -74,7 +62,7 @@ export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
             <div>
               <label
                 htmlFor="username"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#1A1A1A]"
+                className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-foreground"
               >
                 Admin Identifier
               </label>
@@ -88,7 +76,7 @@ export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
                   defaultValue="admin"
                   placeholder="admin"
                   autoComplete="username"
-                  className="h-11 w-full rounded-xl border border-[#E8E5E0] bg-[#FAF8F5] px-3.5 text-sm font-medium text-[#1A1A1A] placeholder:text-[#9B9B9B] focus:border-[#C85A32] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C85A32]/10 transition-all"
+                  className="h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring/20 transition-[border-color,box-shadow]"
                 />
               </div>
             </div>
@@ -97,7 +85,7 @@ export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
               <div className="mb-1.5 flex items-center justify-between">
                 <label
                   htmlFor="password"
-                  className="block text-xs font-semibold uppercase tracking-wider text-[#1A1A1A]"
+                  className="block text-xs font-semibold uppercase tracking-wider text-foreground"
                 >
                   Security Key / Password
                 </label>
@@ -110,7 +98,7 @@ export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
                   required
                   placeholder="••••••••••••"
                   autoComplete="current-password"
-                  className="h-11 w-full rounded-xl border border-[#E8E5E0] bg-[#FAF8F5] px-3.5 text-sm font-medium text-[#1A1A1A] placeholder:text-[#9B9B9B] focus:border-[#C85A32] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C85A32]/10 transition-all"
+                  className="h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring/20 transition-[border-color,box-shadow]"
                 />
               </div>
             </div>
@@ -118,7 +106,7 @@ export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
             <Button
               type="submit"
               disabled={isPending}
-              className="mt-2 h-11 w-full rounded-xl bg-[#C85A32] text-sm font-semibold text-white shadow-sm hover:bg-[#A84A28] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32] transition-colors cursor-pointer"
+              className="mt-2 h-11 w-full rounded-lg"
             >
               {isPending ? (
                 <span className="flex items-center gap-2">
@@ -134,32 +122,17 @@ export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
               )}
             </Button>
           </form>
-
-          {/* ── Initial Setup Helper Badge ─────────────────────────────── */}
-          <div className="mt-6 rounded-xl border border-[#E8E5E0] bg-[#FAF8F5] p-3 text-xs text-[#6B6B6B]">
-            <div className="flex items-center gap-1.5 font-semibold text-[#1A1A1A] mb-1">
-              <KeyRound className="h-3.5 w-3.5 text-[#C85A32]" />
-              <span>Default Initial Credentials:</span>
-            </div>
-            <div className="space-y-0.5 font-mono text-[11px] text-[#1A1A1A]">
-              <div>ID: <span className="font-semibold text-[#C85A32]">admin</span></div>
-              <div>Password: <span className="font-semibold text-[#C85A32]">AdminNepal2026!</span></div>
-            </div>
-            <p className="mt-1.5 text-[10px] text-[#9B9B9B]">
-              Changeable anytime from <span className="font-semibold text-[#1A1A1A]">Admin Settings</span> once signed in.
-            </p>
-          </div>
         </div>
 
         {/* ── Back Link & Security Notice ─────────────────────────────── */}
         <div className="mt-6 flex flex-col items-center gap-3 text-center">
           <Link
             href="/"
-            className="text-xs font-medium text-[#6B6B6B] hover:text-[#1A1A1A] transition-colors"
+            className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             ← Return to HiddenGems Nepal
           </Link>
-          <div className="flex items-center gap-1.5 text-[11px] text-[#9B9B9B]">
+          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <Info className="h-3 w-3" />
             <span>All administrative access attempts are audited and IP logged.</span>
           </div>
