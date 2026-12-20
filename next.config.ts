@@ -5,7 +5,15 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: '4mb' },
   },
   images: {
+    qualities: [75, 90],
     remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'lh3.googleusercontent.com',
+        port: '',
+        pathname: '/grass-cs/**',
+        search: '',
+      },
       // Supabase Storage — project-specific URL
       {
         protocol: 'https',

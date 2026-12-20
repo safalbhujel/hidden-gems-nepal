@@ -11,8 +11,6 @@ import {
   Tag,
   Map,
   MessageSquare,
-  Flag,
-  Star,
   Activity,
   Settings,
   Shield,
@@ -34,9 +32,7 @@ const PRIMARY_NAV = [
   { label: 'Categories', href: '/admin/categories', icon: Tag },
   { label: 'Districts', href: '/admin/districts', icon: Map },
   { label: 'Reviews', href: '/admin/reviews', icon: MessageSquare },
-  { label: 'Reports', href: '/admin/reports', icon: Flag },
-  { label: 'Featured Gems', href: '/admin/featured', icon: Star },
-  { label: 'Activity Log', href: '/admin/activity', icon: Activity },
+  { label: 'Submission Activity', href: '/admin/activity', icon: Activity },
   { label: 'Settings', href: '/admin/settings', icon: Settings },
 ];
 

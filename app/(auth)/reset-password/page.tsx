@@ -102,7 +102,7 @@ export default function ResetPasswordPage() {
 
         {/* ── Error Banner ───────────────────────────────────────────────── */}
         {serverError && (
-          <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
+          <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span className="leading-relaxed">{serverError}</span>
           </div>
@@ -123,7 +123,6 @@ export default function ResetPasswordPage() {
                     <div className="relative">
                       <Input
                         type={showPassword ? 'text' : 'password'}
-                        placeholder="••••••••"
                         autoComplete="new-password"
                         disabled={isLoading}
                         className="h-12 rounded-xl border-border/80 bg-background/70 pr-11 pl-4 text-sm text-foreground transition-[border-color,background-color,box-shadow,color] duration-150 placeholder:text-muted-foreground focus:border-primary focus:bg-background focus:ring-3 focus:ring-primary/15"
@@ -160,7 +159,6 @@ export default function ResetPasswordPage() {
                   <FormControl>
                     <Input
                       type={showPassword ? 'text' : 'password'}
-                      placeholder="••••••••"
                       autoComplete="new-password"
                       disabled={isLoading}
                       className="h-12 rounded-xl border-border/80 bg-background/70 px-4 text-sm text-foreground transition-[border-color,background-color,box-shadow,color] duration-150 placeholder:text-muted-foreground focus:border-primary focus:bg-background focus:ring-3 focus:ring-primary/15"

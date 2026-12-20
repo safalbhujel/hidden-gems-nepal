@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo, useId, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import Link from 'next/link';
@@ -37,6 +37,7 @@ import { Button } from '@/components/ui/button';
 import { CategoryIcon } from '@/components/icons/CategoryIcon';
 import { GoogleMapsIcon } from '@/components/places/GoogleMapsIcon';
 import { buildGoogleMapsDirectionsUrl } from '@/lib/utils/geo';
+import { canOptimizePlaceImage } from '@/lib/utils/media';
 import { parseCoordinates } from '@/lib/services/geocoding';
 
 interface ExploreMapProps {
@@ -47,12 +48,43 @@ interface ExploreMapProps {
 
 const QUICK_FILTERS = [
   { label: 'Waterfalls', query: 'waterfall' },
-  { label: 'Viewpoints', query: 'viewpoint' },
+  { label: 'Viewpoints', query: 'view' },
   { label: 'Pokhara', query: 'kaski' },
   { label: 'Mustang', query: 'mustang' },
   { label: 'Kathmandu', query: 'kathmandu' },
   { label: 'Everest Region', query: 'solukhumbu' },
 ];
+
+const MAP_STYLES = { outdoors: MAP_CONFIG.outdoorsStyle, satellite: MAP_CONFIG.satelliteStyle };
+type MapLayer = keyof typeof MAP_STYLES;
+
+function PlaceThumbnail({ place, size }: { place: PlaceMapPin; size: number }) {
+  const src = place.cover_image_url?.trim();
+  return (
+    <>
+      <div className="grid h-full w-full place-items-center bg-primary/10 text-primary">
+        <CategoryIcon {...place.category} className="size-1/3" />
+      </div>
+      {src && (
+        <Image
+          key={src}
+          src={src}
+          alt=""
+          fill
+          unoptimized={!canOptimizePlaceImage(src)}
+          sizes={`${size}px`}
+          className="object-cover"
+          onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }}
+        />
+      )}
+    </>
+  );
+}
+
+function previewOffset(map: mapboxgl.Map): [number, number] {
+  const { clientWidth, clientHeight } = map.getContainer();
+  return clientWidth < 600 ? [0, -Math.min(72, clientHeight * 0.15)] : [0, 0];
+}
 
 export function ExploreMap({
   places,
@@ -61,6 +93,10 @@ export function ExploreMap({
 }: ExploreMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
+  const markersRef = useRef(new Map<string, mapboxgl.Marker>());
+  const userLocationMarker = useRef<mapboxgl.Marker | null>(null);
+  const previewId = useId();
+  const searchPanelId = useId();
   const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
   const [mapStatus, setMapStatus] = useState<'loading' | 'ready' | 'unavailable'>(
     () => token && mapboxgl.supported() ? 'loading' : 'unavailable'
@@ -76,8 +112,10 @@ export function ExploreMap({
   const [selectedSlug, setSelectedSlug] = useState(initialSelectedSlug);
   const [isLocating, setIsLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState('');
-  const [activePreset, setActivePreset] = useState<'overview' | 'cinematic' | 'mountain'>('overview');
-  const [activeLayer, setActiveLayer] = useState<'outdoors' | 'satellite'>('satellite');
+  const [layerMessage, setLayerMessage] = useState('');
+  const [activePreset, setActivePreset] = useState<keyof typeof CAMERA_PRESETS | null>(null);
+  const layerRef = useRef<MapLayer>('outdoors');
+  const [activeLayer, setActiveLayer] = useState<MapLayer>('outdoors');
 
   const activePlace = places.find((place) => place.slug === selectedSlug);
 
@@ -92,8 +130,8 @@ export function ExploreMap({
     if (!q) return [];
     return places.filter((p) => {
       const matchName = p.name.toLowerCase().includes(q);
-      const matchDistrict = p.district?.name.toLowerCase().includes(q);
-      const matchCategory = p.category?.name.toLowerCase().includes(q);
+      const matchDistrict = p.district?.name.toLowerCase().includes(q) || p.district?.slug.includes(q);
+      const matchCategory = p.category?.name.toLowerCase().includes(q) || p.category?.slug.includes(q);
       return matchName || matchDistrict || matchCategory;
     });
   }, [places, searchQuery]);
@@ -110,9 +148,13 @@ export function ExploreMap({
       setSelectedSlug(place?.slug);
 
       if (place && mapRef.current) {
+        setIsSearchOpen(false);
+        setActivePreset(null);
+        setLocationMessage('');
         mapRef.current.easeTo({
           center: [place.longitude, place.latitude],
           zoom: Math.max(mapRef.current.getZoom(), 12),
+          offset: previewOffset(mapRef.current),
           duration: MAP_CONFIG.animation.easeDuration,
         });
       }
@@ -126,10 +168,15 @@ export function ExploreMap({
       setIsSearchOpen(false);
       setSearchQuery(place.name);
       setSelectedSlug(place.slug);
+      setActivePreset(null);
+      setLocationMessage('');
 
-      mapRef.current?.flyTo({
+      const map = mapRef.current;
+      if (!map) return;
+      map.flyTo({
         center: [place.longitude, place.latitude],
         zoom: 14.5,
+        offset: previewOffset(map),
         pitch: 50,
         bearing: -15,
         speed: 1.25,
@@ -142,6 +189,13 @@ export function ExploreMap({
   // Smooth cinematic flight to direct coordinates
   const handleFlyToCoords = useCallback((coords: { lat: number; lng: number }) => {
     setIsSearchOpen(false);
+    if (!isWithinNepal(coords.lng, coords.lat)) {
+      setLocationMessage('Enter coordinates within Nepal to move the map.');
+      return;
+    }
+    setLocationMessage('');
+    setActivePreset(null);
+    setSelectedSlug(undefined);
     setSearchQuery(`${coords.lat.toFixed(5)}° N, ${coords.lng.toFixed(5)}° E`);
     mapRef.current?.flyTo({
       center: [coords.lng, coords.lat],
@@ -163,6 +217,8 @@ export function ExploreMap({
       return;
     }
 
+    setSelectedSlug(undefined);
+    setActivePreset(null);
     const bounds = new mapboxgl.LngLatBounds();
     filteredPlaces.forEach((p) => bounds.extend([p.longitude, p.latitude]));
     mapRef.current.fitBounds(bounds, {
@@ -189,64 +245,59 @@ export function ExploreMap({
     };
   }, []);
 
-  // Keyboard shortcut listener (Cmd+K / Ctrl+K / '/' to focus search, arrows to navigate)
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      // Focus search shortcut
+      if (mapStatus !== 'ready' || e.defaultPrevented || e.isComposing) return;
+      const target = e.target;
+      const typing = target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]');
       if (
         (e.key === 'k' && (e.metaKey || e.ctrlKey)) ||
-        (e.key === '/' && document.activeElement?.tagName !== 'INPUT')
+        (e.key === '/' && !typing)
       ) {
         e.preventDefault();
         searchInputRef.current?.focus();
         setIsSearchOpen(true);
-        return;
-      }
-
-      if (!isSearchOpen) return;
-
-      // Escape to close
-      if (e.key === 'Escape') {
-        setIsSearchOpen(false);
-        searchInputRef.current?.blur();
-        return;
-      }
-
-      const currentList = searchQuery.trim() ? filteredPlaces : topRatedPlaces;
-
-      // Arrow navigation
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setHighlightedIndex((prev) => (prev + 1) % Math.max(1, currentList.length));
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setHighlightedIndex((prev) =>
-          prev <= 0 ? currentList.length - 1 : prev - 1
-        );
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        if (detectedCoords) {
-          handleFlyToCoords(detectedCoords);
-          return;
-        }
-        if (currentList[highlightedIndex]) {
-          handleFlyToPlace(currentList[highlightedIndex]);
-        }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    isSearchOpen,
-    searchQuery,
-    filteredPlaces,
-    topRatedPlaces,
-    highlightedIndex,
-    handleFlyToPlace,
-    detectedCoords,
-    handleFlyToCoords,
-  ]);
+  }, [mapStatus]);
+
+  function handleSearchKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape') {
+      setIsSearchOpen(false);
+      return;
+    }
+    if (!isSearchOpen) return;
+
+    const results = searchQuery.trim() ? filteredPlaces : topRatedPlaces;
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && results.length) {
+      event.preventDefault();
+      const direction = event.key === 'ArrowDown' ? 1 : -1;
+      const index = (highlightedIndex + results.length + direction) % results.length;
+      setHighlightedIndex(index);
+      searchContainerRef.current?.querySelector(`[data-result-index="${index}"]`)?.scrollIntoView({ block: 'nearest' });
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (detectedCoords) handleFlyToCoords(detectedCoords);
+      else if (results[highlightedIndex]) handleFlyToPlace(results[highlightedIndex]);
+    }
+  }
+
+  const handleToggleLayer = useCallback((layer: MapLayer) => {
+    const map = mapRef.current;
+    if (!map || layer === layerRef.current) return;
+    layerRef.current = layer;
+    setActiveLayer(layer);
+    setLayerMessage('');
+    map.setStyle(MAP_STYLES[layer], {
+      diff: false,
+      localFontFamily: undefined,
+      localIdeographFontFamily: 'sans-serif',
+    });
+  }, []);
 
   // Initialize Mapbox map
   useEffect(() => {
@@ -256,7 +307,7 @@ export function ExploreMap({
     const map = new mapboxgl.Map({
       accessToken: token,
       container,
-      style: MAP_CONFIG.satelliteStyle,
+      style: MAP_STYLES[layerRef.current],
       center: NEPAL_CENTER,
       zoom: MAP_CONFIG.defaultZoom,
       minZoom: MAP_CONFIG.minZoom,
@@ -264,29 +315,36 @@ export function ExploreMap({
       maxBounds: NEPAL_BOUNDS,
       pitch: MAP_CONFIG.camera.pitch,
       bearing: MAP_CONFIG.camera.bearing,
-      cooperativeGestures: true,
       attributionControl: false,
     });
 
     map.addControl(
       new mapboxgl.NavigationControl({ showCompass: true, visualizePitch: true }),
-      'top-right'
+      { position: 'top-right', offset: { y: 64 } }
     );
     map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right');
 
-    map.on('style.load', () => {
-      setupEnhancedMap(map);
-    });
-
-    const loadTimeout = window.setTimeout(() => setMapStatus('unavailable'), 15000);
-    map.once('load', () => {
+    const loadTimeout = window.setTimeout(() => setMapStatus('unavailable'), 20000);
+    map.once('style.load', () => {
       window.clearTimeout(loadTimeout);
       mapRef.current = map;
       setMapStatus('ready');
     });
+    map.on('style.load', () => {
+      setupEnhancedMap(map);
+    });
     map.on('error', ({ error }) => {
-      if (!mapRef.current && 'status' in error && (error.status === 401 || error.status === 403)) {
+      if (!('status' in error)) return;
+      const { status } = error;
+      if (!mapRef.current && (status === 401 || status === 403)) {
         setMapStatus('unavailable');
+        return;
+      }
+      if (layerRef.current !== 'satellite' || !('url' in error) || typeof error.url !== 'string') return;
+      const satelliteRequest = /mapbox\.satellite|satellite-streets-v12/.test(error.url);
+      if (satelliteRequest && (status === 401 || status === 403 || status === 429 || (typeof status === 'number' && status >= 500))) {
+        handleToggleLayer('outdoors');
+        setLayerMessage('Satellite imagery is temporarily unavailable. Showing Terrain.');
       }
     });
 
@@ -299,48 +357,74 @@ export function ExploreMap({
       }
     });
 
+    map.on('movestart', (event) => {
+      if (event.originalEvent instanceof Event) setActivePreset(null);
+    });
+
     return () => {
       window.clearTimeout(loadTimeout);
+      userLocationMarker.current?.remove();
+      userLocationMarker.current = null;
       map.remove();
       container.replaceChildren();
       mapRef.current = null;
     };
-  }, [handleSelectPlace, token]);
+  }, [handleSelectPlace, handleToggleLayer, token]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (mapStatus !== 'ready' || !map) return;
 
-    const markers = places.map((place) => {
+    const markers = new Map<string, mapboxgl.Marker>();
+    for (const place of places) {
       const markerButton = document.createElement('button');
       markerButton.type = 'button';
       markerButton.className = 'custom-marker-node explore-map-marker';
       markerButton.dataset.pending = String(place.status === 'PENDING');
-      markerButton.textContent = place.hidden_score.toFixed(1);
-      markerButton.setAttribute('aria-label', place.name + ', hidden score ' + markerButton.textContent);
+      const pendingLabel = place.status === 'PENDING' ? ', in review' : '';
+      markerButton.setAttribute('aria-label', `${place.name}, hidden score ${place.hidden_score.toFixed(1)}${pendingLabel}`);
       markerButton.setAttribute('role', 'button');
       markerButton.addEventListener('click', (event) => {
         event.stopPropagation();
         handleSelectPlace(place);
       });
 
-      return new mapboxgl.Marker({ element: markerButton, anchor: 'bottom' })
+      const marker = new mapboxgl.Marker({ element: markerButton, anchor: 'bottom', occludedOpacity: 1 })
         .setLngLat([place.longitude, place.latitude])
         .addTo(map);
-    });
+      markers.set(place.slug, marker);
+    }
+    markersRef.current = markers;
 
     const target = places.find((place) => place.slug === initialSelectedSlug);
     if (target) {
-      map.jumpTo({ center: [target.longitude, target.latitude], zoom: 14, pitch: 45 });
+      map.easeTo({
+        center: [target.longitude, target.latitude],
+        offset: previewOffset(map),
+        zoom: 14,
+        pitch: 45,
+        duration: 0,
+      });
     } else if (places.length > 0) {
       const bounds = new mapboxgl.LngLatBounds();
       places.forEach((place) => bounds.extend([place.longitude, place.latitude]));
       map.fitBounds(bounds, { padding: 64, maxZoom: 12, duration: 0 });
     }
 
-    return () => markers.forEach((marker) => marker.remove());
+    return () => {
+      markers.forEach((marker) => marker.remove());
+      markers.clear();
+    };
   }, [places, handleSelectPlace, initialSelectedSlug, mapStatus]);
 
+  useEffect(() => {
+    for (const [slug, marker] of markersRef.current) {
+      const element = marker.getElement();
+      element.setAttribute('aria-pressed', String(slug === selectedSlug));
+      if (slug === selectedSlug) element.setAttribute('aria-controls', previewId);
+      else element.removeAttribute('aria-controls');
+    }
+  }, [mapStatus, places, previewId, selectedSlug]);
 
   // "Near Me" GPS Action
   const handleFindNearMe = () => {
@@ -362,7 +446,20 @@ export function ExploreMap({
           return;
         }
 
-        mapRef.current?.flyTo({
+        const map = mapRef.current;
+        if (!map) return;
+        setIsSearchOpen(false);
+        setActivePreset(null);
+        setSelectedSlug(undefined);
+        if (!userLocationMarker.current) {
+          const element = document.createElement('div');
+          element.className = 'explore-user-location';
+          element.setAttribute('role', 'img');
+          element.setAttribute('aria-label', 'Your current location');
+          userLocationMarker.current = new mapboxgl.Marker({ element, anchor: 'center', occludedOpacity: 1 });
+        }
+        userLocationMarker.current.setLngLat([longitude, latitude]).addTo(map);
+        map.flyTo({
           center: [longitude, latitude],
           zoom: 13,
           speed: MAP_CONFIG.animation.flyToSpeed,
@@ -381,6 +478,9 @@ export function ExploreMap({
   // Camera Presets Controller
   const handleCameraPreset = (presetKey: 'overview' | 'cinematic' | 'mountain') => {
     if (!mapRef.current) return;
+    setSelectedSlug(undefined);
+    setIsSearchOpen(false);
+    setLocationMessage('');
     setActivePreset(presetKey);
     const preset = CAMERA_PRESETS[presetKey];
 
@@ -393,14 +493,6 @@ export function ExploreMap({
     });
   };
 
-  // Layer Style Switcher
-  const handleToggleLayer = (layer: 'outdoors' | 'satellite') => {
-    if (!mapRef.current || layer === activeLayer) return;
-    setActiveLayer(layer);
-    const styleUrl = layer === 'satellite' ? MAP_CONFIG.satelliteStyle : MAP_CONFIG.outdoorsStyle;
-    mapRef.current.setStyle(styleUrl);
-  };
-
   return (
     <div data-map-status={mapStatus} className={`relative flex flex-col overflow-hidden rounded-xl border border-border bg-muted/20 ${className}`}>
       {/* ── Floating Map Top Controls Overlay (Z-Index 30) ────────────────── */}
@@ -410,7 +502,11 @@ export function ExploreMap({
           {/* Left: Expansive Place Search Bar */}
           <div className="flex items-center gap-2 flex-1 max-w-full lg:max-w-3xl xl:max-w-4xl">
             {/* Search Dialogue Box */}
-            <div ref={searchContainerRef} className="pointer-events-auto relative flex-1">
+            <div
+              ref={searchContainerRef}
+              className="pointer-events-auto relative min-w-0 flex-1"
+              onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setIsSearchOpen(false); }}
+            >
               {/* Search Trigger Bar */}
               <div
                 className={`group relative flex items-center h-11 w-full rounded-2xl border transition-colors duration-200 bg-background/95 dark:bg-background/90 backdrop-blur-xl shadow-[0_8px_25px_rgba(0,0,0,0.10)] ${
@@ -426,6 +522,10 @@ export function ExploreMap({
                 <input
                   ref={searchInputRef}
                   type="text"
+                  aria-label="Search the map"
+                  aria-controls={isSearchOpen ? searchPanelId : undefined}
+                  autoComplete="off"
+                  enterKeyHint="search"
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
@@ -433,8 +533,10 @@ export function ExploreMap({
                     if (!isSearchOpen) setIsSearchOpen(true);
                   }}
                   onFocus={() => setIsSearchOpen(true)}
-                  placeholder="Search gems, districts, or vibes..."
-                  className="w-full bg-transparent pr-2 text-xs sm:text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
+                  onClick={() => setIsSearchOpen(true)}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="Search gems or coordinates"
+                  className="min-w-0 w-full bg-transparent pr-2 text-base sm:text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
                 />
 
                 {searchQuery ? (
@@ -446,7 +548,7 @@ export function ExploreMap({
                       searchInputRef.current?.focus();
                     }}
                     className="mr-2.5 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                    title="Clear query"
+                    aria-label="Clear map search"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -461,7 +563,7 @@ export function ExploreMap({
 
               {/* ── Floating Search Dialogue Panel ───────────────────────────── */}
               {isSearchOpen && (
-                <div className="absolute top-full left-0 right-0 mt-2 z-50 overflow-hidden rounded-2xl border border-border/80 bg-background/98 dark:bg-background/95 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.25)] animate-in fade-in-0 zoom-in-95 duration-150">
+                <div id={searchPanelId} className="absolute top-full left-0 -right-13 mt-2 z-50 max-h-72 overflow-auto rounded-2xl border border-border/80 bg-background/98 dark:bg-background/95 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.25)] motion-safe:animate-in motion-safe:fade-in-0 duration-150 sm:right-0">
                   {/* Exact GPS Coordinate Detection Highlight Card */}
                   {detectedCoords && (
                     <div className="p-3 border-b border-[#FF8500]/30 bg-[#FF8500]/10">
@@ -530,10 +632,12 @@ export function ExploreMap({
                           </p>
                           <div className="space-y-1">
                             {topRatedPlaces.map((place, idx) => (
-                              <div
+                              <button
                                 key={place.id}
+                                type="button"
+                                data-result-index={idx}
                                 onClick={() => handleFlyToPlace(place)}
-                                className={`flex items-center justify-between gap-2.5 rounded-xl p-2 cursor-pointer transition-colors ${
+                                className={`flex w-full items-center justify-between gap-2.5 rounded-xl p-2 text-left cursor-pointer transition-colors ${
                                   highlightedIndex === idx
                                     ? 'bg-muted text-foreground'
                                     : 'hover:bg-muted/60 text-foreground/90'
@@ -541,19 +645,7 @@ export function ExploreMap({
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">
                                   <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-muted border border-border/60">
-                                    {place.cover_image_url ? (
-                                      <Image
-                                        src={place.cover_image_url}
-                                        alt={place.name}
-                                        fill
-                                        className="object-cover"
-                                        sizes="36px"
-                                      />
-                                    ) : (
-                                      <div className="flex h-full w-full items-center justify-center text-primary">
-                                        <CategoryIcon slug={place.category?.slug} name={place.category?.name} className="h-4 w-4" />
-                                      </div>
-                                    )}
+                                    <PlaceThumbnail place={place} size={36} />
                                   </div>
                                   <div className="truncate">
                                     <p className="truncate text-xs font-bold">{place.name}</p>
@@ -568,7 +660,7 @@ export function ExploreMap({
                                   <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
                                   <span>{place.average_rating > 0 ? place.average_rating.toFixed(1) : 'New'}</span>
                                 </div>
-                              </div>
+                              </button>
                             ))}
                           </div>
                         </div>
@@ -611,10 +703,12 @@ export function ExploreMap({
                       ) : (
                         <div className="overflow-y-auto divide-y divide-border/40 py-1">
                           {filteredPlaces.map((place, idx) => (
-                            <div
+                            <button
                               key={place.id}
+                              type="button"
+                              data-result-index={idx}
                               onClick={() => handleFlyToPlace(place)}
-                              className={`group flex items-center justify-between gap-3 px-3.5 py-2.5 cursor-pointer transition-colors ${
+                              className={`group flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left cursor-pointer transition-colors ${
                                 highlightedIndex === idx
                                   ? 'bg-muted text-foreground'
                                   : 'hover:bg-muted/60 text-foreground/90'
@@ -623,19 +717,7 @@ export function ExploreMap({
                               <div className="flex items-center gap-3 min-w-0">
                                 {/* Thumbnail + Score */}
                                 <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-muted border border-border/60">
-                                  {place.cover_image_url ? (
-                                    <Image
-                                      src={place.cover_image_url}
-                                      alt={place.name}
-                                      fill
-                                      className="object-cover"
-                                      sizes="44px"
-                                    />
-                                  ) : (
-                                    <div className="flex h-full w-full items-center justify-center text-primary">
-                                      <CategoryIcon slug={place.category?.slug} name={place.category?.name} className="h-5 w-5" />
-                                    </div>
-                                  )}
+                                  <PlaceThumbnail place={place} size={44} />
                                   <div className="absolute bottom-0.5 right-0.5 flex items-center gap-0.5 rounded-sm bg-black/80 px-1 text-[9px] font-bold text-[#FF8500]">
                                     <Gem className="h-2 w-2" />
                                     <span>{place.hidden_score.toFixed(1)}</span>
@@ -673,7 +755,7 @@ export function ExploreMap({
                                   <ChevronRight className="h-4 w-4" />
                                 </div>
                               </div>
-                            </div>
+                            </button>
                           ))}
                         </div>
                       )}
@@ -681,10 +763,8 @@ export function ExploreMap({
                   )}
 
                   {/* Dialogue Footer */}
-                  <div className="flex items-center justify-between border-t border-border/60 bg-muted/30 px-3.5 py-1.5 text-[10px] text-muted-foreground">
-                    <span className="hidden sm:inline">↑↓ to navigate · Enter to fly to · Esc to close</span>
-                    <span className="sm:hidden">Tap to fly to coordinates</span>
-                    <span className="font-medium text-primary">Live PostGIS</span>
+                  <div className="hidden border-t border-border/60 bg-muted/30 px-3.5 py-1.5 text-[10px] text-muted-foreground sm:block">
+                    ↑↓ to navigate · Enter to go · Esc to close
                   </div>
                 </div>
               )}
@@ -693,7 +773,7 @@ export function ExploreMap({
           </div>
 
           {/* Desktop Right Controls: Near Me & Gems Count (Visible on sm+) */}
-          <div className="pointer-events-auto hidden sm:flex items-center gap-2.5 shrink-0 pr-12">
+          <div className="pointer-events-auto flex items-center gap-2.5 shrink-0">
             {/* Near Me Button */}
             <Button
               type="button"
@@ -701,18 +781,19 @@ export function ExploreMap({
               size="sm"
               onClick={handleFindNearMe}
               disabled={isLocating}
-              className="h-11 px-3.5 rounded-2xl border border-border/80 bg-background/95 hover:bg-background text-foreground shadow-sm backdrop-blur-xl transition-colors active:scale-[0.98] cursor-pointer"
+              aria-label="Near Me"
+              className="size-11 rounded-2xl border border-border/80 bg-background/95 hover:bg-background text-foreground shadow-sm backdrop-blur-xl transition-colors active:scale-[0.98] cursor-pointer sm:w-auto sm:px-3.5"
             >
               {isLocating ? (
                 <Loader2 className="h-4 w-4 animate-spin text-[#FF8500]" />
               ) : (
                 <Navigation className="h-4 w-4 text-[#FF8500]" />
               )}
-              <span className="text-xs font-semibold">Near Me</span>
+              <span className="hidden text-xs font-semibold sm:inline">Near Me</span>
             </Button>
 
             {/* Gem Count Pill */}
-            <div className="flex items-center shrink-0 h-11 px-3.5 rounded-2xl border border-border/80 bg-background/95 text-xs font-semibold text-foreground shadow-sm backdrop-blur-xl">
+            <div className="hidden items-center shrink-0 h-11 px-3.5 rounded-2xl border border-border/80 bg-background/95 text-xs font-semibold text-foreground shadow-sm backdrop-blur-xl sm:flex">
               <span className="text-[#FF8500] font-bold mr-1">{places.length}</span> {places.length === 1 ? 'gem' : 'gems'}
             </div>
           </div>
@@ -728,19 +809,20 @@ export function ExploreMap({
         </div>
       )}
 
-      {locationMessage && (
-        <div role="status" className="map-interaction absolute inset-x-3 top-17 z-30 rounded-lg border bg-card px-3 py-2 text-sm sm:right-auto">
-          {locationMessage}
+      {(locationMessage || layerMessage) && (
+        <div role="status" className="map-interaction absolute left-3 right-16 top-17 z-30 rounded-lg border bg-card px-3 py-2 text-sm sm:right-auto">
+          {locationMessage || layerMessage}
         </div>
       )}
 
       {/* ── Floating Map Tools Dock: Layers & Camera Views (Z-Index 20) ────── */}
-      <div className="map-interaction pointer-events-auto absolute bottom-9 left-3.5 sm:left-4 z-20 flex items-center gap-2 overflow-x-auto no-scrollbar max-w-[calc(100%-1.75rem)]">
+      <div className="map-interaction pointer-events-none absolute bottom-9 inset-x-3 sm:inset-x-4 z-20 flex flex-wrap items-center gap-2">
         {/* Style Layer Toggle (Terrain vs Satellite) */}
-        <div className="flex items-center h-10 rounded-2xl border border-border/80 bg-background/95 dark:bg-background/90 p-1 shadow-md backdrop-blur-xl shrink-0">
+        <div className="pointer-events-auto flex items-center rounded-2xl border border-border/80 bg-background/95 dark:bg-background/90 p-1 shadow-md backdrop-blur-xl">
           <button
             type="button"
             onClick={() => handleToggleLayer('outdoors')}
+            aria-pressed={activeLayer === 'outdoors'}
             title="Topographic Terrain with 3D Elevation"
             className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
               activeLayer === 'outdoors'
@@ -754,6 +836,7 @@ export function ExploreMap({
           <button
             type="button"
             onClick={() => handleToggleLayer('satellite')}
+            aria-pressed={activeLayer === 'satellite'}
             title="Photorealistic Satellite Imagery"
             className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
               activeLayer === 'satellite'
@@ -767,10 +850,11 @@ export function ExploreMap({
         </div>
 
         {/* Camera Views (Flat / 3D Tilt / Himalayas) */}
-        <div className="flex items-center h-10 rounded-2xl border border-border/80 bg-background/95 dark:bg-background/90 p-1 shadow-md backdrop-blur-xl shrink-0">
+        <div className="pointer-events-auto flex items-center rounded-2xl border border-border/80 bg-background/95 dark:bg-background/90 p-1 shadow-md backdrop-blur-xl">
           <button
             type="button"
             onClick={() => handleCameraPreset('overview')}
+            aria-pressed={activePreset === 'overview'}
             title="Full 2D Flat Overview of Nepal"
             className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
               activePreset === 'overview'
@@ -785,6 +869,7 @@ export function ExploreMap({
           <button
             type="button"
             onClick={() => handleCameraPreset('cinematic')}
+            aria-pressed={activePreset === 'cinematic'}
             title="3D Cinematic Slanted Perspective"
             className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
               activePreset === 'cinematic'
@@ -799,6 +884,7 @@ export function ExploreMap({
           <button
             type="button"
             onClick={() => handleCameraPreset('mountain')}
+            aria-pressed={activePreset === 'mountain'}
             title="High Himalayas Dramatic View"
             className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
               activePreset === 'mountain'
@@ -814,33 +900,21 @@ export function ExploreMap({
 
       {/* ── Instagram / Story Style Floating Place Card ──────────────────────── */}
       {mapStatus === 'ready' && activePlace && (
-        <div className="absolute bottom-22 left-4 right-4 z-30 sm:left-auto sm:right-4 sm:w-[380px] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 duration-200 ease-ui-out">
-          <div className="relative flex gap-3.5 overflow-hidden rounded-2xl border border-border/80 bg-background/95 p-3.5 text-foreground shadow-[0_20px_40px_-15px_rgba(0,0,0,0.15)] backdrop-blur-xl">
+        <div id={previewId} className="absolute bottom-33 inset-x-3 z-30 sm:bottom-22 sm:left-auto sm:right-4 sm:w-[380px] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 duration-200 ease-ui-out">
+          <div className="relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2 overflow-hidden rounded-2xl border border-border/80 bg-background/95 p-3 text-foreground shadow-[0_20px_40px_-15px_rgba(0,0,0,0.15)] backdrop-blur-xl sm:gap-x-3.5 sm:p-3.5">
             {/* Close Button */}
             <button
               type="button"
               aria-label="Close place preview"
               onClick={() => handleSelectPlace(null)}
-              className="absolute right-2.5 top-2.5 z-10 rounded-full bg-muted/80 p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              className="absolute right-1 top-1 z-10 grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
             >
               <X className="h-4 w-4" />
             </button>
 
             {/* Thumbnail */}
-            <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-muted border border-border/60">
-              {activePlace.cover_image_url ? (
-                <Image
-                  src={activePlace.cover_image_url}
-                  alt={activePlace.name}
-                  fill
-                  className="object-cover"
-                  sizes="96px"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center bg-[#FF8500]/10 text-[#FF8500]">
-                  <Compass className="h-8 w-8" />
-                </div>
-              )}
+            <div className="relative size-16 overflow-hidden rounded-xl bg-muted border border-border/60 sm:row-span-2 sm:size-24">
+              <PlaceThumbnail place={activePlace} size={96} />
               {/* Hidden Score Badge */}
               <div className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-extrabold text-[#FF8500] border border-[#FF8500]/40 backdrop-blur-xs">
                 <Gem className="h-2.5 w-2.5" />
@@ -849,61 +923,59 @@ export function ExploreMap({
             </div>
 
             {/* Info */}
-            <div className="flex flex-1 flex-col justify-between overflow-hidden pr-4">
-              <div>
-                <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-                  {activePlace.district && (
-                    <span className="text-[10px] font-bold text-[#FF8500] uppercase tracking-wider">
-                      {activePlace.district.name}
-                    </span>
-                  )}
-                  {activePlace.status === 'APPROVED' ? (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-bold text-emerald-500 border border-emerald-500/20">
-                      <CheckCircle2 className="h-2.5 w-2.5" />
-                      <span>Verified</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-bold text-amber-500 border border-amber-500/25">
-                      <Clock className="h-2.5 w-2.5" />
-                      <span>Pending Review</span>
-                    </span>
-                  )}
-                  {activePlace.category && (
-                    <span className="text-[10px] text-muted-foreground">• {activePlace.category.name}</span>
-                  )}
-                </div>
-                <h4 className="line-clamp-1 text-sm font-bold text-foreground tracking-tight">
-                  {activePlace.name}
-                </h4>
+            <div className="min-w-0 pr-6">
+              <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+                {activePlace.district && (
+                  <span className="text-[10px] font-bold text-[#FF8500] uppercase tracking-wider">
+                    {activePlace.district.name}
+                  </span>
+                )}
+                {activePlace.status === 'APPROVED' ? (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-bold text-emerald-500 border border-emerald-500/20">
+                    <CheckCircle2 className="h-2.5 w-2.5" />
+                    <span>Verified</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-bold text-amber-500 border border-amber-500/25">
+                    <Clock className="h-2.5 w-2.5" />
+                    <span>Pending Review</span>
+                  </span>
+                )}
+                {activePlace.category && (
+                  <span className="text-[10px] text-muted-foreground">• {activePlace.category.name}</span>
+                )}
+              </div>
+              <h4 className="line-clamp-2 text-sm font-bold text-foreground tracking-tight">
+                {activePlace.name}
+              </h4>
+            </div>
+
+            <div className="col-span-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-border/60 pt-2 sm:col-span-1">
+              <div className="flex items-center gap-1 text-xs text-amber-500 font-semibold">
+                <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
+                <span>{activePlace.average_rating > 0 ? activePlace.average_rating.toFixed(1) : 'New'}</span>
+                <span className="text-[10px] text-muted-foreground">({activePlace.review_count})</span>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-border/60 mt-2 gap-1.5">
-                <div className="flex items-center gap-1 text-xs text-amber-500 font-semibold">
-                  <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
-                  <span>{activePlace.average_rating > 0 ? activePlace.average_rating.toFixed(1) : 'New'}</span>
-                  <span className="text-[10px] text-muted-foreground">({activePlace.review_count})</span>
-                </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <a
+                  href={buildGoogleMapsDirectionsUrl(activePlace.latitude, activePlace.longitude)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-border bg-card hover:border-primary px-2.5 text-[11px] font-semibold text-foreground transition-colors"
+                  title="Get Directions on Google Maps"
+                >
+                  <GoogleMapsIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>Directions</span>
+                </a>
 
-                <div className="flex items-center gap-1.5">
-                  <a
-                    href={buildGoogleMapsDirectionsUrl(activePlace.latitude, activePlace.longitude)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-xl border border-border bg-card hover:border-primary px-2.5 py-1.5 text-[11px] font-semibold text-foreground transition-colors"
-                    title="Get Directions on Google Maps"
-                  >
-                    <GoogleMapsIcon className="h-3.5 w-3.5 shrink-0" />
-                    <span>Directions</span>
-                  </a>
-
-                  <Link
-                    href={`/places/${activePlace.slug}`}
-                    className="inline-flex items-center gap-1 rounded-xl bg-[#FF8500] hover:bg-[#e07500] px-3 py-1.5 text-xs font-bold text-white shadow-[0_4px_12px_rgba(255,133,0,0.3)] active:scale-[0.98] transition-colors"
-                  >
-                    <span>Uncover</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </Link>
-                </div>
+                <Link
+                  href={`/places/${activePlace.slug}`}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-primary hover:bg-primary/90 px-3 text-xs font-bold text-primary-foreground active:scale-[0.98] transition-colors"
+                >
+                  <span>Uncover</span>
+                  <ExternalLink className="h-3 w-3" />
+                </Link>
               </div>
             </div>
           </div>

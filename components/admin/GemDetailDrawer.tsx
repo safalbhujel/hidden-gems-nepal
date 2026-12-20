@@ -19,14 +19,16 @@ import {
 import type { AdminPlace } from '@/lib/admin/types';
 import { Button } from '@/components/ui/button';
 import { CategoryIcon } from '@/components/icons/CategoryIcon';
-import { approveGemAction, rejectGemAction } from '@/lib/admin/actions';
+import { approveGemAction } from '@/lib/admin/actions';
+import { useActionFeedback } from '@/components/layout/action-feedback';
+import { canOptimizePlaceImage } from '@/lib/utils/media';
 import { useRouter } from 'next/navigation';
 
 interface GemDetailDrawerProps {
   place: AdminPlace | null;
   onClose: () => void;
   onStatusChanged?: (id: string, newStatus: 'APPROVED' | 'REJECTED') => void;
-  onOpenRejectModal?: (place: AdminPlace) => void;
+  onOpenRejectModal: (place: AdminPlace) => void;
 }
 
 export function GemDetailDrawer({
@@ -36,18 +38,25 @@ export function GemDetailDrawer({
   onOpenRejectModal,
 }: GemDetailDrawerProps) {
   const router = useRouter();
+  const report = useActionFeedback();
   const [isUpdating, setIsUpdating] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
 
   if (!place) return null;
 
   const images = place.images?.length > 0 ? place.images : place.cover_image_url ? [place.cover_image_url] : [];
+  const currentImage = images[selectedImageIndex] ?? images[0];
 
   async function handleQuickApprove() {
     if (!place) return;
     setIsUpdating(true);
-    await approveGemAction(place.id);
+    const result = await approveGemAction(place.id).catch(() => null);
     setIsUpdating(false);
+    if (!result?.success) {
+      report('error', result?.error || 'The place could not be approved.');
+      return;
+    }
+    report('success', result.message || 'Place approved.');
     onStatusChanged?.(place.id, 'APPROVED');
     router.refresh();
   }
@@ -85,11 +94,12 @@ export function GemDetailDrawer({
         {/* ── Drawer Scrollable Body ──────────────────────────────────── */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
           {/* Gallery Carousel */}
-          {images.length > 0 ? (
+              {currentImage ? (
             <div className="space-y-2">
               <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-muted border border-border/60">
                 <Image
-                  src={images[selectedImageIndex]}
+                  src={currentImage}
+                  unoptimized={!canOptimizePlaceImage(currentImage)}
                   alt={place.name}
                   fill
                   className="object-cover"
@@ -104,7 +114,7 @@ export function GemDetailDrawer({
 
               {/* Thumbnails row */}
               {images.length > 1 && (
-                <div className="flex gap-2 overflow-x-auto pb-1">
+                <div className="flex flex-wrap gap-2 pb-1">
                   {images.map((img, idx) => (
                     <button
                       key={img}
@@ -116,7 +126,7 @@ export function GemDetailDrawer({
                           : 'border-transparent opacity-70 hover:opacity-100'
                       }`}
                     >
-                      <Image src={img} alt="" fill className="object-cover" sizes="56px" />
+                      <Image src={img} alt="" fill className="object-cover" sizes="56px" unoptimized={!canOptimizePlaceImage(img)} />
                     </button>
                   ))}
                 </div>
@@ -221,15 +231,16 @@ export function GemDetailDrawer({
         </div>
 
         {/* ── Drawer Footer Actions ───────────────────────────────────── */}
-        <div className="flex items-center justify-between border-t border-border/80 bg-muted/20 px-6 py-4">
-          <Link
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-muted/20 px-4 py-4 sm:px-6">
+          {place.status !== 'REJECTED' && <Link
             href={`/places/${place.slug}`}
             target="_blank"
+            rel="noopener noreferrer"
             className="text-xs font-semibold text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
           >
             <span>Public Page</span>
             <ExternalLink className="h-3 w-3" />
-          </Link>
+          </Link>}
 
           <div className="flex items-center gap-2">
             {place.status !== 'REJECTED' && (
@@ -237,14 +248,7 @@ export function GemDetailDrawer({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  if (onOpenRejectModal) {
-                    onOpenRejectModal(place);
-                  } else {
-                    rejectGemAction(place.id);
-                    onStatusChanged?.(place.id, 'REJECTED');
-                  }
-                }}
+                onClick={() => onOpenRejectModal(place)}
                 disabled={isUpdating}
                 className="gap-1.5 text-xs text-destructive hover:bg-destructive/10 border-destructive/30"
               >

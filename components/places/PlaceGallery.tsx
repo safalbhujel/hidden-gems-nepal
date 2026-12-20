@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Image from 'next/image'
 import { ChevronLeft, ChevronRight, ImageOff } from 'lucide-react'
 import type { PlaceImage } from '@/lib/types/places'
@@ -17,6 +17,7 @@ export function PlaceGallery({ images, placeName }: PlaceGalleryProps) {
   const [previousIndex, setPreviousIndex] = useState<number | null>(null)
   const [request, setRequest] = useState<number | null>(null)
   const [error, setError] = useState(false)
+  const loadedPhotos = useRef(new Set<string>())
   const current = images[activeIndex] ?? images[0]
   const loading = request !== null && request !== activeIndex ? images[request] : undefined
 
@@ -30,8 +31,20 @@ export function PlaceGallery({ images, placeName }: PlaceGalleryProps) {
     )
   }
 
+  function show(index: number) {
+    if (index !== activeIndex) {
+      setPreviousIndex(activeIndex)
+      setActiveIndex(index)
+    }
+    setRequest(null)
+  }
+
   function select(index: number) {
     setError(false)
+    if (index === activeIndex || loadedPhotos.current.has(images[index].image_url)) {
+      show(index)
+      return
+    }
     setRequest(index)
   }
 
@@ -69,16 +82,14 @@ export function PlaceGallery({ images, placeName }: PlaceGalleryProps) {
               fetchPriority={activeIndex === 0 && showing ? 'high' : undefined}
               loading="eager"
               className={cn('gallery-photo object-cover', showing && 'gallery-photo-active', waiting && 'gallery-photo-pending')}
-              onLoad={waiting ? () => {
-                if (request !== null) {
-                  setActiveIndex(request)
-                  setPreviousIndex(activeIndex)
-                  setRequest(null)
-                }
-              } : undefined}
+              onLoad={() => {
+                loadedPhotos.current.add(photo.image_url)
+                if (waiting && request !== null) show(request)
+              }}
               onError={() => {
+                loadedPhotos.current.delete(photo.image_url)
                 if (waiting) setRequest(null)
-                setError(true)
+                if (waiting || showing) setError(true)
               }}
             />
           )

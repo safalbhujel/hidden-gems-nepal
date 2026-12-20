@@ -1,209 +1,153 @@
-// lib/admin/actions.ts
-
 'use server';
 
+import { revalidatePath, updateTag } from 'next/cache';
+import { getAdminSession } from '@/lib/admin/auth';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { revalidatePath } from 'next/cache';
+import { syncPlaceReviewMetrics } from '@/lib/supabase/interactions';
+import type { AdminCategory } from '@/lib/admin/types';
 
 export interface AdminActionResult {
   success: boolean;
   message?: string;
   error?: string;
+  updatedIds?: string[];
 }
 
-/**
- * Approve a pending gem submission
- */
-export async function approveGemAction(gemId: string): Promise<AdminActionResult> {
-  const supabase = createSupabaseAdminClient();
+function refreshPlacePages() {
+  revalidatePath('/');
+  revalidatePath('/explore');
+  revalidatePath('/places/[slug]', 'page');
+  revalidatePath('/admin', 'layout');
+}
 
+async function updatePlaceStatus(ids: string[], status: 'APPROVED' | 'REJECTED'): Promise<AdminActionResult> {
   try {
-    const { error } = await supabase
-      .from('places')
-      .update({
-        status: 'APPROVED',
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', gemId);
+    if (!(await getAdminSession()).authenticated) {
+      return { success: false, error: 'Sign in as an administrator to update places.' };
+    }
+    if (ids.length === 0) return { success: false, error: 'Select at least one place.' };
 
-    if (error) {
-      console.warn('[approveGemAction] Supabase update notice (might be mock id):', error.message);
+    const { data, error } = await createSupabaseAdminClient()
+      .from('places')
+      .update({ status, updated_at: new Date().toISOString() })
+      .in('id', ids)
+      .select('id');
+
+    if (error) throw error;
+    const updatedIds = data.map(({ id }) => id);
+    if (updatedIds.length === 0) return { success: false, error: 'The selected places could not be found.' };
+
+    refreshPlacePages();
+    const verb = status === 'APPROVED' ? 'Approved' : 'Rejected';
+    const count = updatedIds.length;
+    return { success: true, updatedIds, message: `${verb} ${count} ${count === 1 ? 'place' : 'places'}.` };
+  } catch (error) {
+    console.error('[updatePlaceStatus]', error);
+    return { success: false, error: 'The selected places could not be updated. Please try again.' };
+  }
+}
+
+export async function approveGemAction(id: string) {
+  return updatePlaceStatus([id], 'APPROVED');
+}
+
+export async function rejectGemAction(id: string) {
+  return updatePlaceStatus([id], 'REJECTED');
+}
+
+export async function bulkApproveGemsAction(ids: string[]) {
+  return updatePlaceStatus(ids, 'APPROVED');
+}
+
+export async function bulkRejectGemsAction(ids: string[]) {
+  return updatePlaceStatus(ids, 'REJECTED');
+}
+
+export async function deleteGemAction(id: string): Promise<AdminActionResult> {
+  try {
+    if (!(await getAdminSession()).authenticated) {
+      return { success: false, error: 'Sign in as an administrator to delete a place.' };
     }
 
-    revalidatePath('/admin');
-    revalidatePath('/admin/gems');
-    revalidatePath('/admin/pending');
-    revalidatePath('/explore');
+    const { data, error } = await createSupabaseAdminClient().from('places').delete().eq('id', id).select('id');
+    if (error) throw error;
+    if (data.length === 0) return { success: false, error: 'The place could not be found.' };
 
-    return { success: true, message: 'Gem approved and published to live map.' };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to approve gem';
-    console.error('[approveGemAction] Error:', err);
-    return { success: false, error: message };
+    refreshPlacePages();
+    return { success: true, message: 'Place deleted.' };
+  } catch (error) {
+    console.error('[deleteGemAction]', error);
+    return { success: false, error: 'The place could not be deleted. Please try again.' };
   }
 }
 
-/**
- * Reject a gem submission with reason
- */
-export async function rejectGemAction(
-  gemId: string,
-  reason: string = 'Submission does not meet authenticity criteria'
-): Promise<AdminActionResult> {
-  const supabase = createSupabaseAdminClient();
-
+export async function deleteReviewAction(id: string): Promise<AdminActionResult> {
   try {
-    const { error } = await supabase
-      .from('places')
-      .update({
-        status: 'REJECTED',
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', gemId);
-
-    if (error) {
-      console.warn('[rejectGemAction] Supabase update notice:', error.message);
+    if (!(await getAdminSession()).authenticated) {
+      return { success: false, error: 'Sign in as an administrator to remove a review.' };
     }
 
-    revalidatePath('/admin');
-    revalidatePath('/admin/gems');
-    revalidatePath('/admin/pending');
+    const { data, error } = await createSupabaseAdminClient().from('reviews').delete().eq('id', id).select('id, place_id');
+    if (error) throw error;
+    if (data.length === 0) return { success: false, error: 'The review could not be found.' };
 
-    return { success: true, message: `Gem rejected. Reason recorded: "${reason}"` };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to reject gem';
-    console.error('[rejectGemAction] Error:', err);
-    return { success: false, error: message };
+    const refreshed = await syncPlaceReviewMetrics(data[0].place_id).catch((error) => {
+      console.error('[syncPlaceReviewMetrics]', error);
+      return null;
+    });
+    refreshPlacePages();
+    return { success: true, message: refreshed ? 'Review removed.' : 'Review removed. Rating totals could not refresh.' };
+  } catch (error) {
+    console.error('[deleteReviewAction]', error);
+    return { success: false, error: 'The review could not be removed. Please try again.' };
   }
 }
 
-/**
- * Bulk approve multiple gems
- */
-export async function bulkApproveGemsAction(gemIds: string[]): Promise<AdminActionResult> {
-  const supabase = createSupabaseAdminClient();
+function refreshCategoryPages() {
+  updateTag('categories');
+  revalidatePath('/admin/categories');
+  revalidatePath('/');
+  revalidatePath('/explore');
+  revalidatePath('/submit');
+}
 
+export async function createCategoryAction(name: string, description: string): Promise<AdminActionResult & { category?: AdminCategory }> {
   try {
-    const { error } = await supabase
-      .from('places')
-      .update({
-        status: 'APPROVED',
-        updated_at: new Date().toISOString(),
-      })
-      .in('id', gemIds);
+    if (!(await getAdminSession()).authenticated) return { success: false, error: 'Sign in as an administrator to create a category.' };
 
-    if (error) {
-      console.warn('[bulkApproveGemsAction] Notice:', error.message);
+    const trimmedName = name.trim();
+    const slug = trimmedName.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+    if (!slug || trimmedName.length > 80 || description.length > 400) {
+      return { success: false, error: 'Enter a category name of up to 80 characters and a description of up to 400 characters.' };
     }
 
-    revalidatePath('/admin');
-    revalidatePath('/admin/gems');
-    revalidatePath('/admin/pending');
-    revalidatePath('/explore');
+    const { data, error } = await createSupabaseAdminClient()
+      .from('categories')
+      .insert({ name: trimmedName, description: description.trim() || null, slug, is_active: true })
+      .select('id, name, slug, description, icon, is_active')
+      .single();
 
-    return { success: true, message: `Successfully approved ${gemIds.length} gems.` };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Bulk approve failed';
-    return { success: false, error: message };
+    if (error?.code === '23505') return { success: false, error: 'A category with that name already exists.' };
+    if (error) throw error;
+    refreshCategoryPages();
+    return { success: true, category: { ...data, place_count: 0 }, message: 'Category created.' };
+  } catch (error) {
+    console.error('[createCategoryAction]', error);
+    return { success: false, error: 'The category could not be created. Please try again.' };
   }
 }
 
-/**
- * Bulk reject multiple gems
- */
-export async function bulkRejectGemsAction(gemIds: string[], reason: string): Promise<AdminActionResult> {
-  const supabase = createSupabaseAdminClient();
-
+export async function setCategoryActiveAction(id: string, isActive: boolean): Promise<AdminActionResult> {
   try {
-    const { error } = await supabase
-      .from('places')
-      .update({
-        status: 'REJECTED',
-        updated_at: new Date().toISOString(),
-      })
-      .in('id', gemIds);
-
-    if (error) {
-      console.warn('[bulkRejectGemsAction] Notice:', error.message);
-    }
-
-    revalidatePath('/admin');
-    revalidatePath('/admin/gems');
-    revalidatePath('/admin/pending');
-
-    return { success: true, message: `Successfully rejected ${gemIds.length} gems. Reason: "${reason}"` };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Bulk reject failed';
-    return { success: false, error: message };
-  }
-}
-
-/**
- * Toggle featured spotlight status
- */
-export async function toggleFeaturedAction(gemId: string, isFeatured: boolean): Promise<AdminActionResult> {
-  const supabase = createSupabaseAdminClient();
-
-  try {
-    // If the places schema supports is_featured or tag
-    await supabase
-      .from('places')
-      .update({
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', gemId);
-
-    revalidatePath('/admin/gems');
-    revalidatePath('/admin/featured');
-    revalidatePath('/');
-
-    return {
-      success: true,
-      message: isFeatured ? 'Spotlighted on homepage.' : 'Removed from spotlight.',
-    };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to toggle featured status';
-    return { success: false, error: message };
-  }
-}
-
-/**
- * Delete a gem (Soft/hard delete)
- */
-export async function deleteGemAction(gemId: string): Promise<AdminActionResult> {
-  const supabase = createSupabaseAdminClient();
-
-  try {
-    const { error } = await supabase.from('places').delete().eq('id', gemId);
-
-    if (error) {
-      console.warn('[deleteGemAction] Notice:', error.message);
-    }
-
-    revalidatePath('/admin');
-    revalidatePath('/admin/gems');
-    revalidatePath('/explore');
-
-    return { success: true, message: 'Gem successfully deleted.' };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to delete gem';
-    return { success: false, error: message };
-  }
-}
-
-/**
- * Moderate review
- */
-export async function deleteReviewAction(reviewId: string): Promise<AdminActionResult> {
-  const supabase = createSupabaseAdminClient();
-
-  try {
-    await supabase.from('reviews').delete().eq('id', reviewId);
-
-    revalidatePath('/admin/reviews');
-    return { success: true, message: 'Review moderated and removed.' };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to moderate review';
-    return { success: false, error: message };
+    if (!(await getAdminSession()).authenticated) return { success: false, error: 'Sign in as an administrator to update categories.' };
+    const { data, error } = await createSupabaseAdminClient()
+      .from('categories').update({ is_active: isActive }).eq('id', id).select('id');
+    if (error) throw error;
+    if (data.length === 0) return { success: false, error: 'The category could not be found.' };
+    refreshCategoryPages();
+    return { success: true, message: isActive ? 'Category enabled.' : 'Category disabled.' };
+  } catch (error) {
+    console.error('[setCategoryActiveAction]', error);
+    return { success: false, error: 'The category could not be updated. Please try again.' };
   }
 }

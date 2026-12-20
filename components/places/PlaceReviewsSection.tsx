@@ -12,7 +12,7 @@ import {
   User,
   Calendar,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   submitPlaceReviewAction,
   deletePlaceCommentAction,
@@ -86,12 +86,12 @@ export function PlaceReviewsSection({
         slug: placeSlug,
         rating: selectedRating,
         comment: commentText,
-      });
+      }).catch(() => null);
 
-      if (!res.success || !res.review) {
+      if (!res?.success || !res.review) {
         setFeedback({
           type: 'error',
-          text: res.error || 'Could not post your comment. Please try again.',
+          text: res?.error || 'Could not post your comment. Please try again.',
         });
         return;
       }
@@ -118,21 +118,21 @@ export function PlaceReviewsSection({
         text: 'Shared! Thanks for helping fellow travelers.',
       });
       onStatsChange?.(nextAvg, nextRevCount, nextReviews.length);
-      setTimeout(() => setFeedback(null), 3000);
     });
   };
 
   const handleDelete = (item: Review) => {
     if (isPending) return;
+    setFeedback(null);
     startTransition(async () => {
       const res = await deletePlaceCommentAction({
         placeId,
         commentId: item.id,
         source: item.source ?? 'review',
         slug: placeSlug,
-      });
+      }).catch(() => null);
 
-      if (res.success) {
+      if (res?.success) {
         const nextReviews = reviews.filter((r) => r.id !== item.id);
         const nextAvg = res.average_rating ?? avgRating;
         const nextRevCount = res.review_count ?? reviewCount;
@@ -140,6 +140,9 @@ export function PlaceReviewsSection({
         setAvgRating(nextAvg);
         setReviewCount(nextRevCount);
         onStatsChange?.(nextAvg, nextRevCount, nextReviews.length);
+        setFeedback({ type: 'success', text: 'Comment removed.' });
+      } else {
+        setFeedback({ type: 'error', text: res?.error || 'The comment could not be removed. Please try again.' });
       }
     });
   };
@@ -183,8 +186,8 @@ export function PlaceReviewsSection({
             </span>
 
             {/* Interactive Star Selector */}
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1" role="radiogroup" aria-label="Star rating">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <div className="flex items-center" role="group" aria-label="Star rating">
                 {[1, 2, 3, 4, 5].map((star) => {
                   const filled = star <= activeStar;
                   return (
@@ -195,7 +198,8 @@ export function PlaceReviewsSection({
                       onMouseEnter={() => setHoveredRating(star)}
                       onMouseLeave={() => setHoveredRating(null)}
                       aria-label={`Rate ${star} out of 5 stars`}
-                      className="p-0.5 transition-transform duration-150 hover:scale-115 active:scale-95 cursor-pointer"
+                      aria-pressed={selectedRating === star}
+                      className="grid min-h-10 min-w-8 cursor-pointer place-items-center rounded-md transition-transform duration-150 motion-safe:active:scale-95"
                     >
                       <Star
                         className={cn(
@@ -210,30 +214,19 @@ export function PlaceReviewsSection({
                   );
                 })}
               </div>
-              <span className="text-xs font-semibold text-primary min-w-[76px] text-right">
+              <span className="text-xs font-semibold text-primary-ink">
                 {RATING_LABELS[activeStar]}
               </span>
             </div>
           </div>
 
           <textarea
+            aria-label="Your comment"
             value={commentText}
             onChange={(e) => setCommentText(e.target.value)}
             rows={compact ? 2 : 3}
-            placeholder="Share how the trail was, road condition, or a quick tip for others..."
             className="flex w-full rounded-xl border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
           />
-
-          {feedback && (
-            <p
-              className={cn(
-                'text-xs font-semibold',
-                feedback.type === 'success' ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'
-              )}
-            >
-              {feedback.text}
-            </p>
-          )}
 
           <div className="flex items-center justify-end gap-2">
             <Button
@@ -271,13 +264,20 @@ export function PlaceReviewsSection({
               Sign in to leave a star rating or share a comment.
             </p>
           </div>
-          <Link href={`/login?redirectedFrom=${encodeURIComponent(`/places/${placeSlug}`)}`}>
-            <Button size="sm" className="rounded-xl font-semibold gap-1.5 shrink-0">
-              <MessageCircle className="h-3.5 w-3.5" />
-              <span>Sign in to Comment</span>
-            </Button>
+          <Link
+            href={`/login?redirectedFrom=${encodeURIComponent(`/places/${placeSlug}`)}`}
+            className={buttonVariants({ className: 'min-h-11 self-start rounded-xl font-semibold gap-1.5' })}
+          >
+            <MessageCircle aria-hidden="true" className="size-3.5" />
+            <span>Sign in to comment</span>
           </Link>
         </div>
+      )}
+
+      {feedback && (
+        <p role={feedback.type === 'error' ? 'alert' : 'status'} className={cn('text-sm font-medium', feedback.type === 'error' ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-400')}>
+          {feedback.text}
+        </p>
       )}
 
       {/* Comments Feed */}
@@ -366,7 +366,7 @@ export function PlaceReviewsSection({
                     </div>
 
                     {review.comment && (
-                      <p className="text-sm text-muted-foreground leading-relaxed pl-12 whitespace-pre-wrap">
+                      <p className="text-sm text-muted-foreground leading-relaxed sm:pl-12 whitespace-pre-wrap wrap-anywhere">
                         {review.comment}
                       </p>
                     )}

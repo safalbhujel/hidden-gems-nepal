@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import {
   MapPin,
   Star,
@@ -38,26 +38,31 @@ export async function generateMetadata({ params }: PlaceDetailsPageProps): Promi
   const place = await getPlaceBySlug(slug)
 
   if (!place) {
-    return { title: 'HiddenGems Nepal | Place Not Found' }
+    return {
+      title: 'Place not found',
+      description: 'Browse HiddenGems Nepal to find local places, viewpoints, and trails.',
+    }
   }
 
   const coverImage = place.place_images[0]?.image_url
+  const summary = place.description?.trim() || place.why_special?.trim() || `Find local tips and location details for ${place.name}.`
+  const description = summary.replace(/\s+/g, ' ').slice(0, 160).trim()
 
   return {
-    title: `HiddenGems Nepal | ${place.name}`,
-    description: place.description.slice(0, 160),
+    title: place.name,
+    description,
     openGraph: {
       title: place.name,
-      description: place.description.slice(0, 200),
+      description,
       type: 'article',
       ...(coverImage && {
-        images: [{ url: coverImage, width: 1200, height: 630, alt: place.name }],
+        images: [{ url: coverImage, alt: place.name }],
       }),
     },
     twitter: {
       card: 'summary_large_image',
       title: place.name,
-      description: place.description.slice(0, 160),
+      description,
       ...(coverImage && { images: [coverImage] }),
     },
   }
@@ -87,6 +92,12 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
 
   const place = await getPlaceBySlug(slug, user?.id ?? null)
   if (!place) notFound()
+
+  const requestHeaders = await headers()
+  const host = requestHeaders.get('host')
+  const protocol = requestHeaders.get('x-forwarded-proto') === 'http' ? 'http' : 'https'
+  const placePath = `/places/${encodeURIComponent(place.slug)}`
+  const shareUrl = host ? `${protocol}://${host}${placePath}` : placePath
 
   const cookieStore = await cookies()
   const adminCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value
@@ -494,7 +505,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
               <div className="grid grid-cols-2 gap-2">
                 <a
                   href={`https://wa.me/?text=${encodeURIComponent(
-                    `Check out ${place.name} on HiddenGems Nepal!`
+                    `Check out ${place.name} on HiddenGems Nepal! ${shareUrl}`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -505,7 +516,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                 <a
                   href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(
                     `Found ${place.name} on HiddenGems Nepal!`
-                  )}`}
+                  )}&url=${encodeURIComponent(shareUrl)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-center h-9 rounded-lg border text-sm font-medium hover:bg-muted transition-colors"

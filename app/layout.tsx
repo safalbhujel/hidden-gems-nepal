@@ -5,17 +5,18 @@ import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { ActionFeedbackProvider } from "@/components/layout/action-feedback";
 import { getServerUserProfile } from "@/lib/supabase/server";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 
 export const metadata: Metadata = {
-  title: "HiddenGems Nepal",
-  description:
-    "Find quiet waterfalls, small tea shops, hilltop viewpoints, and peaceful spots and much more natural hidden gems across all 77 districts of Nepal. Shared by locals.",
-  icons: {
-    icon: "/icons/HiddenGemsNepal_Affinity.svg",
+  title: {
+    default: "HiddenGems Nepal",
+    template: "%s | HiddenGems Nepal",
   },
+  description:
+    "Discover quiet trails, hilltop viewpoints, mountain lakes, and local food across Nepal. Browse community-submitted places or find a spot on the map.",
 };
 
 export default async function RootLayout({
@@ -24,6 +25,10 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const initialUserProfile = await getServerUserProfile().catch(() => null);
+  const copyrightYear = new Intl.DateTimeFormat("en", {
+    year: "numeric",
+    timeZone: "Asia/Kathmandu",
+  }).format(new Date());
 
   return (
     <html
@@ -38,12 +43,14 @@ export default async function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <div className="flex min-h-dvh flex-col bg-background">
-            <a className="site-skip-link" href="#main-content">Skip to content</a>
-            <Navbar initialUserProfile={initialUserProfile} />
-            <main id="main-content" tabIndex={-1} className="flex-1">{children}</main>
-            <Footer />
-          </div>
+          <ActionFeedbackProvider>
+            <div className="flex min-h-dvh flex-col bg-background">
+              <a className="site-skip-link" href="#main-content">Skip to content</a>
+              <Navbar initialUserProfile={initialUserProfile} />
+              <main id="main-content" tabIndex={-1} className="min-w-0 flex-1">{children}</main>
+              <Footer copyrightYear={copyrightYear} />
+            </div>
+          </ActionFeedbackProvider>
         </ThemeProvider>
       </body>
     </html>

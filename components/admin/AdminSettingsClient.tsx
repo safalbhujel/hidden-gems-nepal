@@ -109,7 +109,6 @@ export function AdminSettingsClient() {
                 name="newUsername"
                 required
                 defaultValue="admin"
-                placeholder="e.g. admin or safal_admin"
                 className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
               <User className="absolute right-3 top-3 h-4 w-4 text-muted-foreground pointer-events-none" />

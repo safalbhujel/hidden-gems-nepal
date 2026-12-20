@@ -31,6 +31,7 @@ export function canOptimizePlaceImage(src: string) {
     const url = new URL(src);
     return url.protocol === 'https:' && !url.port && (
       url.hostname === 'images.unsplash.com' ||
+      (url.hostname === 'lh3.googleusercontent.com' && url.pathname.startsWith('/grass-cs/') && !url.search) ||
       (/\.supabase\.(co|com)$/.test(url.hostname) && url.pathname.startsWith('/storage/v1/object/public/'))
     );
   } catch {

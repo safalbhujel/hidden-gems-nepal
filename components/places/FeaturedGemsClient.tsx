@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { Star, Lock, Clock, Compass } from 'lucide-react';
 import type { PlaceCardData, SortOption, Category, District } from '@/lib/types/places';
 import { PlaceCard } from '@/components/places/PlaceCard';
-import { PlaceMarquee } from '@/components/home/PlaceMarquee';
 
 interface FeaturedGemsClientProps {
   recentPlaces: PlaceCardData[] | null;
@@ -74,14 +73,6 @@ export function FeaturedGemsClient({
     </div>
   );
 
-  if (places && activeSort === 'newest' && places.length > 1) {
-    return (
-      <PlaceMarquee sortControls={sortControls}>
-        {places.map((place) => <li key={place.id}>{renderCard(place)}</li>)}
-      </PlaceMarquee>
-    );
-  }
-
   return (
     <>
       <div className="my-5">{sortControls}</div>
@@ -91,7 +82,7 @@ export function FeaturedGemsClient({
           <p>{places ? 'No places in this list yet.' : 'Featured places couldn’t load right now.'}</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6 items-start">
           {places.map(renderCard)}
         </div>
       )}

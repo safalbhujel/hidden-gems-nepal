@@ -7,8 +7,8 @@ import { AdminLayoutClient } from '@/components/admin/AdminLayoutClient';
 import { getPendingGems } from '@/lib/admin/queries';
 
 export const metadata: Metadata = {
-  title: 'HiddenGems Nepal | Admin Console',
-  description: 'Advanced administration, content moderation, and geospatial management.',
+  title: 'Admin Console',
+  description: 'Manage listings, categories, and community submissions on HiddenGems Nepal.',
 };
 
 export default async function AdminConsoleLayout({

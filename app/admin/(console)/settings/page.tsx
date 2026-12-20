@@ -3,7 +3,8 @@
 import { AdminSettingsClient } from '@/components/admin/AdminSettingsClient';
 
 export const metadata = {
-  title: 'HiddenGems Nepal | Admin Settings',
+  title: 'Admin Settings',
+  description: 'Manage administration preferences and sign-in settings for HiddenGems Nepal.',
 };
 
 export default function AdminSettingsPage() {

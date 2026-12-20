@@ -15,11 +15,13 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { AdminPlace } from '@/lib/admin/types';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { CategoryIcon } from '@/components/icons/CategoryIcon';
-import { RejectionReasonModal } from './RejectionReasonModal';
+import { RejectPlaceDialog } from './RejectPlaceDialog';
 import { approveGemAction } from '@/lib/admin/actions';
 import { useRouter } from 'next/navigation';
+import { useActionFeedback } from '@/components/layout/action-feedback';
+import { canOptimizePlaceImage } from '@/lib/utils/media';
 
 interface PendingModerationClientProps {
   initialPending: AdminPlace[];
@@ -27,6 +29,7 @@ interface PendingModerationClientProps {
 
 export function PendingModerationClient({ initialPending }: PendingModerationClientProps) {
   const router = useRouter();
+  const report = useActionFeedback();
   const [pendingList, setPendingList] = useState<AdminPlace[]>(initialPending);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [rejectPlace, setRejectPlace] = useState<AdminPlace | null>(null);
@@ -36,26 +39,33 @@ export function PendingModerationClient({ initialPending }: PendingModerationCli
   const currentPlace = pendingList[selectedIndex] || null;
 
   const handleApproveCurrent = useCallback(async () => {
-    if (!currentPlace) return;
+    if (!currentPlace || isProcessing) return;
     setIsProcessing(true);
-    await approveGemAction(currentPlace.id);
+    const result = await approveGemAction(currentPlace.id).catch(() => null);
+    setIsProcessing(false);
+    if (!result?.success) {
+      report('error', result?.error || 'The place could not be approved.');
+      return;
+    }
     setPendingList((prev) => prev.filter((p) => p.id !== currentPlace.id));
     setSelectedIndex(0);
     setSelectedPhotoIdx(0);
-    setIsProcessing(false);
+    report('success', result.message || 'Place approved.');
     router.refresh();
-  }, [currentPlace, router]);
+  }, [currentPlace, isProcessing, report, router]);
 
   // Keyboard navigation & shortcuts (A=Approve, R=Reject, ↑/↓=navigate)
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') {
+      const target = e.target;
+      if (rejectPlace || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.repeat ||
+        target instanceof Element && target.closest('input,textarea,select,[contenteditable], [role=dialog]')) {
         return;
       }
 
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setSelectedIndex((prev) => Math.min(prev + 1, pendingList.length - 1));
+        setSelectedIndex((prev) => Math.min(prev + 1, Math.max(pendingList.length - 1, 0)));
         setSelectedPhotoIdx(0);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
@@ -72,7 +82,7 @@ export function PendingModerationClient({ initialPending }: PendingModerationCli
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [pendingList.length, currentPlace, handleApproveCurrent]);
+  }, [pendingList.length, currentPlace, handleApproveCurrent, rejectPlace]);
 
   const images = currentPlace?.images?.length
     ? currentPlace.images
@@ -90,14 +100,14 @@ export function PendingModerationClient({ initialPending }: PendingModerationCli
             <span>/</span>
             <span className="text-foreground">Pending Approvals</span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl flex items-center gap-2.5">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl flex flex-wrap items-center gap-2.5">
             <span>Moderation Queue</span>
             <span className="rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2.5 py-0.5 text-xs font-bold border border-amber-500/30">
               {pendingList.length} Awaiting Review
             </span>
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Split-screen verification workflow with duplicate detection and fast keyboard shortcuts.
+            Review submitted places before approving or rejecting them.
           </p>
         </div>
 
@@ -114,19 +124,17 @@ export function PendingModerationClient({ initialPending }: PendingModerationCli
 
       {pendingList.length === 0 ? (
         /* Empty Queue State */
-        <div className="rounded-2xl border border-border/80 bg-card p-16 text-center space-y-3">
+        <div className="rounded-2xl border border-border/80 bg-card p-6 text-center space-y-3 sm:p-16">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
             <CheckCircle className="h-8 w-8" />
           </div>
           <h3 className="text-lg font-bold text-foreground">Moderation Queue Clear!</h3>
           <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-            All user-submitted hidden gems have been vetted and published to the live Mapbox spatial registry.
+            There are no submissions waiting for review.
           </p>
           <div className="pt-2">
-            <Link href="/admin/gems">
-              <Button variant="outline" size="sm" className="text-xs">
-                Browse All Destinations
-              </Button>
+            <Link href="/admin/gems" className={buttonVariants({ variant: 'outline', className: 'h-11 text-xs' })}>
+              Browse All Destinations
             </Link>
           </div>
         </div>
@@ -162,6 +170,7 @@ export function PendingModerationClient({ initialPending }: PendingModerationCli
                       {place.cover_image_url ? (
                         <Image
                           src={place.cover_image_url}
+                          unoptimized={!canOptimizePlaceImage(place.cover_image_url)}
                           alt={place.name}
                           fill
                           className="object-cover"
@@ -227,6 +236,7 @@ export function PendingModerationClient({ initialPending }: PendingModerationCli
                   <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-muted border border-border/60">
                     <Image
                       src={images[selectedPhotoIdx]}
+                      unoptimized={!canOptimizePlaceImage(images[selectedPhotoIdx])}
                       alt={currentPlace.name}
                       fill
                       className="object-cover"
@@ -240,7 +250,7 @@ export function PendingModerationClient({ initialPending }: PendingModerationCli
                   </div>
 
                   {images.length > 1 && (
-                    <div className="flex gap-2 overflow-x-auto pb-1">
+                    <div className="flex flex-wrap gap-2 pb-1">
                       {images.map((img, idx) => (
                         <button
                           key={img}
@@ -252,7 +262,7 @@ export function PendingModerationClient({ initialPending }: PendingModerationCli
                               : 'border-transparent opacity-60 hover:opacity-100'
                           }`}
                         >
-                          <Image src={img} alt="" fill className="object-cover" sizes="56px" />
+                          <Image src={img} alt="" fill className="object-cover" sizes="56px" unoptimized={!canOptimizePlaceImage(img)} />
                         </button>
                       ))}
                     </div>
@@ -363,9 +373,8 @@ export function PendingModerationClient({ initialPending }: PendingModerationCli
       )}
 
       {/* ── Rejection Reason Modal ───────────────────────────────────── */}
-      <RejectionReasonModal
+      <RejectPlaceDialog
         place={rejectPlace}
-        isOpen={Boolean(rejectPlace)}
         onClose={() => setRejectPlace(null)}
         onSuccess={(id) => {
           setPendingList((prev) => prev.filter((p) => p.id !== id));

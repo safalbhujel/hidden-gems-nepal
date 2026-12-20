@@ -46,13 +46,13 @@ export function AdminLayoutClient({ pendingCount, children }: AdminLayoutClientP
           <div className="hidden lg:block">
             <AdminSidebar pendingCount={pendingCount} />
           </div>
-          <div className="min-w-0 flex-1 overflow-x-auto px-4 py-6 sm:px-8 sm:py-8">
+          <div className="min-w-0 flex-1 px-3 py-6 sm:px-8 sm:py-8">
             <div className="mx-auto max-w-[1400px]">{children}</div>
           </div>
         </div>
       </div>
 
-      <SheetContent side="left" className="w-[min(21rem,100%)] overflow-y-auto overscroll-contain pt-5">
+      <SheetContent side="left" className="overflow-y-auto overscroll-contain pt-5 data-[side=left]:w-[min(21rem,calc(100%_-_1rem))]">
         <SheetTitle className="px-5 pr-14 text-lg font-semibold">Admin navigation</SheetTitle>
         <AdminSidebar pendingCount={pendingCount} onNavigate={() => setIsNavigationOpen(false)} />
       </SheetContent>

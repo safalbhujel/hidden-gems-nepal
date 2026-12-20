@@ -13,7 +13,6 @@ import {
   XCircle,
   MessageSquare,
   Bookmark,
-  Star,
   ArrowRight,
   Plus,
   Eye,
@@ -21,11 +20,13 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { AdminStats, AdminPlace } from '@/lib/admin/types';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { GemDetailDrawer } from './GemDetailDrawer';
-import { RejectionReasonModal } from './RejectionReasonModal';
+import { RejectPlaceDialog } from './RejectPlaceDialog';
 import { approveGemAction } from '@/lib/admin/actions';
 import { useRouter } from 'next/navigation';
+import { useActionFeedback } from '@/components/layout/action-feedback';
+import { canOptimizePlaceImage } from '@/lib/utils/media';
 
 interface DashboardClientProps {
   stats: AdminStats;
@@ -33,22 +34,28 @@ interface DashboardClientProps {
 
 export function DashboardClient({ stats }: DashboardClientProps) {
   const router = useRouter();
+  const report = useActionFeedback();
+  const [approving, setApproving] = useState<string>();
   const [selectedPlace, setSelectedPlace] = useState<AdminPlace | null>(null);
   const [rejectPlace, setRejectPlace] = useState<AdminPlace | null>(null);
-  const [chartRange, setChartRange] = useState<'30d' | '12m'>('30d');
 
   async function handleQuickApprove(gemId: string) {
-    await approveGemAction(gemId);
+    if (approving) return;
+    setApproving(gemId);
+    const result = await approveGemAction(gemId).catch(() => null);
+    setApproving(undefined);
+    if (!result?.success) {
+      report('error', result?.error || 'The place could not be approved.');
+      return;
+    }
+    report('success', result.message || 'Place approved.');
     router.refresh();
   }
 
-  // 8 KPI Summary Cards Specification
   const KPI_CARDS = [
     {
       label: 'Total Users',
       value: stats.totalUsers,
-      trend: '↑ 14% this month',
-      trendPositive: true,
       icon: Users,
       color: 'text-blue-600 dark:text-blue-400',
       bgColor: 'bg-blue-500/10',
@@ -56,8 +63,6 @@ export function DashboardClient({ stats }: DashboardClientProps) {
     {
       label: 'Total Gems',
       value: stats.totalGems,
-      trend: '↑ 8% this month',
-      trendPositive: true,
       icon: MapPin,
       color: 'text-primary',
       bgColor: 'bg-primary/10',
@@ -75,7 +80,7 @@ export function DashboardClient({ stats }: DashboardClientProps) {
     {
       label: 'Approved Gems',
       value: stats.approvedGems,
-      trend: 'Live on map',
+      trend: 'Approved listings',
       trendPositive: true,
       icon: CheckCircle,
       color: 'text-emerald-600 dark:text-emerald-400',
@@ -84,8 +89,6 @@ export function DashboardClient({ stats }: DashboardClientProps) {
     {
       label: 'Rejected Submissions',
       value: stats.rejectedGems,
-      trend: 'Audit logged',
-      trendPositive: false,
       icon: XCircle,
       color: 'text-red-600 dark:text-red-400',
       bgColor: 'bg-red-500/10',
@@ -93,8 +96,6 @@ export function DashboardClient({ stats }: DashboardClientProps) {
     {
       label: 'Community Reviews',
       value: stats.totalReviews,
-      trend: '↑ 22% this month',
-      trendPositive: true,
       icon: MessageSquare,
       color: 'text-indigo-600 dark:text-indigo-400',
       bgColor: 'bg-indigo-500/10',
@@ -102,20 +103,9 @@ export function DashboardClient({ stats }: DashboardClientProps) {
     {
       label: 'Saved Bookmarks',
       value: stats.savedPlaces,
-      trend: '↑ 19% this month',
-      trendPositive: true,
       icon: Bookmark,
       color: 'text-purple-600 dark:text-purple-400',
       bgColor: 'bg-purple-500/10',
-    },
-    {
-      label: 'Featured Spotlight',
-      value: `${stats.featuredGems}/10`,
-      trend: 'Active spots',
-      trendPositive: true,
-      icon: Star,
-      color: 'text-amber-500',
-      bgColor: 'bg-amber-500/10',
     },
   ];
 
@@ -133,31 +123,28 @@ export function DashboardClient({ stats }: DashboardClientProps) {
             Dashboard Overview
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
-            Real-time telemetry, queue moderation, and geospatial statistics across all 77 districts.
+            Place totals, moderation, and recent submissions.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <Link href="/admin/pending">
-            <Button
-              size="sm"
-              className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs shadow-xs"
-            >
-              <Clock className="h-3.5 w-3.5" />
-              <span>Review Queue ({stats.pendingGems})</span>
-            </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link href="/admin/pending" className={buttonVariants({ size: 'sm', className: 'min-h-10 gap-2 text-xs' })}>
+            <Clock aria-hidden="true" className="size-3.5" />
+            <span>Review Queue ({stats.pendingGems})</span>
           </Link>
-          <Link href="/submit" target="_blank">
-            <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add New Gem</span>
-            </Button>
+          <Link href="/submit" target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-10 gap-1.5 text-xs' })}>
+            <Plus aria-hidden="true" className="size-3.5" />
+            <span>Share a Place</span>
           </Link>
         </div>
       </div>
 
       {/* ── KPI Summary Cards (4-Column Grid) ────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {stats.unavailable ? (
+        <p role="alert" className="rounded-xl border bg-card p-4 text-sm text-destructive">
+          Dashboard totals couldn’t load. Refresh to try again.
+        </p>
+      ) : <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {KPI_CARDS.map((card) => {
           const Icon = card.icon;
 
@@ -183,7 +170,7 @@ export function DashboardClient({ stats }: DashboardClientProps) {
                 <span className="text-2xl font-extrabold tracking-tight text-foreground">
                   {card.value}
                 </span>
-                <span
+                {card.trend && <span
                   className={`text-[11px] font-semibold flex items-center gap-0.5 ${
                     card.highlight
                       ? 'text-amber-600 dark:text-amber-400 font-bold'
@@ -193,154 +180,12 @@ export function DashboardClient({ stats }: DashboardClientProps) {
                   }`}
                 >
                   {card.trend}
-                </span>
+                </span>}
               </div>
             </div>
           );
         })}
-      </div>
-
-      {/* ── Interactive Analytics Section (2-Column Grid) ────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        
-        {/* Left Chart: Submissions & Signups Over Time */}
-        <div className="lg:col-span-7 rounded-2xl border border-border/80 bg-card p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-              <h3 className="font-bold text-sm tracking-tight text-foreground">
-                Submissions & Community Growth
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Comparison of gem submissions versus explorer signups.
-              </p>
-            </div>
-
-            <div className="flex items-center rounded-xl border border-border/80 bg-muted/30 p-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setChartRange('30d')}
-                className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
-                  chartRange === '30d'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                30 Days
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartRange('12m')}
-                className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
-                  chartRange === '12m'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                12 Months
-              </button>
-            </div>
-          </div>
-
-          {/* SVG Sparkline / Area Chart Representation */}
-          <div className="pt-2">
-            <div className="h-56 w-full relative flex items-end justify-between gap-2 px-2">
-              {/* Simulated Time Series Bars with dual metric lines */}
-              {[
-                { label: 'W1', sub: 4, sign: 12 },
-                { label: 'W2', sub: 7, sign: 19 },
-                { label: 'W3', sub: 12, sign: 28 },
-                { label: 'W4', sub: 9, sign: 24 },
-                { label: 'W5', sub: 15, sign: 36 },
-                { label: 'W6', sub: 18, sign: 42 },
-                { label: 'W7', sub: 22, sign: 50 },
-                { label: 'W8', sub: 28, sign: 64 },
-              ].map((item) => (
-                <div key={item.label} className="flex-1 flex flex-col items-center gap-2 group">
-                  <div className="w-full flex items-end justify-center gap-1.5 h-44">
-                    {/* Submissions bar (Burnt orange) */}
-                    <div
-                      style={{ height: `${(item.sub / 30) * 100}%` }}
-                      className="w-3 rounded-t-sm bg-primary/80 group-hover:bg-primary transition-all duration-300"
-                      title={`${item.sub} Gem Submissions`}
-                    />
-                    {/* Signups bar (Blue) */}
-                    <div
-                      style={{ height: `${(item.sign / 70) * 100}%` }}
-                      className="w-3 rounded-t-sm bg-blue-500/60 group-hover:bg-blue-500 transition-all duration-300"
-                      title={`${item.sign} Explorer Signups`}
-                    />
-                  </div>
-                  <span className="text-[10px] text-muted-foreground font-mono">
-                    {item.label}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* Chart Legend */}
-            <div className="flex items-center justify-center gap-6 border-t border-border/60 pt-4 mt-2 text-xs text-muted-foreground">
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-primary" />
-                <span>Gem Submissions (Total: {stats.totalGems})</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
-                <span>Explorer Signups (Total: {stats.totalUsers})</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Chart: Regional & Category Breakdown */}
-        <div className="lg:col-span-5 rounded-2xl border border-border/80 bg-card p-6 space-y-4">
-          <div>
-            <h3 className="font-bold text-sm tracking-tight text-foreground">
-              Regional & Category Distribution
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              Top districts with verified geospatial gems.
-            </p>
-          </div>
-
-          <div className="space-y-3.5 pt-1">
-            {stats.totalGems === 0 ? (
-              <div className="rounded-xl border border-dashed border-border/80 p-6 text-center text-xs text-muted-foreground">
-                <p className="font-semibold text-foreground">Zero Regional Distribution</p>
-                <p className="mt-1 text-[11px]">
-                  As gems are approved across Nepal&apos;s 77 districts, provincial density will calculate here.
-                </p>
-              </div>
-            ) : (
-              [
-                { district: 'Kaski (Pokhara Valley)', count: stats.approvedGems, pct: 100 },
-              ].map((d) => (
-                <div key={d.district} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-foreground/90">{d.district}</span>
-                    <span className="text-muted-foreground font-mono">{d.count} gems</span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      style={{ width: `${d.pct}%` }}
-                      className="h-full rounded-full bg-primary/80 transition-all duration-500"
-                    />
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="pt-2">
-            <Link
-              href="/admin/districts"
-              className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
-            >
-              <span>View all 77 districts breakdown</span>
-              <ArrowRight className="h-3 w-3" />
-            </Link>
-          </div>
-        </div>
-      </div>
+      </div>}
 
       {/* ── Quick-Action Feeds (Bottom 2-Column Grid) ────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -353,7 +198,7 @@ export function DashboardClient({ stats }: DashboardClientProps) {
                 Recent Submissions
               </h3>
               <p className="text-xs text-muted-foreground">
-                Latest destinations awaiting review or recently updated.
+                Recently submitted places and their current review status.
               </p>
             </div>
             <Link
@@ -384,6 +229,7 @@ export function DashboardClient({ stats }: DashboardClientProps) {
                       {place.cover_image_url ? (
                         <Image
                           src={place.cover_image_url}
+                          unoptimized={!canOptimizePlaceImage(place.cover_image_url)}
                           alt={place.name}
                           fill
                           className="object-cover"
@@ -439,6 +285,7 @@ export function DashboardClient({ stats }: DashboardClientProps) {
                           type="button"
                           size="icon"
                           onClick={() => handleQuickApprove(place.id)}
+                          disabled={Boolean(approving)}
                           className="h-8 w-8 bg-[#2D8659] hover:bg-[#236b46] text-white"
                           title="Approve immediately"
                         >
@@ -492,7 +339,7 @@ export function DashboardClient({ stats }: DashboardClientProps) {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-bold text-foreground">{act.action}</span>
+                      <span className="font-bold capitalize text-foreground">{act.status.toLowerCase()}</span>
                       <span className="text-[10px] text-muted-foreground font-mono">{act.timestamp}</span>
                     </div>
                     <p className="text-muted-foreground mt-0.5 truncate">{act.target}</p>
@@ -521,9 +368,8 @@ export function DashboardClient({ stats }: DashboardClientProps) {
       />
 
       {/* ── Rejection Reason Modal ───────────────────────────────────── */}
-      <RejectionReasonModal
+      <RejectPlaceDialog
         place={rejectPlace}
-        isOpen={Boolean(rejectPlace)}
         onClose={() => setRejectPlace(null)}
         onSuccess={() => {
           setSelectedPlace(null);

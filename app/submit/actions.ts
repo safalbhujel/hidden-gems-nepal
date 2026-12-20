@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { detectPlatform, type MediaSource } from '@/lib/utils/media';
 import { DEFAULT_HIDDEN_SCORE, HIDDEN_SCORE_ERROR, parseHiddenScore } from '@/lib/utils/hidden-score';
 import { isHttpUrl } from '@/lib/utils/geo';
+import { isWithinNepal } from '@/lib/constants/maps';
 import type { PlaceCardData } from '@/lib/types/places';
 
 export interface SubmitPlaceState {
@@ -53,6 +54,10 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
     longitude !== null &&
     Number.isFinite(latitude) &&
     Number.isFinite(longitude);
+
+  if ((latStr || lngStr) && (!hasCoords || !isWithinNepal(longitude, latitude))) {
+    return { error: 'Choose a valid map location within Nepal.' };
+  }
 
   // Generate URL slug from name
   const slugBase = name

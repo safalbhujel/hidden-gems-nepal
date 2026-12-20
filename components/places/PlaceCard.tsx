@@ -239,30 +239,30 @@ export function PlaceCard({
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <Link
-                    href={`/explore?view=map&place=${encodeURIComponent(place.slug)}`}
-                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border bg-card hover:border-primary hover:text-primary px-3 text-xs font-semibold transition-colors"
-                  >
-                    <MapIcon className="h-3.5 w-3.5 text-primary" />
-                    <span className="whitespace-nowrap">View on Map</span>
-                  </Link>
-
+                <div className="grid gap-2 min-[390px]:grid-cols-2">
                   {hasCoords ? (
-                    <a
-                      href={buildGoogleMapsDirectionsUrl(place.latitude!, place.longitude!)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border bg-card hover:border-primary hover:bg-primary/5 px-3 text-xs font-semibold text-foreground transition-colors"
-                      title="Opens Google Maps directions from your starting point"
-                    >
-                      <GoogleMapsIcon className="h-3.5 w-3.5 shrink-0" />
-                      <span className="whitespace-nowrap">Directions</span>
-                    </a>
+                    <>
+                      <Link
+                        href={`/explore?view=map&place=${encodeURIComponent(place.slug)}#explore-results`}
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border bg-card px-2 text-center text-xs font-semibold transition-colors hover:border-primary hover:text-primary-ink"
+                      >
+                        <MapIcon aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+                        View on Map
+                      </Link>
+                      <a
+                        href={buildGoogleMapsDirectionsUrl(place.latitude!, place.longitude!)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border bg-card px-2 text-center text-xs font-semibold transition-colors hover:border-primary"
+                      >
+                        <GoogleMapsIcon className="size-3.5 shrink-0" />
+                        Directions
+                      </a>
+                    </>
                   ) : (
                     <Link
-                      href={`/places/${place.slug}#location-map`}
-                      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border bg-card hover:border-primary px-3 text-xs font-semibold text-foreground transition-colors"
+                      href={placeHref + '#location-map'}
+                      className="col-span-full inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border bg-card px-2 text-center text-xs font-semibold transition-colors hover:border-primary"
                     >
                       <GoogleMapsIcon className="h-3.5 w-3.5 shrink-0" />
                       <span className="whitespace-nowrap">Map Details</span>
@@ -292,7 +292,7 @@ export function PlaceCard({
         </div>
 
         {/* ── Bottom Action Footer: Quick Details Toggle + Uncover This Gem CTA ── */}
-        <div className="px-4 py-3 bg-muted/20 border-t border-border/70 flex items-center gap-2">
+        <div className="px-4 py-3 bg-muted/20 border-t border-border/70 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setIsExpanded((prev) => !prev)}
@@ -310,7 +310,7 @@ export function PlaceCard({
           </button>
 
           <Link
-            href={`/places/${place.slug}`}
+            href={placeHref}
             className="flex-1 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground px-4 text-xs sm:text-sm font-bold transition-[transform,background-color] duration-150 active:scale-[0.98] shadow-xs whitespace-nowrap"
           >
             <span>View place</span>

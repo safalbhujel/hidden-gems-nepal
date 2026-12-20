@@ -20,6 +20,7 @@ import {
   isHttpUrl,
 } from '@/lib/utils/geo';
 import { GoogleMapsIcon } from '@/components/places/GoogleMapsIcon';
+import { useActionFeedback } from '@/components/layout/action-feedback';
 
 interface PlaceLocationMapProps {
   placeName: string;
@@ -40,8 +41,9 @@ export function PlaceLocationMap({
 }: PlaceLocationMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
-  const [activeLayer, setActiveLayer] = useState<'satellite' | 'outdoors'>('satellite');
+  const [activeLayer, setActiveLayer] = useState<'satellite' | 'outdoors'>('outdoors');
   const [copiedCoords, setCopiedCoords] = useState(false);
+  const report = useActionFeedback();
 
   const hasValidCoords =
     latitude !== null &&
@@ -58,12 +60,11 @@ export function PlaceLocationMap({
 
     const map = new mapboxgl.Map({
       container: mapContainerRef.current,
-      style: MAP_CONFIG.satelliteStyle,
+      style: MAP_CONFIG.outdoorsStyle,
       center: [longitude, latitude],
       zoom: 13.8,
       pitch: 42,
       bearing: -10,
-      attributionControl: false,
     });
 
     map.addControl(
@@ -113,22 +114,25 @@ export function PlaceLocationMap({
     try {
       await navigator.clipboard.writeText(`${latitude.toFixed(6)}, ${longitude.toFixed(6)}`);
       setCopiedCoords(true);
+      report('success', 'Coordinates copied.');
       setTimeout(() => setCopiedCoords(false), 2000);
-    } catch {}
+    } catch {
+      report('error', 'Coordinates could not be copied. You can select the coordinates and copy them manually.');
+    }
   };
 
   const externalMapLink = isHttpUrl(landmarkText) ? landmarkText! : null;
   const displayAddress = !isHttpUrl(landmarkText) ? landmarkText : null;
 
   return (
-    <section className="space-y-4" id="location-map">
+    <section className="scroll-mt-24 space-y-4" id="location-map">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-xl font-bold">Pinned Location &amp; Directions</h2>
           {(displayAddress || districtName) && (
             <p className="text-sm text-muted-foreground mt-0.5 flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-              <span>{displayAddress || districtName}</span>
+              <span className="min-w-0 wrap-anywhere">{displayAddress || districtName}</span>
             </p>
           )}
         </div>
@@ -186,7 +190,7 @@ export function PlaceLocationMap({
           </div>
         </div>
       ) : (
-        <div className="relative aspect-[16/7] overflow-hidden rounded-2xl bg-muted/40 border border-border flex items-center justify-center p-6">
+        <div className="flex min-h-40 items-center justify-center rounded-2xl border bg-muted/40 p-6">
           <div className="text-center space-y-2 text-muted-foreground">
             <Compass className="h-10 w-10 mx-auto opacity-40" />
             <p className="font-semibold text-sm text-foreground">
@@ -201,16 +205,15 @@ export function PlaceLocationMap({
 
       {/* Action Buttons: View on Map + Get Directions on Google Maps */}
       <div className="flex flex-wrap gap-3">
-        <Link
-          href={`/explore?view=map&place=${encodeURIComponent(placeSlug)}`}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border bg-card hover:border-primary hover:text-primary font-semibold text-sm transition-colors shadow-2xs"
-        >
-          <MapIcon className="h-4 w-4 text-primary" />
-          <span>View on Map</span>
-        </Link>
-
         {hasValidCoords && (
           <>
+            <Link
+              href={`/explore?view=map&place=${encodeURIComponent(placeSlug)}#explore-results`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border bg-card px-4 py-2.5 text-sm font-semibold transition-colors hover:border-primary hover:text-primary-ink"
+            >
+              <MapIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />
+              <span>View on Map</span>
+            </Link>
             <a
               href={buildGoogleMapsDirectionsUrl(latitude, longitude)}
               target="_blank"

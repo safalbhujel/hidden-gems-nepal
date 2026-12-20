@@ -4,7 +4,8 @@ import { getAdminReviews } from '@/lib/admin/queries';
 import { ReviewsClient } from '@/components/admin/ReviewsClient';
 
 export const metadata = {
-  title: 'HiddenGems Nepal | Reviews',
+  title: 'Manage Reviews',
+  description: 'Review and moderate ratings and comments on HiddenGems Nepal.',
 };
 
 export default async function AdminReviewsPage() {

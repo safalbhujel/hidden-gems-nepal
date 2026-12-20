@@ -19,10 +19,13 @@ import {
   Plus,
 } from 'lucide-react';
 import type { AdminPlace, GemStatus } from '@/lib/admin/types';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { canOptimizePlaceImage } from '@/lib/utils/media';
+import { useActionFeedback } from '@/components/layout/action-feedback';
+import { downloadCsv } from '@/lib/utils/download-csv';
 import { CategoryIcon } from '@/components/icons/CategoryIcon';
 import { GemDetailDrawer } from './GemDetailDrawer';
-import { RejectionReasonModal } from './RejectionReasonModal';
+import { RejectPlaceDialog } from './RejectPlaceDialog';
 import {
   approveGemAction,
   bulkApproveGemsAction,
@@ -33,10 +36,12 @@ import { useRouter } from 'next/navigation';
 
 interface GemsManagementClientProps {
   initialPlaces: AdminPlace[];
+  districtSlug?: string;
 }
 
-export function GemsManagementClient({ initialPlaces }: GemsManagementClientProps) {
+export function GemsManagementClient({ initialPlaces, districtSlug }: GemsManagementClientProps) {
   const router = useRouter();
+  const report = useActionFeedback();
   const [places, setPlaces] = useState<AdminPlace[]>(initialPlaces);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<GemStatus | 'ALL'>('ALL');
@@ -55,14 +60,15 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
         p.submitter?.username?.toLowerCase().includes(search.toLowerCase());
 
       const matchStatus = statusFilter === 'ALL' || p.status === statusFilter;
+      const matchDistrict = !districtSlug || p.district?.slug === districtSlug;
 
-      return matchSearch && matchStatus;
+      return matchSearch && matchStatus && matchDistrict;
     });
-  }, [places, search, statusFilter]);
+  }, [places, search, statusFilter, districtSlug]);
 
   // Bulk selection handlers
   const allSelected =
-    filteredPlaces.length > 0 && selectedIds.length === filteredPlaces.length;
+    filteredPlaces.length > 0 && filteredPlaces.every(({ id }) => selectedIds.includes(id));
 
   function toggleSelectAll() {
     if (allSelected) {
@@ -81,11 +87,16 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
   // Quick action: approve
   async function handleApprove(id: string) {
     setIsProcessing(true);
-    await approveGemAction(id);
+    const result = await approveGemAction(id).catch(() => null);
+    setIsProcessing(false);
+    if (!result?.success) {
+      report('error', result?.error || 'The place could not be approved.');
+      return;
+    }
     setPlaces((prev) =>
       prev.map((p) => (p.id === id ? { ...p, status: 'APPROVED' } : p))
     );
-    setIsProcessing(false);
+    report('success', result.message || 'Place approved.');
     router.refresh();
   }
 
@@ -93,38 +104,37 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
   async function handleDelete(id: string) {
     if (!confirm('Are you sure you want to permanently delete this gem?')) return;
     setIsProcessing(true);
-    await deleteGemAction(id);
+    const result = await deleteGemAction(id).catch(() => null);
+    setIsProcessing(false);
+    if (!result?.success) {
+      report('error', result?.error || 'The place could not be deleted.');
+      return;
+    }
     setPlaces((prev) => prev.filter((p) => p.id !== id));
     setSelectedIds((prev) => prev.filter((item) => item !== id));
-    setIsProcessing(false);
+    report('success', result.message || 'Place deleted.');
     router.refresh();
   }
 
   // Bulk actions
-  async function handleBulkApprove() {
-    if (selectedIds.length === 0) return;
-    setIsProcessing(true);
-    await bulkApproveGemsAction(selectedIds);
-    setPlaces((prev) =>
-      prev.map((p) => (selectedIds.includes(p.id) ? { ...p, status: 'APPROVED' } : p))
-    );
-    setSelectedIds([]);
-    setIsProcessing(false);
-    router.refresh();
-  }
-
-  async function handleBulkReject() {
-    if (selectedIds.length === 0) return;
-    const reason = prompt('Reason for bulk rejection:', 'Submission criteria not met');
-    if (!reason) return;
+  async function handleBulkUpdate(status: 'APPROVED' | 'REJECTED') {
+    if (selectedIds.length === 0 || isProcessing) return;
+    if (status === 'REJECTED' && !confirm('Reject the selected places and remove them from public listings?')) return;
 
     setIsProcessing(true);
-    await bulkRejectGemsAction(selectedIds, reason);
-    setPlaces((prev) =>
-      prev.map((p) => (selectedIds.includes(p.id) ? { ...p, status: 'REJECTED' } : p))
-    );
-    setSelectedIds([]);
+    const update = status === 'APPROVED' ? bulkApproveGemsAction : bulkRejectGemsAction;
+    const result = await update(selectedIds).catch(() => null);
     setIsProcessing(false);
+    if (!result?.success) {
+      report('error', result?.error || 'The selected places could not be updated.');
+      return;
+    }
+    const updated = new Set(result.updatedIds);
+    setPlaces((prev) =>
+      prev.map((p) => (updated.has(p.id) ? { ...p, status } : p))
+    );
+    setSelectedIds((previous) => previous.filter((id) => !updated.has(id)));
+    report('success', result.message || 'Places updated.');
     router.refresh();
   }
 
@@ -134,7 +144,7 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
       ['ID', 'Name', 'District', 'Status', 'Rating', 'Hidden Score', 'Submitted By'],
       ...filteredPlaces.map((p) => [
         p.id,
-        `"${p.name.replace(/"/g, '""')}"`,
+        p.name,
         p.district?.name || 'Nepal',
         p.status,
         p.average_rating,
@@ -142,15 +152,7 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
         p.submitter?.username || 'anonymous',
       ]),
     ];
-    const csvContent =
-      'data:text/csv;charset=utf-8,' + rows.map((e) => e.join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `hiddengems_nepal_export_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(`hiddengems_nepal_export_${new Date().toISOString().slice(0, 10)}.csv`, rows);
   }
 
   return (
@@ -182,14 +184,19 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
             <Download className="h-3.5 w-3.5" />
             <span>Export CSV</span>
           </Button>
-          <Link href="/submit" target="_blank">
-            <Button size="sm" className="gap-1.5 bg-primary text-white font-bold text-xs shadow-xs">
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add Gem</span>
-            </Button>
+          <Link href="/submit" target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: 'sm', className: 'gap-1.5 text-xs' })}>
+            <Plus aria-hidden="true" className="size-3.5" />
+            <span>Share a Place</span>
           </Link>
         </div>
       </div>
+
+      {districtSlug && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="min-w-0 wrap-anywhere">District filter: {places.find((place) => place.district?.slug === districtSlug)?.district?.name || districtSlug}</span>
+          <Link href="/admin/gems" className="font-medium text-primary-ink underline underline-offset-4">Clear district filter</Link>
+        </div>
+      )}
 
       {/* ── Filter Bar ──────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card p-3 shadow-2xs">
@@ -205,6 +212,8 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
           />
           {search && (
             <button
+              type="button"
+              aria-label="Clear search"
               onClick={() => setSearch('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
@@ -214,11 +223,12 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
         </div>
 
         {/* Status Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {(['ALL', 'PENDING', 'APPROVED', 'REJECTED'] as const).map((status) => (
             <button
               key={status}
               type="button"
+              aria-pressed={statusFilter === status}
               onClick={() => setStatusFilter(status)}
               className={`rounded-xl px-3 py-1.5 font-semibold transition-colors shrink-0 ${
                 statusFilter === status
@@ -237,7 +247,7 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
 
       {/* ── Bulk Actions Floating Toolbar (When rows selected) ───────── */}
       {selectedIds.length > 0 && (
-        <div className="flex items-center justify-between rounded-xl border border-primary/30 bg-primary/5 p-3 px-4 animate-in fade-in slide-in-from-top-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 px-4 motion-safe:animate-in motion-safe:fade-in">
           <div className="flex items-center gap-2 text-xs font-bold text-foreground">
             <span className="rounded-md bg-primary text-white px-2 py-0.5 text-[11px]">
               {selectedIds.length}
@@ -245,11 +255,11 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
             <span>items selected</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               size="sm"
-              onClick={handleBulkApprove}
+              onClick={() => handleBulkUpdate('APPROVED')}
               disabled={isProcessing}
               className="h-8 gap-1 text-xs font-bold bg-[#2D8659] hover:bg-[#236b46] text-white"
             >
@@ -261,7 +271,7 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleBulkReject}
+              onClick={() => handleBulkUpdate('REJECTED')}
               disabled={isProcessing}
               className="h-8 gap-1 text-xs font-bold text-destructive hover:bg-destructive/10 border-destructive/30"
             >
@@ -284,27 +294,28 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
 
       {/* ── Rich Data Table ─────────────────────────────────────────── */}
       <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xs">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="admin-places-table w-full table-fixed text-left text-xs">
             {/* Table Header */}
             <thead className="border-b border-border/80 bg-muted/40 font-bold uppercase tracking-wider text-muted-foreground text-[10px]">
               <tr>
                 <th className="w-10 px-4 py-3">
                   <input
                     type="checkbox"
+                    aria-label="Select all destinations in the list"
                     checked={allSelected}
                     onChange={toggleSelectAll}
                     className="rounded border-border text-primary focus:ring-primary"
                   />
+                  <span className="ml-2 xl:hidden">Select all</span>
                 </th>
-                <th className="px-4 py-3">Destination Name</th>
+                <th className="w-1/5 px-4 py-3">Destination Name</th>
                 <th className="px-4 py-3">Category</th>
                 <th className="px-4 py-3">District</th>
                 <th className="px-4 py-3">Submitted By</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Hidden Score</th>
                 <th className="px-4 py-3">Rating</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="w-36 px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
 
@@ -323,15 +334,16 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
                   return (
                     <tr
                       key={place.id}
-                      className={`group transition-colors ${
+                      className={`admin-place-row group transition-colors ${
                         isChecked
                           ? 'bg-primary/5'
                           : 'hover:bg-muted/40'
                       }`}
                     >
-                      <td className="px-4 py-3">
+                      <td className="admin-place-checkbox px-4 py-3">
                         <input
                           type="checkbox"
+                          aria-label={`Select ${place.name}`}
                           checked={isChecked}
                           onChange={() => toggleSelectRow(place.id)}
                           className="rounded border-border text-primary focus:ring-primary"
@@ -339,17 +351,19 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
                       </td>
 
                       {/* Gem Name + Thumbnail */}
-                      <td className="px-4 py-3">
-                        <div
+                      <td className="admin-place-name px-4 py-3">
+                        <button
+                          type="button"
                           onClick={() => setSelectedPlace(place)}
-                          className="flex items-center gap-3 cursor-pointer"
+                          className="flex min-h-10 w-full items-center gap-2 text-left cursor-pointer"
                         >
                           <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-muted border border-border/60">
                             {place.cover_image_url ? (
                               <Image
                                 src={place.cover_image_url}
-                                alt={place.name}
+                                alt=""
                                 fill
+                                unoptimized={!canOptimizePlaceImage(place.cover_image_url)}
                                 className="object-cover"
                                 sizes="36px"
                               />
@@ -359,7 +373,7 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
                               </div>
                             )}
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <p className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1">
                               {place.name}
                             </p>
@@ -367,11 +381,11 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
                               {place.id.slice(0, 8)}
                             </span>
                           </div>
-                        </div>
+                        </button>
                       </td>
 
                       {/* Category */}
-                      <td className="px-4 py-3">
+                      <td data-label="Category" className="px-4 py-3">
                         <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-foreground">
                           <CategoryIcon slug={place.category?.slug} name={place.category?.name} icon={place.category?.icon} className="h-3 w-3 text-primary" />
                           <span>{place.category?.name || 'General'}</span>
@@ -379,7 +393,7 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
                       </td>
 
                       {/* District */}
-                      <td className="px-4 py-3">
+                      <td data-label="District" className="px-4 py-3">
                         <div className="flex items-center gap-1 text-foreground/90">
                           <MapPin className="h-3 w-3 text-primary" />
                           <span>{place.district?.name || 'Nepal'}</span>
@@ -387,12 +401,12 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
                       </td>
 
                       {/* Submitter */}
-                      <td className="px-4 py-3 text-muted-foreground">
-                        @{place.submitter?.username || 'explorer'}
+                      <td data-label="Submitted by" className="px-4 py-3 text-muted-foreground wrap-anywhere">
+                        {place.submitter?.username ? '@' + place.submitter.username : 'Unknown'}
                       </td>
 
                       {/* Status */}
-                      <td className="px-4 py-3">
+                      <td data-label="Status" className="px-4 py-3">
                         <span
                           className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                             place.status === 'APPROVED'
@@ -407,12 +421,12 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
                       </td>
 
                       {/* Hidden Score */}
-                      <td className="px-4 py-3 font-mono font-bold text-[#FF8500]">
+                      <td data-label="Hidden score" className="px-4 py-3 font-mono font-bold text-primary-ink">
                         {place.hidden_score}
                       </td>
 
                       {/* Rating */}
-                      <td className="px-4 py-3">
+                      <td data-label="Rating" className="px-4 py-3">
                         <div className="flex items-center gap-1 text-amber-500 font-semibold">
                           <Star className="h-3 w-3 fill-amber-500" />
                           <span>{place.average_rating > 0 ? place.average_rating.toFixed(1) : '—'}</span>
@@ -420,14 +434,15 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
                       </td>
 
                       {/* Row Actions */}
-                      <td className="px-4 py-3 text-right">
+                      <td className="admin-place-actions px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-1">
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
                             onClick={() => setSelectedPlace(place)}
-                            className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                            className="size-11 text-muted-foreground hover:text-foreground xl:size-8"
+                            aria-label={`View ${place.name}`}
                             title="View details"
                           >
                             <Eye className="h-3.5 w-3.5" />
@@ -438,7 +453,9 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
                               type="button"
                               size="icon"
                               onClick={() => handleApprove(place.id)}
-                              className="h-7 w-7 bg-[#2D8659] hover:bg-[#236b46] text-white"
+                              disabled={isProcessing}
+                              className="size-11 bg-[#2D8659] hover:bg-[#236b46] text-white xl:size-8"
+                              aria-label={`Approve ${place.name}`}
                               title="Approve immediately"
                             >
                               <Check className="h-3.5 w-3.5" />
@@ -450,7 +467,9 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
                             variant="ghost"
                             size="icon"
                             onClick={() => handleDelete(place.id)}
-                            className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                            disabled={isProcessing}
+                            className="size-11 text-muted-foreground hover:text-destructive hover:bg-destructive/10 xl:size-8"
+                            aria-label={`Delete ${place.name}`}
                             title="Delete"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -463,12 +482,9 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
               )}
             </tbody>
           </table>
-        </div>
-
         {/* Table Footer */}
         <div className="flex items-center justify-between border-t border-border/80 bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
           <span>Showing {filteredPlaces.length} of {places.length} destinations</span>
-          <span className="font-mono text-[11px]">Database table: public.places</span>
         </div>
       </div>
 
@@ -485,9 +501,8 @@ export function GemsManagementClient({ initialPlaces }: GemsManagementClientProp
       />
 
       {/* ── Rejection Reason Modal ───────────────────────────────────── */}
-      <RejectionReasonModal
+      <RejectPlaceDialog
         place={rejectPlace}
-        isOpen={Boolean(rejectPlace)}
         onClose={() => setRejectPlace(null)}
         onSuccess={(id) => {
           setPlaces((prev) =>

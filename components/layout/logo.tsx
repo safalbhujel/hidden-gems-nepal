@@ -14,6 +14,7 @@ interface LogoProps {
    */
   variant?: 'orange' | 'white' | 'auto'
   priority?: boolean
+  onNavigate?: () => void
 }
 
 /**
@@ -26,6 +27,7 @@ export function Logo({
   className = '',
   variant = 'auto',
   priority = false,
+  onNavigate,
 }: LogoProps) {
   // SVG viewBox is 4:3 (e.g. 27780x20834 or 6667x5000)
   const width = Math.round(height * (4 / 3))
@@ -33,6 +35,7 @@ export function Logo({
   return (
     <Link
       href="/"
+      onNavigate={onNavigate}
       className={`inline-flex items-center gap-2 select-none ${className}`}
       aria-label="HiddenGems Nepal home"
     >

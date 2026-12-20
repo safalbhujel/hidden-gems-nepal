@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
+import { useActionFeedback } from '@/components/layout/action-feedback';
 import {
   Search,
   Navigation,
@@ -55,7 +56,7 @@ export interface LocationDetails {
 
 interface LocationPickerMapProps {
   value?: Coordinates;
-  onChange?: (coords: Coordinates) => void;
+  onChange?: (coords: Coordinates | undefined) => void;
   onLocationDetails?: (details: LocationDetails) => void;
   className?: string;
 }
@@ -88,7 +89,8 @@ export function LocationPickerMap({
   // Callbacks in refs to avoid recreating map listeners
   const onChangeRef = useRef(onChange);
   const onLocationDetailsRef = useRef(onLocationDetails);
-  const initialValueRef = useRef(value);
+  const positionRef = useRef(value);
+  const reverseGeocodeRevision = useRef(0);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -110,7 +112,7 @@ export function LocationPickerMap({
 
   const [isLocating, setIsLocating] = useState(false);
   const [locationStatus, setLocationStatus] = useState<string | null>(null);
-  const [currentAddress, setCurrentAddress] = useState<string>('Kathmandu, Bagmati Province, Nepal');
+  const [currentAddress, setCurrentAddress] = useState('');
   const [copiedCoords, setCopiedCoords] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [activeQuickPreset, setActiveQuickPreset] = useState<string | null>(null);
@@ -122,9 +124,10 @@ export function LocationPickerMap({
 
   // Reverse geocodes the coordinates and informs parent form
   const handleReverseGeocode = useCallback(async (lng: number, lat: number) => {
+    const revision = ++reverseGeocodeRevision.current;
     try {
       const result = await reverseGeocode(lng, lat);
-      if (result) {
+      if (result && revision === reverseGeocodeRevision.current) {
         setCurrentAddress(result.placeName);
         onLocationDetailsRef.current?.({
           address: result.placeName,
@@ -137,14 +140,30 @@ export function LocationPickerMap({
     }
   }, []);
 
+  const invalidateReverseGeocode = useCallback(() => {
+    reverseGeocodeRevision.current++;
+  }, []);
+
   // Update marker position and emit coordinates
   const setPosition = useCallback(
     (lng: number, lat: number, flyTo: boolean = false) => {
+      if (!isWithinNepal(lng, lat)) {
+        const previous = positionRef.current;
+        if (previous) markerRef.current?.setLngLat([previous.lng, previous.lat]);
+        setLocationStatus('Choose coordinates within Nepal.');
+        return;
+      }
+
+      setLocationStatus(null);
+      setIsConfirmed(false);
       const roundedLat = Number(lat.toFixed(6));
       const roundedLng = Number(lng.toFixed(6));
+      const position = { lat: roundedLat, lng: roundedLng };
+      positionRef.current = position;
 
       if (markerRef.current) {
         markerRef.current.setLngLat([roundedLng, roundedLat]);
+        if (mapRef.current && !markerRef.current.getElement().isConnected) markerRef.current.addTo(mapRef.current);
       }
 
       if (flyTo && mapRef.current) {
@@ -156,7 +175,7 @@ export function LocationPickerMap({
         });
       }
 
-      onChangeRef.current?.({ lat: roundedLat, lng: roundedLng });
+      onChangeRef.current?.(position);
       handleReverseGeocode(roundedLng, roundedLat);
     },
     [handleReverseGeocode]
@@ -169,8 +188,7 @@ export function LocationPickerMap({
         setLocationStatus(
           `Coordinates (${coords.lat.toFixed(4)}°N, ${coords.lng.toFixed(4)}°E) appear to be outside Nepal's geographic border.`
         );
-      } else {
-        setLocationStatus(null);
+        return;
       }
 
       setPosition(coords.lng, coords.lat, true);
@@ -190,14 +208,15 @@ export function LocationPickerMap({
     mapboxgl.accessToken = token;
 
     // Kathmandu coordinates matching design reference
-    const initialLng = initialValueRef.current?.lng ?? 85.32486;
-    const initialLat = initialValueRef.current?.lat ?? 27.712728;
+    const initialPosition = positionRef.current;
+    const initialLng = initialPosition?.lng ?? 85.32486;
+    const initialLat = initialPosition?.lat ?? 27.712728;
 
     const map = new mapboxgl.Map({
       container: mapContainerRef.current,
       style: MAP_CONFIG.darkStyle || 'mapbox://styles/mapbox/dark-v11',
       center: [initialLng, initialLat],
-      zoom: initialValueRef.current ? 13.5 : 12,
+      zoom: initialPosition ? 13.5 : 12,
       minZoom: MAP_CONFIG.minZoom,
       maxZoom: MAP_CONFIG.maxZoom,
       maxBounds: NEPAL_BOUNDS,
@@ -282,9 +301,7 @@ export function LocationPickerMap({
         element: el,
         draggable: true,
         anchor: 'bottom',
-      })
-        .setLngLat([initialLng, initialLat])
-        .addTo(map);
+      }).setLngLat([initialLng, initialLat]);
 
       markerRef.current = marker;
 
@@ -304,24 +321,31 @@ export function LocationPickerMap({
       });
 
       // Initial reverse geocode if value was provided
-      if (initialValueRef.current) {
-        handleReverseGeocode(initialLng, initialLat);
-      } else {
-        handleReverseGeocode(initialLng, initialLat);
+      const position = positionRef.current;
+      if (position) {
+        marker.setLngLat([position.lng, position.lat]).addTo(map);
+        if (position === initialPosition) handleReverseGeocode(position.lng, position.lat);
       }
     });
 
     return () => {
+      invalidateReverseGeocode();
       markerRef.current?.remove();
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
     };
-  }, [setPosition, handleReverseGeocode]);
+  }, [setPosition, handleReverseGeocode, invalidateReverseGeocode]);
 
   // Sync external value changes
   useEffect(() => {
-    if (!markerRef.current || !value) return;
+    positionRef.current = value;
+    if (!markerRef.current) return;
+    if (!value) {
+      invalidateReverseGeocode();
+      markerRef.current.remove();
+      return;
+    }
 
     const currentPos = markerRef.current.getLngLat();
     const diff = Math.abs(currentPos.lng - value.lng) + Math.abs(currentPos.lat - value.lat);
@@ -334,7 +358,8 @@ export function LocationPickerMap({
       });
       handleReverseGeocode(value.lng, value.lat);
     }
-  }, [value, handleReverseGeocode]);
+    if (mapRef.current && !markerRef.current.getElement().isConnected) markerRef.current.addTo(mapRef.current);
+  }, [value, handleReverseGeocode, invalidateReverseGeocode]);
 
   // Click outside listener to dismiss search dropdown
   useEffect(() => {
@@ -435,14 +460,19 @@ export function LocationPickerMap({
       return;
     }
 
+    let current = true;
     const timer = setTimeout(async () => {
       setIsSearching(true);
       const results = await forwardGeocode(trimmed, 7);
+      if (!current) return;
       setSearchResults(results);
       setIsSearching(false);
     }, 280);
 
-    return () => clearTimeout(timer);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
   }, [searchQuery]);
 
   // Select popular region chip
@@ -502,29 +532,36 @@ export function LocationPickerMap({
   };
 
   // Copy coordinates helper
-  const handleCopyCoordinates = () => {
+  const report = useActionFeedback();
+  const handleCopyCoordinates = async () => {
     if (!value) return;
     const text = `${value.lat.toFixed(6)}, ${value.lng.toFixed(6)}`;
-    navigator.clipboard.writeText(text);
-    setCopiedCoords(true);
-    setTimeout(() => setCopiedCoords(false), 2000);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCoords(true);
+      report('success', 'Coordinates copied.');
+      setTimeout(() => setCopiedCoords(false), 2000);
+    } catch {
+      report('error', 'Coordinates could not be copied.');
+    }
   };
 
   // Confirm location handler
   const handleConfirmLocation = () => {
+    if (!value) return;
     setIsConfirmed(true);
     setTimeout(() => setIsConfirmed(false), 2500);
-
-    if (value) {
-      handleReverseGeocode(value.lng, value.lat);
-    }
+    report('success', 'Pinned location confirmed.');
   };
 
-  // Clear pin handler (resets to default Kathmandu coordinates)
   const handleClearPin = () => {
-    const defaultLng = 85.32486;
-    const defaultLat = 27.712728;
-    setPosition(defaultLng, defaultLat, true);
+    invalidateReverseGeocode();
+    positionRef.current = undefined;
+    markerRef.current?.remove();
+    onChangeRef.current?.(undefined);
+    setCurrentAddress('');
+    setIsConfirmed(false);
+    setLocationStatus(null);
     setSearchQuery('');
     setSearchResults([]);
   };
@@ -1005,7 +1042,7 @@ export function LocationPickerMap({
 
         {/* Status Alert if any */}
         {locationStatus && (
-          <div className="absolute top-16 left-3.5 right-3.5 z-30 flex items-center justify-between gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/95 px-4 py-3 text-xs text-destructive-foreground shadow-lg backdrop-blur-md animate-in fade-in duration-200">
+          <div role="alert" className="absolute top-16 left-3.5 right-3.5 z-30 flex items-center justify-between gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/95 px-4 py-3 text-xs text-destructive-foreground shadow-lg backdrop-blur-md motion-safe:animate-in motion-safe:fade-in duration-200">
             <div className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{locationStatus}</span>
@@ -1013,6 +1050,7 @@ export function LocationPickerMap({
             <button
               type="button"
               onClick={() => setLocationStatus(null)}
+              aria-label="Dismiss location message"
               className="rounded p-0.5 hover:bg-black/20 cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
@@ -1020,8 +1058,10 @@ export function LocationPickerMap({
           </div>
         )}
 
-        {/* ── Bottom-Left Floating Map Styles & Location Dock ── */}
-        <div className="pointer-events-auto absolute bottom-3.5 left-3.5 z-20 flex items-center gap-2 max-w-[calc(100%-12rem)] sm:max-w-none overflow-x-auto no-scrollbar">
+      </div>
+
+        {/* Map styles and location actions */}
+        <div className="flex flex-wrap items-center gap-2">
           {/* Segmented Map Styles Pill */}
           <div className="flex items-center h-10 rounded-full border border-zinc-700/70 bg-zinc-950/85 backdrop-blur-xl p-1 shadow-lg shrink-0">
             <button
@@ -1065,8 +1105,6 @@ export function LocationPickerMap({
             </button>
           </div>
 
-          <div className="hidden sm:block h-5 w-px bg-zinc-700/60 mx-0.5 shrink-0" />
-
           {/* My Location Button */}
           <button
             type="button"
@@ -1081,13 +1119,10 @@ export function LocationPickerMap({
             )}
             <span>My Location</span>
           </button>
-        </div>
-
-        {/* ── Bottom-Right Floating Confirm Location Button ── */}
-        <div className="pointer-events-auto absolute bottom-3.5 right-3.5 z-20">
           <button
             type="button"
             onClick={handleConfirmLocation}
+            disabled={!value}
             className={`flex items-center gap-2 h-10 px-5 rounded-full font-bold text-xs sm:text-sm text-white shadow-[0_4px_22px_rgba(255,122,0,0.5)] transition-all active:scale-95 cursor-pointer ${
               isConfirmed
                 ? 'bg-emerald-600 shadow-[0_4px_22px_rgba(16,185,129,0.5)]'
@@ -1098,7 +1133,6 @@ export function LocationPickerMap({
             <span>{isConfirmed ? 'Location Confirmed!' : 'Confirm Location'}</span>
           </button>
         </div>
-      </div>
 
       {/* ── 3. Bottom Details & Actions Bar (Inside Card) ───────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1 px-1">
@@ -1109,7 +1143,7 @@ export function LocationPickerMap({
           </div>
           <div className="min-w-0">
             <p className="line-clamp-1 font-bold text-white text-xs sm:text-sm">
-              {currentAddress || 'Kathmandu, Bagmati Province, Nepal'}
+              {currentAddress || (value ? 'Pinned coordinates' : 'Choose a location on the map')}
             </p>
             {value ? (
               <p className="text-[11px] text-zinc-400 font-mono mt-0.5">
@@ -1124,10 +1158,11 @@ export function LocationPickerMap({
         </div>
 
         {/* Right: Clear & Adjust Pin Buttons */}
-        <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
           <button
             type="button"
             onClick={handleClearPin}
+            disabled={!value}
             className="flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-zinc-700/70 bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 hover:text-white text-xs font-medium transition-colors cursor-pointer"
           >
             <Trash2 className="h-3.5 w-3.5 text-zinc-400" />
@@ -1136,6 +1171,7 @@ export function LocationPickerMap({
           <button
             type="button"
             onClick={handleAdjustPin}
+            disabled={!value}
             className="flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-zinc-700/70 bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 hover:text-white text-xs font-medium transition-colors cursor-pointer"
           >
             <Edit3 className="h-3.5 w-3.5 text-zinc-400" />

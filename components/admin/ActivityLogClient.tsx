@@ -1,117 +1,51 @@
-// components/admin/ActivityLogClient.tsx
-
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { Download } from 'lucide-react';
 import type { AdminActivityItem } from '@/lib/admin/types';
 import { Button } from '@/components/ui/button';
+import { downloadCsv } from '@/lib/utils/download-csv';
 
 interface ActivityLogClientProps {
   initialActivity: AdminActivityItem[];
+  unavailable?: boolean;
 }
 
-export function ActivityLogClient({ initialActivity }: ActivityLogClientProps) {
-  const [activities] = useState<AdminActivityItem[]>(initialActivity);
-
-  function handleExportCSV() {
-    const rows = [
-      ['Timestamp', 'Admin', 'Action', 'Target', 'Details'],
-      ...activities.map((a) => [
-        `"${a.timestamp}"`,
-        `"${a.admin_name}"`,
-        `"${a.action}"`,
-        `"${a.target.replace(/"/g, '""')}"`,
-        `"${(a.details || '').replace(/"/g, '""')}"`,
-      ]),
-    ];
-    const csvContent =
-      'data:text/csv;charset=utf-8,' + rows.map((e) => e.join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `hgn_audit_activity_log_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+export function ActivityLogClient({ initialActivity, unavailable }: ActivityLogClientProps) {
+  function exportActivity() {
+    downloadCsv('hidden-gems-submissions.csv', [
+      ['Submitted', 'Place', 'Current status'],
+      ...initialActivity.map(({ timestamp, target, status }) => [timestamp, target, status]),
+    ]);
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground mb-1">
-            <Link href="/admin" className="hover:text-foreground">Admin</Link>
-            <span>/</span>
-            <span className="text-foreground">Activity Log</span>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Audit Trail & System Telemetry
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Immutable log of administrative decisions, content approvals, and role actions.
-          </p>
+          <Link href="/admin" className="text-sm font-medium text-primary-ink hover:underline">Admin</Link>
+          <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Submission Activity</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Recent submissions and their current review status.</p>
         </div>
-
-        <Button
-          onClick={handleExportCSV}
-          variant="outline"
-          size="sm"
-          className="gap-1.5 text-xs font-semibold"
-        >
-          <Download className="h-3.5 w-3.5" />
-          <span>Export Audit Log (CSV)</span>
+        <Button type="button" variant="outline" onClick={exportActivity} disabled={initialActivity.length === 0} className="h-11 gap-2">
+          <Download aria-hidden="true" /> Export CSV
         </Button>
       </div>
-
-      <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xs">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-border/80 bg-muted/40 font-bold uppercase tracking-wider text-muted-foreground text-[10px]">
-            <tr>
-              <th className="px-4 py-3">Timestamp</th>
-              <th className="px-4 py-3">Administrator</th>
-              <th className="px-4 py-3">Action Type</th>
-              <th className="px-4 py-3">Target Entity</th>
-              <th className="px-4 py-3">Audit Details</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border/60">
-            {activities.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-12 text-center text-xs text-muted-foreground">
-                  <p className="font-semibold text-foreground">No audit activity logged yet</p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    System operations and moderation decisions will record here in real-time.
-                  </p>
-                </td>
-              </tr>
-            ) : (
-              activities.map((act) => (
-                <tr key={act.id} className="hover:bg-muted/30 transition-colors">
-                  <td className="px-4 py-3 font-mono text-[11px] text-muted-foreground">
-                    {act.timestamp}
-                  </td>
-                  <td className="px-4 py-3 font-bold text-foreground">
-                    {act.admin_name}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="rounded-md bg-primary/10 text-primary px-2 py-0.5 text-[10px] font-bold uppercase">
-                      {act.action}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-semibold text-foreground/90">
-                    {act.target}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">
-                    {act.details || '—'}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      {unavailable ? (
+        <p role="alert" className="rounded-xl border bg-card p-4 text-sm text-destructive">Submission activity couldn’t load. Refresh to try again.</p>
+      ) : initialActivity.length === 0 ? (
+        <p role="status" className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">No submissions yet.</p>
+      ) : (
+        <ul className="divide-y rounded-xl border bg-card">
+          {initialActivity.map(({ id, timestamp, target, status }) => (
+            <li key={id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 p-4">
+              <p className="min-w-0 font-medium text-foreground wrap-anywhere">{target}</p>
+              <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium capitalize">{status.toLowerCase()}</span>
+              <p className="text-sm text-muted-foreground">{timestamp}</p>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import type { Metadata } from 'next'
 import Form from 'next/form'
 import Link from 'next/link'
 import { Search } from 'lucide-react'
@@ -12,10 +13,19 @@ import { CategoryIcon } from '@/components/icons/CategoryIcon'
 import { buttonVariants } from '@/components/ui/button'
 import type { SortOption, Category, District } from '@/lib/types/places'
 
-export const metadata = {
-  title: 'HiddenGems Nepal | Explore Places',
-  description:
-    'Find quiet waterfalls, small tea shops, hilltop viewpoints, and peaceful spots across all 77 districts of Nepal.',
+export async function generateMetadata({ searchParams }: { searchParams: Promise<ExploreParams> }): Promise<Metadata> {
+  const { view } = await searchParams
+  if (first(view) === 'map') {
+    return {
+      title: 'Interactive Map of Nepal',
+      description: 'Find locally shared places on the map of Nepal, preview each pin, and get directions.',
+    }
+  }
+
+  return {
+    title: 'Explore Places in Nepal',
+    description: 'Find quiet waterfalls, local cafés, viewpoints, and peaceful trails across Nepal. Filter by category or district.',
+  }
 }
 
 type ExploreParams = Record<string, string | string[] | undefined>
@@ -147,10 +157,11 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
   return (
     <div className="site-shell space-y-6 py-8 sm:py-10">
       <Form
+        id="explore-filters"
         key={"filters-" + urlParams.toString()}
         action="/explore"
         scroll={false}
-        className="space-y-4 rounded-xl border bg-card p-3 sm:p-4"
+        className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-3 sm:p-4"
         aria-label="Search and filter places"
       >
         {viewMode === 'map' && <input type="hidden" name="view" value="map" />}
@@ -190,7 +201,7 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
       </Form>
 
       {categories.length > 0 && !categorySlug && (
-        <div className="flex gap-2 overflow-x-auto px-1 pt-1 pb-2">
+        <div className="flex flex-wrap gap-2 px-1 pt-1 pb-2">
           {categories.map((category) => (
             <Link
               key={category.id}
@@ -215,20 +226,22 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
         </p>
       )}
 
-      <Suspense key={"results-" + urlParams.toString()} fallback={<PlacesGridSkeleton />}>
-        <PlacesResults
-          search={search}
-          categorySlug={categorySlug}
-          districtSlug={districtSlug}
-          sort={sort}
-          categories={categories}
-          districts={districts}
-          viewMode={viewMode}
-          gridHref={gridHref}
-          mapHref={mapHref}
-          selectedSlug={selectedSlug}
-        />
-      </Suspense>
+      <div id="explore-results" className="scroll-mt-24">
+        <Suspense key={"results-" + urlParams.toString()} fallback={<PlacesGridSkeleton />}>
+          <PlacesResults
+            search={search}
+            categorySlug={categorySlug}
+            districtSlug={districtSlug}
+            sort={sort}
+            categories={categories}
+            districts={districts}
+            viewMode={viewMode}
+            gridHref={gridHref}
+            mapHref={mapHref}
+            selectedSlug={selectedSlug}
+          />
+        </Suspense>
+      </div>
     </div>
   )
 }

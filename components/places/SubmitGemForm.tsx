@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import {
@@ -96,7 +96,7 @@ function SocialPlatformBadgeIcon({ platform }: { platform: SocialPlatform }) {
 export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
   const router = useRouter();
 
-  const [coords, setCoords] = useState<Coordinates>({ lat: 27.7172, lng: 85.324 }); // Default: Kathmandu
+  const [coords, setCoords] = useState<Coordinates>();
   const [address, setAddress] = useState('');
   const [selectedDistrictId, setSelectedDistrictId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -116,6 +116,11 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
   const [socialTitleInput, setSocialTitleInput] = useState('');
   const [socialAuthorInput, setSocialAuthorInput] = useState('');
   const videoFileInputRef = useRef<HTMLInputElement>(null);
+  const resultRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (isSuccess) resultRef.current?.focus();
+  }, [isSuccess]);
 
   // Auto-fill address and attempt district match from reverse geocoding
   const handleLocationDetails = (details: LocationDetails) => {
@@ -248,8 +253,10 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
     setErrorMessage(null);
 
     const formData = new FormData(e.currentTarget);
-    formData.set('latitude', String(coords.lat));
-    formData.set('longitude', String(coords.lng));
+    if (coords) {
+      formData.set('latitude', String(coords.lat));
+      formData.set('longitude', String(coords.lng));
+    }
     formData.set('address', address);
 
     try {
@@ -298,11 +305,11 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary mb-4">
             <CheckCircle2 className="h-8 w-8" />
           </div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
-            Your place is live in the community feed!
+          <h2 ref={resultRef} tabIndex={-1} className="scroll-mt-24 text-2xl font-extrabold tracking-tight text-foreground">
+            Place submitted
           </h2>
           <p className="mt-2 max-w-md text-sm text-muted-foreground leading-relaxed">
-            Travelers can now see your card, react with a heart, save it, leave comments, and get Google Maps directions right to your pinned location.
+            Travelers can see this place in Explore with an In review label while the team checks your submission.
           </p>
           {uploadWarning && <p role="status" className="mt-3 text-sm font-medium text-primary-ink">{uploadWarning}</p>}
           <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -332,7 +339,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
 
         {submittedPlace && (
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
                 Live Display Card Preview
               </h3>
@@ -360,7 +367,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
       {errorMessage && (
         <div className="flex items-center gap-2 rounded-xl border border-destructive/20 bg-destructive/10 p-4 text-sm text-destructive">
           <AlertCircle className="h-5 w-5 shrink-0" />
-          <span>{errorMessage}</span>
+          <span role="alert" className="min-w-0 wrap-anywhere">{errorMessage}</span>
         </div>
       )}
 
@@ -377,7 +384,6 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
               id="name"
               name="name"
               required
-              placeholder="e.g. Tindhare Falls, Dudhkunda Ridge"
             />
           </div>
 
@@ -405,7 +411,6 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
             id="why_special"
             name="why_special"
             required
-            placeholder="e.g. A quiet three-tier waterfall hidden inside the forest with fresh spring water."
           />
         </div>
 
@@ -425,7 +430,10 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
       {/* ── Section 2: Interactive Location Picker ──────────────────────────── */}
       <LocationPickerMap
         value={coords}
-        onChange={setCoords}
+        onChange={(pin) => {
+          setCoords(pin);
+          if (!pin) setAddress('');
+        }}
         onLocationDetails={handleLocationDetails}
       />
 
@@ -521,7 +529,6 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
                 <Input
                   value={pastedImageUrl}
                   onChange={(e) => setPastedImageUrl(e.target.value)}
-                  placeholder="https://example.com/photo.jpg"
                   className="text-xs h-9"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -634,7 +641,6 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
                 id="social_url"
                 value={socialLinkInput}
                 onChange={(e) => setSocialLinkInput(e.target.value)}
-                placeholder="e.g. https://www.instagram.com/reel/..., https://www.tiktok.com/@.../video/..."
                 className="text-xs h-9"
               />
             </div>
@@ -648,7 +654,6 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
                   id="social_title"
                   value={socialTitleInput}
                   onChange={(e) => setSocialTitleInput(e.target.value)}
-                  placeholder="e.g. Hidden gorge hike & waterfall"
                   className="text-xs h-8"
                 />
               </div>
@@ -661,7 +666,6 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
                   id="social_author"
                   value={socialAuthorInput}
                   onChange={(e) => setSocialAuthorInput(e.target.value)}
-                  placeholder="e.g. @wanderer_nepal on Instagram"
                   className="text-xs h-8"
                 />
               </div>
@@ -768,7 +772,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label htmlFor="budget">Estimated Cost</Label>
-            <Input id="budget" name="budget" placeholder="e.g. Free, or NPR 300 for tea and snacks" />
+            <Input id="budget" name="budget" />
           </div>
 
           <VisitSeasonField />
@@ -780,7 +784,6 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
             id="travel_tips"
             name="travel_tips"
             rows={2}
-            placeholder="e.g. Wear good walking shoes. The trail gets slippery when it rains, so go early in the day…"
             className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>

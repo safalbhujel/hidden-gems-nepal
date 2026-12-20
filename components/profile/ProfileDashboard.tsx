@@ -31,7 +31,9 @@ import {
   EyeOff,
   RotateCcw,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { useActionFeedback } from '@/components/layout/action-feedback';
+import { canOptimizePlaceImage } from '@/lib/utils/media';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -205,10 +207,16 @@ export function ProfileDashboard({
   const progressPercent = Math.min(100, Math.round((xpPoints / nextTierXP) * 100));
 
   // Copy handle action
-  const handleCopyHandle = () => {
-    navigator.clipboard.writeText(`@${handle}`);
-    setCopiedHandle(true);
-    setTimeout(() => setCopiedHandle(false), 2000);
+  const report = useActionFeedback();
+  const handleCopyHandle = async () => {
+    try {
+      await navigator.clipboard.writeText(`@${handle}`);
+      setCopiedHandle(true);
+      report('success', 'Username copied.');
+      setTimeout(() => setCopiedHandle(false), 2000);
+    } catch {
+      report('error', 'The username could not be copied.');
+    }
   };
 
   // Avatar preset select action
@@ -523,6 +531,7 @@ export function ProfileDashboard({
       {/* Global Save Feedback */}
       {saveMessage && (
         <div
+          role={saveMessage.type === 'success' ? 'status' : 'alert'}
           className={`flex items-center gap-2 p-3.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all ${
             saveMessage.type === 'success'
               ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400'
@@ -539,10 +548,11 @@ export function ProfileDashboard({
       )}
 
       {/* ── Main Navigation Tabs ─────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 border-b border-border/80 pb-2 overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/80 pb-2" role="group" aria-label="Profile sections">
         <button
           type="button"
           onClick={() => setActiveTab('submissions')}
+          aria-pressed={activeTab === 'submissions'}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 ${
             activeTab === 'submissions'
               ? 'bg-primary text-primary-foreground shadow-xs'
@@ -556,6 +566,7 @@ export function ProfileDashboard({
         <button
           type="button"
           onClick={() => setActiveTab('saved')}
+          aria-pressed={activeTab === 'saved'}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 ${
             activeTab === 'saved'
               ? 'bg-primary text-primary-foreground shadow-xs'
@@ -569,6 +580,7 @@ export function ProfileDashboard({
         <button
           type="button"
           onClick={() => setActiveTab('badges')}
+          aria-pressed={activeTab === 'badges'}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 ${
             activeTab === 'badges'
               ? 'bg-primary text-primary-foreground shadow-xs'
@@ -582,6 +594,7 @@ export function ProfileDashboard({
         <button
           type="button"
           onClick={() => setActiveTab('settings')}
+          aria-pressed={activeTab === 'settings'}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 ${
             activeTab === 'settings'
               ? 'bg-primary text-primary-foreground shadow-xs'
@@ -596,18 +609,16 @@ export function ProfileDashboard({
       {/* ── Tab Content: My Submissions ──────────────────────────────────── */}
       {activeTab === 'submissions' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-foreground">Contributed Locations</h2>
               <p className="text-xs text-muted-foreground">
                 Places you have submitted. Verified locations appear live across the interactive explore directory.
               </p>
             </div>
-            <Link href="/submit">
-              <Button size="sm" className="gap-1.5 h-9 text-xs">
-                <Plus className="h-3.5 w-3.5" />
-                <span>Submit Location</span>
-              </Button>
+            <Link href="/submit" className={buttonVariants({ size: 'sm', className: 'gap-1.5 h-11 text-xs' })}>
+              <Plus aria-hidden="true" className="size-3.5" />
+              <span>Share a place</span>
             </Link>
           </div>
 
@@ -620,12 +631,6 @@ export function ProfileDashboard({
               <p className="text-xs text-muted-foreground max-w-sm">
                 Know an uncrowded river gorge, high viewpoint, or quiet woodland trail? Add it to the map for fellow explorers.
               </p>
-              <Link href="/submit">
-                <Button className="mt-2 text-xs gap-1.5">
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Submit First Gem</span>
-                </Button>
-              </Link>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -646,7 +651,8 @@ export function ProfileDashboard({
                         src={cover}
                         alt={place.name}
                         fill
-                        unoptimized
+                        unoptimized={!canOptimizePlaceImage(cover)}
+                        sizes="(max-width: 639px) 90vw, (max-width: 767px) 46vw, 360px"
                         className="object-cover"
                       />
                       <div className="absolute top-2.5 left-2.5 z-10">
@@ -737,11 +743,9 @@ export function ProfileDashboard({
               <p className="text-xs text-muted-foreground max-w-sm">
                 Browse the map and click the save button on any place to find it here later.
               </p>
-              <Link href="/explore">
-                <Button className="mt-2 text-xs gap-1.5">
-                  <Compass className="h-3.5 w-3.5" />
-                  <span>Explore Map</span>
-                </Button>
+              <Link href="/explore?view=map#explore-results" className={buttonVariants({ className: 'mt-2 h-11 gap-1.5 text-xs' })}>
+                <Compass aria-hidden="true" className="size-3.5" />
+                <span>Explore map</span>
               </Link>
             </div>
           ) : (
@@ -765,7 +769,8 @@ export function ProfileDashboard({
                         src={cover}
                         alt={place.name}
                         fill
-                        unoptimized
+                        unoptimized={!canOptimizePlaceImage(cover)}
+                        sizes="(max-width: 639px) 90vw, (max-width: 767px) 46vw, 360px"
                         className="object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       <div className="absolute top-2.5 right-2.5 z-10 bg-black/70 text-white text-[10px] font-semibold px-2 py-0.5 rounded-md backdrop-blur-xs flex items-center gap-1">
@@ -901,7 +906,6 @@ export function ProfileDashboard({
                     id="username"
                     value={usernameInput}
                     onChange={(e) => setUsernameInput(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                    placeholder="e.g. wanderer_kathmandu"
                     className="pl-8 text-xs font-mono"
                     required
                   />
@@ -919,7 +923,6 @@ export function ProfileDashboard({
                   id="fullName"
                   value={fullNameInput}
                   onChange={(e) => setFullNameInput(e.target.value)}
-                  placeholder="e.g. Aarav Sharma"
                   className="text-xs"
                 />
               </div>
@@ -1078,7 +1081,6 @@ export function ProfileDashboard({
                           const cleaned = e.target.value.replace(/\D/g, '').slice(0, 6);
                           setPasswordOtp(cleaned);
                         }}
-                        placeholder="000000"
                         disabled={isPasswordPending}
                         className="pl-10 h-11 text-center font-mono text-base tracking-[0.3em] font-bold rounded-xl"
                       />

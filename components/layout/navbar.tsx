@@ -1,10 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { usePathname, useRouter } from 'next/navigation';
-import { Menu, Mountain, Compass, Gem, LogOut } from 'lucide-react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Popover } from '@base-ui/react/popover';
+import {
+  ArrowUpRight, ChevronDown, Compass, Gem, House, Landmark, Layers, ListFilter,
+  LogOut, Map as MapIcon, MapPin, Menu, Mountain, Plus, Star, Trees,
+} from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -12,11 +16,26 @@ import { resolveUserAvatar } from '@/lib/constants/avatars';
 import { Logo } from '@/components/layout/logo';
 import { logout } from '@/app/(auth)/actions';
 
-const navLinks = [
-  { href: '/', label: 'Home', icon: Mountain },
-  { href: '/explore', label: 'Explore', icon: Compass },
-  { href: '/submit', label: 'Share a Place', icon: Gem },
-];
+const MAP_HREF = '/explore?view=map#explore-results';
+const DISTRICTS_HREF = '/#home-districts';
+const destinations = {
+  explore: [
+    { href: '/explore', label: 'All places', icon: Compass },
+    { href: '/explore?sort=highest_rated', label: 'Top rated', icon: Star },
+    { href: '/explore?sort=most_hidden', label: 'Most hidden', icon: Gem },
+    { href: '/explore#explore-filters', label: 'Categories', icon: ListFilter },
+  ],
+  districts: [
+    { href: '/explore?district=kathmandu', label: 'Kathmandu Valley', icon: Landmark },
+    { href: '/explore?district=kaski', label: 'Pokhara & Kaski', icon: MapPin },
+    { href: '/explore?district=chitwan', label: 'Chitwan', icon: Trees },
+    { href: '/explore?district=mustang', label: 'Mustang', icon: Mountain },
+    { href: DISTRICTS_HREF, label: 'All 77 districts', icon: Layers },
+  ],
+};
+
+type NavigationMenu = keyof typeof destinations;
+type Destination = (typeof destinations)[NavigationMenu][number];
 
 export interface NavbarUserProfile {
   username: string;
@@ -30,7 +49,6 @@ interface NavbarProps {
 export function Navbar({ initialUserProfile = null }: NavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userProfile, setUserProfile] = useState<NavbarUserProfile | null>(
     initialUserProfile
   );
@@ -134,73 +152,178 @@ export function Navbar({ initialUserProfile = null }: NavbarProps) {
     }
   }
 
-  // Hide public navbar inside the isolated admin console
   if (pathname.startsWith('/admin')) {
     return null;
   }
 
+  const frameProps = { pathname, userProfile, onLogout: handleLogout };
   return (
-    <header className="sticky top-0 z-50 border-b bg-background">
-      <div className="site-shell flex min-h-17 items-center justify-between gap-4">
-        <Logo height={60} priority className="shrink-0" />
+    <Suspense fallback={<NavbarFrame {...frameProps} />}>
+      <NavbarWithSearch {...frameProps} />
+    </Suspense>
+  );
+}
 
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Main navigation">
-          {navLinks.map(({ href, label }) => (
-            <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined} className="site-nav-link">
-              {label}
-            </Link>
-          ))}
+type NavbarFrameProps = {
+  pathname: string;
+  userProfile: NavbarUserProfile | null;
+  onLogout: () => Promise<void>;
+  view?: string | null;
+  sort?: string | null;
+  district?: string | null;
+};
+
+function NavbarWithSearch(props: NavbarFrameProps) {
+  const params = useSearchParams();
+  return <NavbarFrame {...props} view={params.get('view')} sort={params.get('sort')} district={params.get('district')} />;
+}
+
+function DestinationLinks({ items, current, onNavigate }: {
+  items: Destination[];
+  current?: string;
+  onNavigate: () => void;
+}) {
+  return items.map(({ href, label, icon: Icon }) => (
+    <Link key={href} href={href} prefetch={false} onNavigate={onNavigate} aria-current={current === href ? 'page' : undefined} className="site-nav-destination">
+      <span className="site-nav-destination-icon"><Icon aria-hidden="true" className="size-4" /></span>
+      <span>{label}</span>
+      <ArrowUpRight aria-hidden="true" className="site-nav-destination-arrow size-3.5" />
+    </Link>
+  ));
+}
+
+function NavbarFrame({ pathname, userProfile, onLogout, view, sort, district }: NavbarFrameProps) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<NavigationMenu | null>(null);
+  const onExplore = pathname === '/explore';
+  const onMap = onExplore && view === 'map';
+  const section = pathname === '/' ? 'home'
+    : onMap ? 'map'
+    : onExplore && district ? 'districts'
+    : onExplore || pathname.startsWith('/places/') ? 'explore'
+    : undefined;
+  const exploreHref = onExplore && !onMap && !district
+    ? sort === 'highest_rated' || sort === 'most_hidden' ? '/explore?sort=' + sort : '/explore'
+    : undefined;
+  const districtHref = onExplore && !onMap && district ? '/explore?district=' + district : undefined;
+  const primaryLinks = [
+    { href: '/', label: 'Home', icon: House },
+    { href: MAP_HREF, label: 'Interactive map', icon: MapIcon },
+  ];
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    function closeHiddenMenu() {
+      if (desktop.matches) setMobileMenuOpen(false);
+      else setOpenMenu(null);
+    }
+    desktop.addEventListener('change', closeHiddenMenu);
+    return () => desktop.removeEventListener('change', closeHiddenMenu);
+  }, []);
+
+  const closeMobileMenu = () => setMobileMenuOpen(false);
+  const closeDesktopMenu = () => setOpenMenu(null);
+
+  function renderMenu(name: NavigationMenu, label: string, current?: string) {
+    return (
+      <Popover.Root
+        open={openMenu === name}
+        onOpenChange={(open) => setOpenMenu((previous) => open ? name : previous === name ? null : previous)}
+      >
+        <Popover.Trigger className="site-nav-segment" data-link={name}>
+          {label}
+          <ChevronDown aria-hidden="true" className="site-nav-chevron size-3.5" />
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Positioner sideOffset={14} collisionPadding={16} className="z-60 hidden lg:block">
+            <Popover.Popup className="site-nav-popup" aria-label={label}>
+              <DestinationLinks items={destinations[name]} current={current} onNavigate={closeDesktopMenu} />
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
+    );
+  }
+
+  return (
+    <header className="site-header sticky top-0 z-50">
+      <div className="site-shell site-navbar">
+        <Logo height={56} priority className="site-navbar-brand shrink-0" />
+
+        <nav className="site-nav-rail hidden lg:grid" data-section={section} aria-label="Main navigation">
+          <Link href="/" aria-current={pathname === '/' ? 'page' : undefined} className="site-nav-segment" data-link="home">Home</Link>
+          {renderMenu('explore', 'Explore', exploreHref)}
+          <Link href={MAP_HREF} prefetch={false} aria-current={onMap ? 'page' : undefined} className="site-nav-segment" data-link="map">
+            <MapIcon aria-hidden="true" className="size-4" /> Map
+          </Link>
+          {renderMenu('districts', 'Districts', districtHref)}
         </nav>
 
-        <div className="hidden items-center gap-2.5 md:flex">
+        <div className="site-navbar-actions hidden items-center gap-1.5 lg:flex">
+          <Link href="/submit" aria-current={pathname === '/submit' ? 'page' : undefined} className={buttonVariants({ className: 'h-11 gap-1.5 px-3' })}>
+            <Plus aria-hidden="true" /> Share a Place
+          </Link>
+          <span aria-hidden="true" className="mx-1 h-6 border-l" />
           {userProfile ? (
             <>
-              <Link href="/profile" className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-medium transition-colors hover:bg-muted">
-                <Image src={userProfile.avatarUrl} alt="" width={26} height={26} unoptimized className="size-6.5 rounded-full object-cover" />
-                <span className="max-w-36 truncate">@{userProfile.username}</span>
+              <Link href="/profile" aria-current={pathname === '/profile' ? 'page' : undefined} aria-label={`Profile for @${userProfile.username}`} className={buttonVariants({ variant: 'ghost', className: 'h-11 px-2' })}>
+                <Image src={userProfile.avatarUrl} alt="" width={28} height={28} unoptimized className="size-7 rounded-full object-cover" />
+                <span className="hidden max-w-24 truncate xl:inline">@{userProfile.username}</span>
               </Link>
-              <Button variant="ghost" onClick={handleLogout} className="h-10 px-3">
-                <LogOut aria-hidden="true" /> Log Out
+              <Button type="button" variant="ghost" size="icon" onClick={onLogout} className="size-11" aria-label="Log out" title="Log out">
+                <LogOut aria-hidden="true" />
               </Button>
             </>
           ) : (
             <>
-              <Link href="/login" className={buttonVariants({ variant: 'ghost', className: 'h-10 px-3' })}>Log In</Link>
-              <Link href="/signup" className={buttonVariants({ className: 'h-10 px-4' })}>Sign Up</Link>
+              <Link href="/login" className={buttonVariants({ variant: 'ghost', className: 'h-11 px-2.5' })}>Log In</Link>
+              <Link href="/signup" className={buttonVariants({ variant: 'outline', className: 'h-11 px-3' })}>Sign Up</Link>
             </>
           )}
         </div>
 
-        <div className="md:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
+          <Link href={MAP_HREF} prefetch={false} aria-current={onMap ? 'page' : undefined} className={buttonVariants({ variant: 'ghost', className: 'site-navbar-map h-11 px-2.5' })}>
+            <MapIcon aria-hidden="true" /> Map
+          </Link>
           <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-            <SheetTrigger render={<Button variant="ghost" size="icon" className="size-11" />}>
-              <Menu aria-hidden="true" className="size-5" />
-              <span className="sr-only">Toggle menu</span>
+            <SheetTrigger render={<Button variant="outline" className="h-11 px-2.5" />}>
+              <Menu aria-hidden="true" className="size-4" /> Menu
             </SheetTrigger>
-            <SheetContent side="right" className="max-w-[min(22rem,100%)] overflow-y-auto overscroll-contain px-5 pt-5 pb-6">
-              <SheetTitle className="pr-10 text-lg font-semibold">Menu</SheetTitle>
-              <nav className="grid border-y py-2" aria-label="Mobile navigation">
-                {navLinks.map(({ href, label, icon: Icon }) => (
-                  <Link key={href} href={href} onNavigate={() => setMobileMenuOpen(false)} aria-current={pathname === href ? 'page' : undefined} className="flex min-h-12 items-center gap-3 rounded-lg px-2 text-base font-medium hover:bg-muted aria-[current=page]:text-primary-ink">
-                    <Icon aria-hidden="true" className="size-5" /> {label}
-                  </Link>
-                ))}
+            <SheetContent side="right" className="gap-0 data-[side=right]:w-[min(24rem,calc(100%_-_1rem))]">
+              <div className="flex min-h-19 items-center gap-2 border-b px-4 pr-15">
+                <Logo height={52} className="shrink-0" onNavigate={closeMobileMenu} />
+                <SheetTitle className="text-lg font-semibold">Menu</SheetTitle>
+              </div>
+              <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4" aria-label="Mobile navigation">
+                <div className="grid gap-0.5">
+                  <h2 className="site-nav-group-label">Discover</h2>
+                  <DestinationLinks items={primaryLinks} current={onMap ? MAP_HREF : pathname === '/' ? '/' : undefined} onNavigate={closeMobileMenu} />
+                  <DestinationLinks items={destinations.explore} current={exploreHref} onNavigate={closeMobileMenu} />
+                </div>
+                <div className="grid gap-0.5 border-t pt-4">
+                  <h2 className="site-nav-group-label">Districts</h2>
+                  <DestinationLinks items={destinations.districts} current={districtHref} onNavigate={closeMobileMenu} />
+                </div>
               </nav>
-              <div className="grid gap-2">
+              <div className="site-nav-drawer-actions grid grid-cols-2 gap-2 border-t p-4">
+                <Link href="/submit" onNavigate={closeMobileMenu} aria-current={pathname === '/submit' ? 'page' : undefined} className={buttonVariants({ className: 'col-span-2 h-11' })}>
+                  <Plus aria-hidden="true" /> Share a Place
+                </Link>
                 {userProfile ? (
                   <>
-                    <Link href="/profile" onNavigate={() => setMobileMenuOpen(false)} className="flex min-h-12 items-center gap-3 rounded-lg px-2 text-sm font-medium hover:bg-muted">
-                      <Image src={userProfile.avatarUrl} alt="" width={32} height={32} unoptimized className="size-8 rounded-full object-cover" />
+                    <Link href="/profile" onNavigate={closeMobileMenu} aria-current={pathname === '/profile' ? 'page' : undefined} className={buttonVariants({ variant: 'outline', className: 'h-11 min-w-0 gap-2' })}>
+                      <Image src={userProfile.avatarUrl} alt="" width={26} height={26} unoptimized className="size-6.5 shrink-0 rounded-full object-cover" />
                       <span className="truncate">@{userProfile.username}</span>
                     </Link>
-                    <SheetClose render={<Button variant="outline" onClick={handleLogout} className="h-11" />}>
+                    <SheetClose render={<Button variant="ghost" onClick={onLogout} className="h-11" />}>
                       <LogOut aria-hidden="true" /> Log Out
                     </SheetClose>
                   </>
                 ) : (
                   <>
-                    <Link href="/login" onNavigate={() => setMobileMenuOpen(false)} className={buttonVariants({ variant: 'outline', className: 'h-11' })}>Log In</Link>
-                    <Link href="/signup" onNavigate={() => setMobileMenuOpen(false)} className={buttonVariants({ className: 'h-11' })}>Sign Up</Link>
+                    <Link href="/login" onNavigate={closeMobileMenu} className={buttonVariants({ variant: 'ghost', className: 'h-11' })}>Log In</Link>
+                    <Link href="/signup" onNavigate={closeMobileMenu} className={buttonVariants({ variant: 'outline', className: 'h-11' })}>Sign Up</Link>
                   </>
                 )}
               </div>

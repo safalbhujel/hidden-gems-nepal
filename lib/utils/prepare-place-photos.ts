@@ -1,4 +1,5 @@
 const UPLOAD_BUDGET = 3_800_000;
+const WEB_PHOTO_BUDGET = 1_500_000;
 const PHOTO_PASSES = [
   { edge: 1920, quality: 0.84 },
   { edge: 1440, quality: 0.78 },
@@ -35,9 +36,12 @@ async function reducePhoto(file: File, budget: number) {
 export async function preparePlacePhotos(photos: Array<File | string>, otherUploadBytes: number) {
   const files = photos.filter((photo): photo is File => typeof photo !== 'string');
   const bytes = files.reduce((total, file) => total + file.size, otherUploadBytes);
-  if (bytes <= UPLOAD_BUDGET) return photos;
+  if (bytes <= UPLOAD_BUDGET && files.every((file) => file.size <= WEB_PHOTO_BUDGET)) return photos;
 
-  const perPhoto = Math.floor((UPLOAD_BUDGET - otherUploadBytes) / Math.max(files.length, 1));
+  const perPhoto = Math.min(
+    WEB_PHOTO_BUDGET,
+    Math.floor((UPLOAD_BUDGET - otherUploadBytes) / Math.max(files.length, 1)),
+  );
   let preparedBytes = otherUploadBytes;
   const prepared: Array<File | string> = [];
   for (const photo of photos) {

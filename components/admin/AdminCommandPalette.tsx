@@ -13,7 +13,6 @@ import {
   Tag,
   Map,
   MessageSquare,
-  Star,
   Settings,
   ExternalLink,
   X,
@@ -32,7 +31,6 @@ const QUICK_ROUTES = [
   { label: 'Categories Management', href: '/admin/categories', icon: Tag, category: 'Navigation' },
   { label: '77 Districts & Provinces', href: '/admin/districts', icon: Map, category: 'Navigation' },
   { label: 'Review Moderation', href: '/admin/reviews', icon: MessageSquare, category: 'Navigation' },
-  { label: 'Featured Spotlight Manager', href: '/admin/featured', icon: Star, category: 'Navigation' },
   { label: 'Platform Settings', href: '/admin/settings', icon: Settings, category: 'Navigation' },
   { label: 'Public Interactive Map', href: '/explore?view=map', icon: ExternalLink, category: 'Live Site' },
 ];

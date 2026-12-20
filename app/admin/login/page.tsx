@@ -50,7 +50,7 @@ export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
         {/* ── Login Card ──────────────────────────────────────────────── */}
         <div className="account-panel">
           {state?.error && (
-            <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/80 p-3.5 text-xs text-red-800">
+            <div role="alert" className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/80 p-3.5 text-xs text-red-800">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
               <p className="leading-relaxed font-medium">{state.error}</p>
             </div>
@@ -74,7 +74,6 @@ export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
                   required
                   autoFocus
                   defaultValue="admin"
-                  placeholder="admin"
                   autoComplete="username"
                   className="h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring/20 transition-[border-color,box-shadow]"
                 />
@@ -96,7 +95,6 @@ export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
                   name="password"
                   type="password"
                   required
-                  placeholder="••••••••••••"
                   autoComplete="current-password"
                   className="h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring/20 transition-[border-color,box-shadow]"
                 />

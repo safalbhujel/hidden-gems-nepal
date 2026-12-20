@@ -7,7 +7,6 @@ import type {
   AdminCategory,
   AdminProvinceGroup,
   AdminReview,
-  AdminReport,
   AdminActivityItem,
   GemStatus,
 } from './types';
@@ -64,7 +63,6 @@ interface DBPlaceRow {
   hidden_score?: number;
   average_rating?: number;
   review_count?: number;
-  is_featured?: boolean;
   created_at: string;
   updated_at: string;
   place_images?: DBPlaceImage[];
@@ -87,18 +85,19 @@ export async function getAdminStats(): Promise<AdminStats> {
 
   try {
     const [placesRes, profilesRes, reviewsRes, savedRes] = await Promise.all([
-      supabase.from('places').select('id, status, is_featured, created_at, name, district_id'),
+      supabase.from('places').select('id, status, created_at, name, district_id').order('created_at', { ascending: false }),
       supabase.from('profiles').select('id', { count: 'exact', head: true }),
       supabase.from('reviews').select('id', { count: 'exact', head: true }),
       supabase.from('saved_places').select('user_id', { count: 'exact', head: true }),
     ]);
 
-    const places = placesRes.data || [];
+    const failed = [placesRes, profilesRes, reviewsRes, savedRes].find((result) => result.error);
+    if (failed?.error) throw failed.error;
+    const places = placesRes.data ?? [];
     const totalGems = places.length;
     const pendingGems = places.filter((p) => p.status === 'PENDING').length;
     const approvedGems = places.filter((p) => p.status === 'APPROVED').length;
     const rejectedGems = places.filter((p) => p.status === 'REJECTED').length;
-    const featuredGems = places.filter((p) => Boolean(p.is_featured)).length;
 
     const totalUsers = profilesRes.count ?? 0;
     const totalReviews = reviewsRes.count ?? 0;
@@ -106,22 +105,16 @@ export async function getAdminStats(): Promise<AdminStats> {
 
     const recentSubmissions = await getAdminGems({ limit: 6 });
 
-    // Construct genuine activity stream from places mutations
-    const recentActivity: AdminActivityItem[] = places.slice(0, 5).map((p, idx) => ({
-      id: `activity-${p.id || idx}`,
-      timestamp: new Date(p.created_at || Date.now()).toLocaleDateString('en-US', {
+    // These entries describe submissions using the place's current status.
+    const recentActivity: AdminActivityItem[] = places.slice(0, 12).map((p) => ({
+      id: p.id,
+      timestamp: new Date(p.created_at).toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
       }),
-      admin_name: p.status === 'APPROVED' ? 'Admin' : 'Explorer',
-      action:
-        p.status === 'APPROVED'
-          ? 'Approved gem'
-          : p.status === 'REJECTED'
-          ? 'Rejected gem'
-          : 'Created gem',
+      status: p.status ?? 'Unknown',
       target: p.name,
     }));
 
@@ -133,13 +126,13 @@ export async function getAdminStats(): Promise<AdminStats> {
       rejectedGems,
       totalReviews,
       savedPlaces,
-      featuredGems,
       recentSubmissions,
       recentActivity,
     };
   } catch (err) {
     console.error('[getAdminStats] Error querying genuine stats:', err);
     return {
+      unavailable: true,
       totalUsers: 0,
       totalGems: 0,
       pendingGems: 0,
@@ -147,7 +140,6 @@ export async function getAdminStats(): Promise<AdminStats> {
       rejectedGems: 0,
       totalReviews: 0,
       savedPlaces: 0,
-      featuredGems: 0,
       recentSubmissions: [],
       recentActivity: [],
     };
@@ -236,7 +228,6 @@ export async function getAdminGems(options: {
         hidden_score: row.hidden_score || 0,
         average_rating: row.average_rating || 0,
         review_count: row.review_count || 0,
-        is_featured: Boolean(row.is_featured),
         created_at: row.created_at,
         updated_at: row.updated_at,
         cover_image_url: sortedImages[0]?.image_url || null,
@@ -313,7 +304,7 @@ export async function getAdminDistricts(): Promise<AdminProvinceGroup[]> {
     const [provRes, distRes, placesRes] = await Promise.all([
       supabase.from('provinces').select('*').order('name'),
       supabase.from('districts').select('id, name, slug, province_id').order('name'),
-      supabase.from('places').select('district_id'),
+      supabase.from('places').select('district_id').eq('status', 'APPROVED'),
     ]);
 
     const provinces = (provRes.data || []) as DBProvince[];
@@ -327,7 +318,6 @@ export async function getAdminDistricts(): Promise<AdminProvinceGroup[]> {
           id: d.id,
           name: d.name,
           slug: d.slug,
-          is_enabled: true,
           place_count: places.filter((place) => place.district_id === d.id).length,
         }));
 
@@ -399,66 +389,6 @@ export async function getAdminReviews(): Promise<AdminReview[]> {
         place_slug: place?.slug || '',
         user_name: profile?.full_name || profile?.username || 'Explorer',
         user_avatar: profile?.avatar_url || null,
-      };
-    });
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Fetch real reports from Supabase reports table
- */
-export async function getAdminReports(): Promise<AdminReport[]> {
-  const supabase = createSupabaseAdminClient();
-  try {
-    const { data, error } = await supabase
-      .from('reports')
-      .select(`
-        id,
-        place_id,
-        reason,
-        details,
-        status,
-        created_at,
-        places:place_id ( name, slug ),
-        profiles:reported_by ( username )
-      `)
-      .order('created_at', { ascending: false });
-
-    if (error || !data) {
-      return [];
-    }
-
-    interface ReportRow {
-      id: string;
-      place_id: string;
-      reason: string;
-      details?: string;
-      status: string;
-      created_at: string;
-      places?: { name: string; slug: string } | Array<{ name: string; slug: string }>;
-      profiles?: { username?: string } | Array<{ username?: string }>;
-    }
-
-    return (data as unknown as ReportRow[]).map((r) => {
-      const place = Array.isArray(r.places) ? r.places[0] : r.places;
-      const profile = Array.isArray(r.profiles) ? r.profiles[0] : r.profiles;
-
-      return {
-        id: r.id,
-        place_id: r.place_id,
-        place_name: place?.name || 'Unknown Gem',
-        place_slug: place?.slug || '',
-        reported_by: profile?.username ? `@${profile.username}` : 'Community Member',
-        reason: (r.reason as AdminReport['reason']) || 'Inaccurate Coordinates',
-        details: r.details || '',
-        status: (r.status as 'OPEN' | 'INVESTIGATING' | 'RESOLVED') || 'OPEN',
-        created_at: new Date(r.created_at).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        }),
       };
     });
   } catch {

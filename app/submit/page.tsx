@@ -4,9 +4,8 @@ import { getCategories, getDistricts } from '@/lib/queries/places';
 import { SubmitGemForm } from '@/components/places/SubmitGemForm';
 
 export const metadata = {
-  title: 'HiddenGems Nepal | Share a Place',
-  description:
-    'Share a quiet, special place in Nepal with other travelers. Our local team reviews every spot before publishing.',
+  title: 'Share a Place',
+  description: 'Submit a local place in Nepal with photos, directions, and tips for other travelers.',
 };
 
 export default async function SubmitGemPage() {

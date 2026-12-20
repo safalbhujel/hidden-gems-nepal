@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'HiddenGems Nepal | Admin Login',
+  title: 'Admin Log In',
+  description: 'Sign in to the HiddenGems Nepal administration console.',
 };
 
 export default function AdminLoginLayout({ children }: { children: React.ReactNode }) {

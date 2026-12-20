@@ -24,7 +24,6 @@ export interface AdminPlace {
   hidden_score: number;
   average_rating: number;
   review_count: number;
-  is_featured: boolean;
   created_at: string;
   updated_at: string;
   rejection_reason?: string | null;
@@ -55,6 +54,7 @@ export interface AdminPlace {
 }
 
 export interface AdminStats {
+  unavailable?: boolean;
   totalUsers: number;
   totalGems: number;
   pendingGems: number;
@@ -62,7 +62,6 @@ export interface AdminStats {
   rejectedGems: number;
   totalReviews: number;
   savedPlaces: number;
-  featuredGems: number;
   recentSubmissions: AdminPlace[];
   recentActivity: AdminActivityItem[];
 }
@@ -70,10 +69,8 @@ export interface AdminStats {
 export interface AdminActivityItem {
   id: string;
   timestamp: string;
-  admin_name: string;
-  action: 'Approved gem' | 'Rejected gem' | 'Created gem' | 'Updated category' | 'Deleted review' | 'Featured gem';
+  status: string;
   target: string;
-  details?: string;
 }
 
 export interface AdminReview {
@@ -108,19 +105,6 @@ export interface AdminProvinceGroup {
     id: string;
     name: string;
     slug: string;
-    is_enabled: boolean;
     place_count: number;
   }[];
-}
-
-export interface AdminReport {
-  id: string;
-  place_id: string;
-  place_name: string;
-  place_slug: string;
-  reported_by: string;
-  reason: 'Duplicate' | 'Inaccurate Coordinates' | 'Inappropriate Content' | 'Closed/Inaccessible';
-  details: string;
-  status: 'OPEN' | 'INVESTIGATING' | 'RESOLVED';
-  created_at: string;
 }

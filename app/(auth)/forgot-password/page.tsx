@@ -322,7 +322,7 @@ export default function ForgotPasswordPage() {
 
             {/* Error Banner */}
             {serverError && (
-              <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
+              <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span className="leading-relaxed font-medium">{serverError}</span>
               </div>
@@ -346,7 +346,6 @@ export default function ForgotPasswordPage() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@example.com"
                     disabled={isPending}
                     className="h-12 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                   />
@@ -464,7 +463,7 @@ export default function ForgotPasswordPage() {
 
             {/* Error Banner */}
             {serverError && (
-              <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
+              <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span className="leading-relaxed font-medium">{serverError}</span>
               </div>
@@ -583,7 +582,6 @@ export default function ForgotPasswordPage() {
                     type={showPassword ? 'text' : 'password'}
                     required
                     autoComplete="new-password"
-                    placeholder="••••••••"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     disabled={isPending}
@@ -615,7 +613,6 @@ export default function ForgotPasswordPage() {
                     type={showConfirmPassword ? 'text' : 'password'}
                     required
                     autoComplete="new-password"
-                    placeholder="••••••••"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     disabled={isPending}

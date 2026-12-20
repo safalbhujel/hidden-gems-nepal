@@ -159,7 +159,7 @@ function ChooseUsernameForm() {
 
       {/* ── Error Banner ─────────────────────────────────────────────────── */}
       {serverError && (
-        <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
+        <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="leading-relaxed">{serverError}</span>
         </div>
@@ -184,7 +184,6 @@ function ChooseUsernameForm() {
               value={username}
               onChange={handleUsernameChange}
               maxLength={20}
-              placeholder="safalbhujel"
               autoComplete="username"
               autoFocus
               disabled={isSubmitting}

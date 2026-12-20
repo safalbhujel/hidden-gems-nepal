@@ -8,6 +8,7 @@ import { Star, Trash2, ExternalLink } from 'lucide-react';
 import type { AdminReview } from '@/lib/admin/types';
 import { Button } from '@/components/ui/button';
 import { deleteReviewAction } from '@/lib/admin/actions';
+import { useActionFeedback } from '@/components/layout/action-feedback';
 
 interface ReviewsClientProps {
   initialReviews: AdminReview[];
@@ -15,11 +16,20 @@ interface ReviewsClientProps {
 
 export function ReviewsClient({ initialReviews }: ReviewsClientProps) {
   const [reviews, setReviews] = useState(initialReviews);
+  const [deleting, setDeleting] = useState<string>();
+  const report = useActionFeedback();
 
   async function handleDelete(id: string) {
-    if (!confirm('Are you sure you want to delete and moderate this user review?')) return;
-    await deleteReviewAction(id);
+    if (deleting || !confirm('Remove this review?')) return;
+    setDeleting(id);
+    const result = await deleteReviewAction(id).catch(() => null);
+    setDeleting(undefined);
+    if (!result?.success) {
+      report('error', result?.error || 'The review could not be removed.');
+      return;
+    }
     setReviews((prev) => prev.filter((r) => r.id !== id));
+    report('success', result.message || 'Review removed.');
   }
 
   return (
@@ -41,7 +51,7 @@ export function ReviewsClient({ initialReviews }: ReviewsClientProps) {
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xs">
-        <table className="w-full text-left text-xs">
+        <table className="admin-places-table admin-reviews-table w-full table-fixed text-left text-xs">
           <thead className="border-b border-border/80 bg-muted/40 font-bold uppercase tracking-wider text-muted-foreground text-[10px]">
             <tr>
               <th className="px-4 py-3">Explorer</th>
@@ -61,35 +71,38 @@ export function ReviewsClient({ initialReviews }: ReviewsClientProps) {
               </tr>
             ) : (
               reviews.map((rev) => (
-                <tr key={rev.id} className="hover:bg-muted/30 transition-colors">
-                  <td className="px-4 py-3">
+                <tr key={rev.id} className="admin-place-row hover:bg-muted/30 transition-colors">
+                  <td data-label="Explorer" className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-primary font-bold text-[10px]">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary font-bold text-[10px]">
                         {rev.user_name[0]}
                       </div>
                       <span className="font-bold text-foreground">{rev.user_name}</span>
                     </div>
                   </td>
-                  <td className="px-4 py-3">
-                    <Link
-                      href={`/places/${rev.place_slug}`}
-                      target="_blank"
-                      className="font-semibold text-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
-                    >
-                      <span>{rev.place_name}</span>
-                      <ExternalLink className="h-2.5 w-2.5 text-muted-foreground" />
-                    </Link>
+                  <td data-label="Destination" className="px-4 py-3">
+                    {rev.place_slug ? (
+                      <Link
+                        href={`/places/${rev.place_slug}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
+                      >
+                        <span>{rev.place_name}</span>
+                        <ExternalLink className="h-2.5 w-2.5 text-muted-foreground" />
+                      </Link>
+                    ) : <span>{rev.place_name}</span>}
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Rating" className="px-4 py-3">
                     <div className="flex items-center gap-1 text-amber-500 font-bold">
                       <Star className="h-3 w-3 fill-amber-500" />
                       <span>{rev.rating}.0</span>
                     </div>
                   </td>
-                  <td className="px-4 py-3 max-w-sm text-muted-foreground leading-relaxed">
+                  <td data-label="Comment" className="col-span-2 px-4 py-3 max-w-sm text-muted-foreground leading-relaxed wrap-anywhere">
                     &ldquo;{rev.comment}&rdquo;
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground font-mono text-[11px]">
+                  <td data-label="Date" className="px-4 py-3 text-muted-foreground font-mono text-[11px]">
                     {rev.created_at}
                   </td>
                   <td className="px-4 py-3 text-right">
@@ -98,8 +111,10 @@ export function ReviewsClient({ initialReviews }: ReviewsClientProps) {
                       variant="ghost"
                       size="icon"
                       onClick={() => handleDelete(rev.id)}
-                      className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                      disabled={Boolean(deleting)}
+                      className="size-11 text-muted-foreground hover:text-destructive hover:bg-destructive/10 xl:size-8"
                       title="Remove review"
+                      aria-label="Remove review"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>

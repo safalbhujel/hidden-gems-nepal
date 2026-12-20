@@ -596,7 +596,7 @@ export function UnifiedAuthFlow({
 
           {/* Error Banner */}
           {errorMsg && (
-            <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
+            <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <div className="leading-relaxed font-medium">
                 <p>{errorMsg}</p>
@@ -660,7 +660,6 @@ export function UnifiedAuthFlow({
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
                   disabled={isPending}
                   className="h-12 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
@@ -689,7 +688,6 @@ export function UnifiedAuthFlow({
                   type={showPassword ? 'text' : 'password'}
                   required
                   autoComplete="current-password"
-                  placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isPending}
@@ -799,7 +797,7 @@ export function UnifiedAuthFlow({
 
           {/* Error Banner */}
           {errorMsg && (
-            <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
+            <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <div className="leading-relaxed font-medium">
                 <p>{errorMsg}</p>
@@ -872,7 +870,6 @@ export function UnifiedAuthFlow({
                 autoComplete="name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Aarav Sharma"
                 disabled={isPending}
                 className="h-11 rounded-2xl border-border/80 bg-background/70 px-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
               />
@@ -896,7 +893,6 @@ export function UnifiedAuthFlow({
                   autoCorrect="off"
                   value={username}
                   onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                  placeholder="e.g. safal_travels"
                   disabled={isPending}
                   className="h-11 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
@@ -920,7 +916,6 @@ export function UnifiedAuthFlow({
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
                   disabled={isPending}
                   className="h-11 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
@@ -941,7 +936,6 @@ export function UnifiedAuthFlow({
                   type={showPassword ? 'text' : 'password'}
                   required
                   autoComplete="new-password"
-                  placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isPending}
@@ -973,7 +967,6 @@ export function UnifiedAuthFlow({
                   type={showConfirmPassword ? 'text' : 'password'}
                   required
                   autoComplete="new-password"
-                  placeholder="••••••••"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   disabled={isPending}
@@ -1105,7 +1098,7 @@ export function UnifiedAuthFlow({
 
           {/* Error Banner */}
           {errorMsg && (
-            <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
+            <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span className="leading-relaxed font-medium">{errorMsg}</span>
             </div>

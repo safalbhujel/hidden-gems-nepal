@@ -3,7 +3,6 @@ import Link from 'next/link'
 import Image from 'next/image'
 import {
   ArrowRight,
-  MapPin,
   Map as MapIcon,
 } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
@@ -12,12 +11,13 @@ import { FeaturedGemsClient } from '@/components/places/FeaturedGemsClient'
 import { getPlacesForCards, getCategories, getDistricts } from '@/lib/queries/places'
 import { getSafeServerUser, getServerUserProfile } from '@/lib/supabase/server'
 import { CategoryIcon } from '@/components/icons/CategoryIcon'
+import { HeroSlideshow, type HeroSlide } from '@/components/home/HeroSlideshow'
 import { WelcomeBanner } from '@/components/home/WelcomeBanner'
 import type { PlaceCardData } from '@/lib/types/places'
+import { getEnhancedHeroPhoto } from '@/lib/utils/hero-photo'
 
 // SEO 
 export const metadata = {
-  title: 'HiddenGems Nepal',
   description:
     'Find quiet waterfalls, small tea shops, hilltop viewpoints, and peaceful spots across all 77 districts of Nepal. Shared by locals who walk these trails every day.',
 }
@@ -51,31 +51,24 @@ interface HomePageProps {
 
 export default async function HomePage({ searchParams }: HomePageProps = {}) {
   const resolvedParams = searchParams ? await searchParams : undefined
+  const userId = getSafeServerUser().then(({ user }) => user?.id ?? null)
+  const newestPlaces = userId.then((id) => getPlacesForCards({ sort: 'newest', limit: RECENT_PLACE_POOL, userId: id })).catch(() => null)
+
   return (
     <>
       <section className="site-shell home-hero">
         <div className="home-hero-frame">
-          <div className="home-hero-scene">
-            <Image
-              src="/ghandruk.webp"
-              alt="Stone-roofed homes in Ghandruk, below a cloud-covered hillside"
-              fill
-              sizes="(max-width: 1359px) calc(100vw - 2rem), 1280px"
-              fetchPriority="high"
-              loading="eager"
-              className="home-hero-image object-cover"
-            />
-          </div>
-
           <div className="home-hero-content">
-            <Image
-              src="/icons/HiddenGemsNepal_Affinityy.svg"
-              alt="HiddenGems Nepal"
-              width={160}
-              height={120}
-              loading="eager"
-              className="home-hero-brand"
-            />
+            <Link href="/" aria-label="HiddenGems Nepal home" className="inline-block rounded-lg">
+              <Image
+                src="/icons/HiddenGemsNepal_Affinityy.svg"
+                alt=""
+                width={160}
+                height={120}
+                loading="eager"
+                className="home-hero-brand"
+              />
+            </Link>
             <Suspense>
               <HomeWelcome welcome={Boolean(resolvedParams?.welcome)} />
             </Suspense>
@@ -98,28 +91,19 @@ export default async function HomePage({ searchParams }: HomePageProps = {}) {
             </div>
           </div>
 
-          <div className="home-photo-caption">
-            <MapPin aria-hidden="true" className="size-4 shrink-0" />
-            <div>
-              <p>Ghandruk, Kaski</p>
-              <p className="home-photo-credit">
-                <a href="https://commons.wikimedia.org/wiki/File:Ghandruk1_village.jpg">Utsab Raj Giri</a>
-                {' · '}
-                <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>
-                {' · Resized and cropped'}
-              </p>
-            </div>
-          </div>
+          <Suspense fallback={<HeroSlideshow slides={[]} />}>
+            <HomeHeroPhotos newestPlaces={newestPlaces} />
+          </Suspense>
         </div>
       </section>
 
       <Suspense fallback={<HomeDiscoveryFallback />}>
-        <HomeDiscovery />
+        <HomeDiscovery userId={userId} newestPlaces={newestPlaces} />
       </Suspense>
 
       <section className="home-districts" aria-labelledby="home-districts">
         <div className="site-shell home-district-layout">
-          <h2 id="home-districts" className="trail-heading">Explore across all 77 districts</h2>
+          <h2 id="home-districts" className="trail-heading scroll-mt-24">Explore across all 77 districts</h2>
           <ul className="home-district-list">
             {DISTRICTS.map((name) => (
               <li key={name}>
@@ -153,6 +137,29 @@ export default async function HomePage({ searchParams }: HomePageProps = {}) {
   )
 }
 
+async function HomeHeroPhotos({ newestPlaces }: { newestPlaces: Promise<PlaceCardData[] | null> }) {
+  const places = (await newestPlaces) ?? []
+  const slides: HeroSlide[] = []
+  const seen = new Set<string>()
+
+  for (const place of places) {
+    const src = place.cover_image_url?.trim()
+    if (!src || seen.has(src)) continue
+    if (!/^https?:\/\//i.test(src) && !/^\/(?![\/\\])/.test(src)) continue
+
+    seen.add(src)
+    slides.push({
+      src,
+      enhancedSrc: getEnhancedHeroPhoto(src),
+      name: place.name,
+      district: place.districts?.name,
+      slug: place.slug,
+    })
+    if (slides.length === 4) break
+  }
+
+  return <HeroSlideshow slides={slides} />
+}
 
 async function HomeWelcome({ welcome }: { welcome: boolean }) {
   const profile = await getServerUserProfile().catch(() => null)
@@ -173,12 +180,14 @@ function HomeDiscoveryFallback() {
   )
 }
 
-async function HomeDiscovery() {
-  const userId = getSafeServerUser().then(({ user }) => user?.id ?? null)
+async function HomeDiscovery({ userId, newestPlaces: newestPlacesPromise }: {
+  userId: Promise<string | null>
+  newestPlaces: Promise<PlaceCardData[] | null>
+}) {
   const [categories, districts, newestPlaces, topRatedPlaces, mostHiddenPlaces, currentUserId] = await Promise.all([
     getCategories(),
     getDistricts(),
-    userId.then((id) => getPlacesForCards({ sort: 'newest', limit: RECENT_PLACE_POOL, userId: id })).catch(() => null),
+    newestPlacesPromise,
     userId.then((id) => getPlacesForCards({ sort: 'highest_rated', limit: 6, userId: id })).catch(() => null),
     userId.then((id) => getPlacesForCards({ sort: 'most_hidden', limit: 6, userId: id })).catch(() => null),
     userId,

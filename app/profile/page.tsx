@@ -8,8 +8,8 @@ import {
 } from '@/components/profile/ProfileDashboard';
 
 export const metadata = {
-  title: 'HiddenGems Nepal | Explorer Profile',
-  description: 'Your personal explorer profile, submitted gems, saved wishlist, and Himalayan achievements.',
+  title: 'Your Explorer Profile',
+  description: 'Manage your profile, review your shared places, and revisit your saved discoveries in Nepal.',
 };
 
 export default async function ProfilePage() {

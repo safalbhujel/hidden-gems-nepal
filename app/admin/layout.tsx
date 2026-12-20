@@ -3,8 +3,8 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'HiddenGems Nepal | Admin Console',
-  description: 'Administrative terminal and geospatial moderation.',
+  title: 'Admin Console',
+  description: 'Access the HiddenGems Nepal tools for managing listings and moderating contributions.',
 };
 
 export default function AdminRootLayout({

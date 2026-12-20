@@ -4,7 +4,8 @@ import { getAdminDistricts } from '@/lib/admin/queries';
 import { DistrictsClient } from '@/components/admin/DistrictsClient';
 
 export const metadata = {
-  title: 'HiddenGems Nepal | Districts',
+  title: 'Manage Districts',
+  description: 'Review district listings and regional coverage across Nepal.',
 };
 
 export default async function AdminDistrictsPage() {

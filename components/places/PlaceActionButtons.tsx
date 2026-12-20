@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Heart, Bookmark } from 'lucide-react';
 import { togglePlaceHeartAction, togglePlaceSaveAction } from '@/app/places/actions';
 import { cn } from '@/lib/utils';
+import { useActionFeedback } from '@/components/layout/action-feedback';
 
 interface HeartReactButtonProps {
   placeId: string;
@@ -30,6 +31,7 @@ export function HeartReactButton({
   onChange,
 }: HeartReactButtonProps) {
   const router = useRouter();
+  const report = useActionFeedback();
   const [liked, setLiked] = useState(initialLiked);
   const [count, setCount] = useState(initialCount);
   const [burstKey, setBurstKey] = useState(0);
@@ -55,19 +57,22 @@ export function HeartReactButton({
     onChange?.(nextLiked, nextCount);
 
     startTransition(async () => {
-      const res = await togglePlaceHeartAction(placeId, placeSlug);
-      if (!res.success) {
+      const res = await togglePlaceHeartAction(placeId, placeSlug).catch(() => null);
+      if (!res?.success) {
         setLiked(liked);
         setCount(count);
         onChange?.(liked, count);
-        if (res.requiresAuth) {
+        if (res?.requiresAuth) {
           const dest = placeSlug ? `/places/${placeSlug}` : '/explore';
           router.push(`/login?redirectedFrom=${encodeURIComponent(dest)}`);
+        } else {
+          report('error', res?.error || 'Your reaction could not be saved. Please try again.');
         }
       } else if (typeof res.liked === 'boolean' && typeof res.count === 'number') {
         setLiked(res.liked);
         setCount(res.count);
         onChange?.(res.liked, res.count);
+        report('success', res.liked ? 'Heart added.' : 'Heart removed.');
       }
     });
   };
@@ -136,6 +141,7 @@ export function SaveBookmarkButton({
   onChange,
 }: SaveBookmarkButtonProps) {
   const router = useRouter();
+  const report = useActionFeedback();
   const [saved, setSaved] = useState(initialSaved);
   const [isPending, startTransition] = useTransition();
 
@@ -154,17 +160,20 @@ export function SaveBookmarkButton({
     onChange?.(nextSaved);
 
     startTransition(async () => {
-      const res = await togglePlaceSaveAction(placeId, placeSlug);
-      if (!res.success) {
+      const res = await togglePlaceSaveAction(placeId, placeSlug).catch(() => null);
+      if (!res?.success) {
         setSaved(saved);
         onChange?.(saved);
-        if (res.requiresAuth) {
+        if (res?.requiresAuth) {
           const dest = placeSlug ? `/places/${placeSlug}` : '/explore';
           router.push(`/login?redirectedFrom=${encodeURIComponent(dest)}`);
+        } else {
+          report('error', res?.error || 'Your saved places could not be updated. Please try again.');
         }
       } else if (typeof res.saved === 'boolean') {
         setSaved(res.saved);
         onChange?.(res.saved);
+        report('success', res.saved ? 'Added to your saved places.' : 'Removed from your saved places.');
       }
     });
   };

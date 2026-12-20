@@ -4,7 +4,8 @@ import { getAdminCategories } from '@/lib/admin/queries';
 import { CategoriesClient } from '@/components/admin/CategoriesClient';
 
 export const metadata = {
-  title: 'HiddenGems Nepal | Categories',
+  title: 'Manage Categories',
+  description: 'Manage the categories travelers use to browse HiddenGems Nepal.',
 };
 
 export default async function AdminCategoriesPage() {
