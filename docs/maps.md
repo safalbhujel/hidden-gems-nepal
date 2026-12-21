@@ -1,0 +1,7 @@
+# Map boundary and hosting
+
+Explore and Share a Place use the same orange national outline from the Survey Department of Nepal and the UN Resident Coordinator’s Office in Nepal, published by OCHA through HDX. The vendored GeoJSON contains only the administrative level 0 boundary. Its coordinates are preserved, and its exterior ring is oriented for GeoJSON. Use the outline as a reference to this dataset. Basemaps can show different representations around disputed areas. [Nepal COD-AB dataset](https://data.humdata.org/dataset/cod-ab-npl) · [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/)
+
+The boundary is served from `/maps/nepal-boundary.geojson` on the app’s own origin. Deploy the app on a Next.js host with server support and include the `public` directory in the deployment. For self-hosting, use `npm run build` followed by `npm run start`. [Next.js deployment options](https://nextjs.org/docs/app/getting-started/deploying)
+
+Set `NEXT_PUBLIC_MAPBOX_TOKEN` to a public Mapbox token in the hosting environment before the build. Include the production and preview site URLs in the token’s allowed URLs if it uses restrictions. The Basemap, terrain, and search services load through Mapbox. [Next.js build-time environment variables](https://nextjs.org/docs/app/guides/environment-variables#bundling-environment-variables-for-the-browser) · [Mapbox token management](https://docs.mapbox.com/accounts/guides/tokens/#add-url-restrictions-to-access-tokens)

@@ -61,6 +61,15 @@ interface LocationPickerMapProps {
   className?: string;
 }
 
+const MAP_LAYER_STYLES = {
+  outdoors: MAP_CONFIG.outdoorsStyle,
+  satellite: MAP_CONFIG.satelliteStyle,
+  dark: MAP_CONFIG.darkStyle,
+};
+
+type MapLayer = keyof typeof MAP_LAYER_STYLES;
+const DEFAULT_MAP_LAYER: MapLayer = 'outdoors';
+
 const POPULAR_REGIONS = [
   { name: 'Kathmandu', coordinates: [85.32486, 27.712728] as [number, number] },
   { name: 'Pokhara', coordinates: [83.9856, 28.2096] as [number, number] },
@@ -107,8 +116,7 @@ export function LocationPickerMap({
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
-  // Map layer state: 'dark' (Map) | 'satellite' | 'outdoors' (Terrain)
-  const [activeLayer, setActiveLayer] = useState<'outdoors' | 'satellite' | 'dark'>('dark');
+  const [activeLayer, setActiveLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
 
   const [isLocating, setIsLocating] = useState(false);
   const [locationStatus, setLocationStatus] = useState<string | null>(null);
@@ -214,7 +222,7 @@ export function LocationPickerMap({
 
     const map = new mapboxgl.Map({
       container: mapContainerRef.current,
-      style: MAP_CONFIG.darkStyle || 'mapbox://styles/mapbox/dark-v11',
+      style: MAP_LAYER_STYLES[DEFAULT_MAP_LAYER],
       center: [initialLng, initialLat],
       zoom: initialPosition ? 13.5 : 12,
       minZoom: MAP_CONFIG.minZoom,
@@ -224,6 +232,8 @@ export function LocationPickerMap({
       bearing: MAP_CONFIG.camera.bearing,
       attributionControl: false,
     });
+
+    map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right');
 
     map.on('style.load', () => {
       setupEnhancedMap(map);
@@ -521,14 +531,10 @@ export function LocationPickerMap({
     );
   };
 
-  // Layer Style Switcher ('outdoors' | 'satellite' | 'dark')
-  const handleToggleLayer = (layer: 'outdoors' | 'satellite' | 'dark') => {
+  const handleToggleLayer = (layer: MapLayer) => {
     if (!mapRef.current || layer === activeLayer) return;
     setActiveLayer(layer);
-    let styleUrl: string = MAP_CONFIG.darkStyle || 'mapbox://styles/mapbox/dark-v11';
-    if (layer === 'outdoors') styleUrl = MAP_CONFIG.outdoorsStyle;
-    if (layer === 'satellite') styleUrl = MAP_CONFIG.satelliteStyle;
-    mapRef.current.setStyle(styleUrl);
+    mapRef.current.setStyle(MAP_LAYER_STYLES[layer]);
   };
 
   // Copy coordinates helper
@@ -1067,6 +1073,7 @@ export function LocationPickerMap({
             <button
               type="button"
               onClick={() => handleToggleLayer('outdoors')}
+              aria-pressed={activeLayer === 'outdoors'}
               title="Topographic Terrain"
               className={`flex items-center gap-1.5 rounded-full h-8 px-3 text-xs font-semibold transition-all cursor-pointer ${
                 activeLayer === 'outdoors'
@@ -1080,6 +1087,7 @@ export function LocationPickerMap({
             <button
               type="button"
               onClick={() => handleToggleLayer('satellite')}
+              aria-pressed={activeLayer === 'satellite'}
               title="Satellite Imagery"
               className={`flex items-center gap-1.5 rounded-full h-8 px-3 text-xs font-semibold transition-all cursor-pointer ${
                 activeLayer === 'satellite'
@@ -1093,6 +1101,7 @@ export function LocationPickerMap({
             <button
               type="button"
               onClick={() => handleToggleLayer('dark')}
+              aria-pressed={activeLayer === 'dark'}
               title="Dark Navigation Map"
               className={`flex items-center gap-1.5 rounded-full h-8 px-3 text-xs font-semibold transition-all cursor-pointer ${
                 activeLayer === 'dark'

@@ -5,7 +5,7 @@ import type mapboxgl from 'mapbox-gl';
 // Nepal's geographic boundaries: [Southwest [lng, lat], Northeast [lng, lat]]
 export const NEPAL_BOUNDS: [[number, number], [number, number]] = [
   [80.05, 26.34], // Southwest border [lng, lat]
-  [88.20, 30.45], // Northeast border [lng, lat]
+  [88.21, 30.45], // Northeast bound [lng, lat]
 ];
 
 // Geometric center of Nepal [lng, lat]
@@ -143,38 +143,28 @@ export function setupEnhancedMap(map: mapboxgl.Map) {
     console.warn('[Mapbox] Light setup note:', e);
   }
 
-  // 5. Nepal Sovereign Perimeter (surrounding Nepal touching India and China only)
+  // National boundary from Nepal COD-AB, administrative level 0.
   if (!map.getSource('nepal-outer-boundary')) {
     map.addSource('nepal-outer-boundary', {
       type: 'geojson',
       data: '/maps/nepal-boundary.geojson',
+      tolerance: 0.1,
+      attribution: '<a href="https://data.humdata.org/dataset/cod-ab-npl">Nepal boundary: Survey Department of Nepal, UN RCO and OCHA HDX</a> · <a href="https://creativecommons.org/licenses/by/3.0/igo/">CC BY 3.0 IGO</a>',
     });
   }
 
-  // White casing for high-contrast visibility against all terrain
-  if (!map.getLayer('nepal-border-casing')) {
-    map.addLayer({
-      id: 'nepal-border-casing',
-      type: 'line',
-      source: 'nepal-outer-boundary',
-      paint: {
-        'line-color': '#FFFFFF',
-        'line-width': 5.0,
-        'line-opacity': 0.85,
-      },
-    });
-  }
-
-  // Bold Sunset Orange border (#FF8500)
   if (!map.getLayer('nepal-national-border')) {
+    const borderWidth = 3.5;
     map.addLayer({
       id: 'nepal-national-border',
       type: 'line',
       source: 'nepal-outer-boundary',
+      layout: { 'line-join': 'round' },
       paint: {
         'line-color': '#FF8500',
-        'line-width': 3.5,
-        'line-opacity': 0.95,
+        'line-width': borderWidth,
+        // A positive polygon offset puts the stroke inside the national boundary.
+        'line-offset': borderWidth / 2,
       },
     });
   }
