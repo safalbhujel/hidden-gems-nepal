@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { ActionFeedbackProvider } from "@/components/layout/action-feedback";
+import { CookiePreferences } from "@/components/layout/cookie-preferences";
+import { SiteUtilities } from "@/components/layout/site-utilities";
 import { getServerUserProfile } from "@/lib/supabase/server";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
@@ -49,6 +51,8 @@ export default async function RootLayout({
               <Navbar initialUserProfile={initialUserProfile} />
               <main id="main-content" tabIndex={-1} className="min-w-0 flex-1">{children}</main>
               <Footer copyrightYear={copyrightYear} />
+              <SiteUtilities />
+              <CookiePreferences sendAnalytics={Boolean(process.env.GA_MEASUREMENT_ID && process.env.GA_API_SECRET)} />
             </div>
           </ActionFeedbackProvider>
         </ThemeProvider>

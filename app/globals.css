@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./trailguide.css";
+@import "./site-chrome.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -249,13 +250,7 @@
   animation: ring-burst 420ms var(--ease-ui-out) forwards;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .gem-card:hover {
-    transform: translateY(-3px);
-  }
-}
-
-/* Smooth GPU-friendly grid expansion for card quick details */
+/* Card quick details use grid rows to collapse content of variable height. */
 .gem-expand-grid {
   display: grid;
   grid-template-rows: 0fr;
@@ -282,7 +277,7 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .gem-card:hover, .motion-arrow {
+  .motion-arrow {
     transform: none !important;
   }
 }

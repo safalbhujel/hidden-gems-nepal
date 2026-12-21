@@ -12,5 +12,5 @@ export default function AdminRootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <div className="min-h-screen bg-[#FAF8F5] text-[#1A1A1A] antialiased">{children}</div>;
+  return <div className="min-h-screen bg-background text-foreground antialiased">{children}</div>;
 }

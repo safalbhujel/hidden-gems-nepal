@@ -11,7 +11,7 @@ import {
   addExtraCommentForPlace,
   deleteExtraCommentForPlace,
 } from '@/lib/supabase/interactions';
-import { resolveUserAvatar } from '@/lib/constants/avatars';
+import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
 import type { Review } from '@/lib/types/places';
 import { HIDDEN_SCORE_ERROR, parseHiddenScore } from '@/lib/utils/hidden-score';
 
@@ -310,7 +310,7 @@ export async function submitPlaceReviewAction(input: {
     profileRow?.full_name ||
     (typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : null) ||
     displayUsername;
-  const { avatarUrl } = resolveUserAvatar(profileRow?.avatar_url, user.user_metadata);
+  const { avatarUrl } = resolveUserAvatar(profileRow?.avatar_url, getGoogleAvatar(user));
 
   // Check if user already has a Postgres review row for this place
   const { data: existingReview } = await dbClient

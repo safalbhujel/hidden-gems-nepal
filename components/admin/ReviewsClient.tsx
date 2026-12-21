@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { Star, Trash2, ExternalLink } from 'lucide-react';
 import type { AdminReview } from '@/lib/admin/types';
 import { Button } from '@/components/ui/button';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { deleteReviewAction } from '@/lib/admin/actions';
 import { useActionFeedback } from '@/components/layout/action-feedback';
 
@@ -17,10 +18,12 @@ interface ReviewsClientProps {
 export function ReviewsClient({ initialReviews }: ReviewsClientProps) {
   const [reviews, setReviews] = useState(initialReviews);
   const [deleting, setDeleting] = useState<string>();
+  const [reviewToDelete, setReviewToDelete] = useState<AdminReview | null>(null);
   const report = useActionFeedback();
 
   async function handleDelete(id: string) {
-    if (deleting || !confirm('Remove this review?')) return;
+    if (deleting) return;
+    setReviewToDelete(null);
     setDeleting(id);
     const result = await deleteReviewAction(id).catch(() => null);
     setDeleting(undefined);
@@ -110,7 +113,7 @@ export function ReviewsClient({ initialReviews }: ReviewsClientProps) {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      onClick={() => handleDelete(rev.id)}
+                      onClick={() => setReviewToDelete(rev)}
                       disabled={Boolean(deleting)}
                       className="size-11 text-muted-foreground hover:text-destructive hover:bg-destructive/10 xl:size-8"
                       title="Remove review"
@@ -125,6 +128,14 @@ export function ReviewsClient({ initialReviews }: ReviewsClientProps) {
           </tbody>
         </table>
       </div>
+      <ConfirmationDialog
+        open={Boolean(reviewToDelete)}
+        title="Remove this review?"
+        description={`The review for ${reviewToDelete?.place_name ?? 'this place'} and its rating will be removed.`}
+        confirmLabel="Remove review"
+        onCancel={() => setReviewToDelete(null)}
+        onConfirm={() => { if (reviewToDelete) void handleDelete(reviewToDelete.id) }}
+      />
     </div>
   );
 }

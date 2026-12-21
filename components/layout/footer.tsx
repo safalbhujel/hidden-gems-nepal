@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowRight, Mail, Phone } from 'lucide-react';
 import { Logo } from '@/components/layout/logo';
+import { CookieSettingsButton } from './cookie-preferences';
+import { contact } from '@/lib/constants/contact';
 
 const sections = [
   {
@@ -34,6 +36,7 @@ const sections = [
       { label: 'Share a Place', href: '/submit' },
       { label: 'Sign In', href: '/login' },
       { label: 'Your Profile', href: '/profile' },
+      { label: 'FAQ', href: '/faq' },
     ],
   },
 ];
@@ -54,12 +57,12 @@ export function Footer({ copyrightYear }: { copyrightYear: string }) {
             across all 77 districts.
           </p>
           <address className="mt-2 flex flex-wrap items-center gap-x-4 not-italic md:flex-col md:items-start">
-            <a href="mailto:hello@hiddengemsnepal.org" className="trail-text-link text-sm">
+            <a href={contact.mailto} className="trail-text-link text-sm">
               <Mail aria-hidden="true" className="size-4 shrink-0" />
-              <span className="[overflow-wrap:anywhere]">hello@hiddengemsnepal.org</span>
+              <span className="[overflow-wrap:anywhere]">{contact.email}</span>
             </a>
-            <a href="tel:+9779768811181" className="trail-text-link text-sm">
-              <Phone aria-hidden="true" className="size-4 shrink-0" /> +977 9768811181
+            <a href={contact.tel} className="trail-text-link text-sm">
+              <Phone aria-hidden="true" className="size-4 shrink-0" /> {contact.phone}
             </a>
           </address>
         </div>
@@ -80,6 +83,7 @@ export function Footer({ copyrightYear }: { copyrightYear: string }) {
       </div>
       <div className="site-shell flex flex-wrap justify-between gap-x-5 gap-y-2 border-t py-5 text-xs text-muted-foreground">
         <p>© {copyrightYear} HiddenGems Nepal</p>
+        <CookieSettingsButton />
         <a href="https://github.com/safalbhujel/hidden-gems-nepal" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-primary-ink">
           GitHub repository <ArrowRight aria-hidden="true" className="motion-arrow size-3.5" />
         </a>

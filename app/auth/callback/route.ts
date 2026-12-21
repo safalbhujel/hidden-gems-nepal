@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getGoogleAvatar } from '@/lib/constants/avatars';
 
 /**
  * Supabase OAuth Callback Route Handler
@@ -63,8 +64,7 @@ export async function GET(request: Request) {
             .maybeSingle();
 
           // Automatically detect Google profile image on login and make it default
-          const rawGoogle = user.user_metadata?.avatar_url || user.user_metadata?.picture;
-          const googlePic = typeof rawGoogle === 'string' && rawGoogle.trim() ? rawGoogle.trim() : null;
+          const googlePic = getGoogleAvatar(user);
           if (!profile?.avatar_url && googlePic) {
             await supabase
               .from('profiles')
@@ -72,7 +72,8 @@ export async function GET(request: Request) {
                 avatar_url: googlePic,
                 updated_at: new Date().toISOString(),
               })
-              .eq('id', user.id);
+              .eq('id', user.id)
+              .is('avatar_url', null);
           }
 
           const detectedUser = profile?.username || user.user_metadata?.username || user.email?.split('@')[0] || '';

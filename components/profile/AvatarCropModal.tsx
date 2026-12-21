@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
 import { ZoomIn, ZoomOut, RotateCcw, Check, X, Loader2, Move } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -41,10 +42,11 @@ function AvatarCropDialogInner({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const [imageState, setImageState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const dragStartRef = useRef({ x: 0, y: 0 });
   const panStartRef = useRef({ x: 0, y: 0 });
   const imgRef = useRef<HTMLImageElement>(null);
-  const viewportSize = 260; // 260px circular aperture
+  const viewportRef = useRef<HTMLDivElement>(null);
 
   // Mouse pan handlers
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -107,9 +109,9 @@ function AvatarCropDialogInner({
 
   // Export cropped circle to Blob
   const handleApply = async () => {
-    if (!imageSrc || !imgRef.current) return;
-
     const img = imgRef.current;
+    const viewportSize = viewportRef.current?.clientWidth;
+    if (imageState !== 'ready' || !viewportSize || !img?.naturalWidth || !img.naturalHeight) return;
     const canvas = document.createElement('canvas');
     const outputSize = 512;
     canvas.width = outputSize;
@@ -127,8 +129,8 @@ function AvatarCropDialogInner({
     ctx.clip();
 
     // Scale calculation
-    const naturalWidth = img.naturalWidth || 512;
-    const naturalHeight = img.naturalHeight || 512;
+    const naturalWidth = img.naturalWidth;
+    const naturalHeight = img.naturalHeight;
 
     // Base scale to cover 260px viewport
     const baseScale = Math.max(viewportSize / naturalWidth, viewportSize / naturalHeight);
@@ -158,29 +160,30 @@ function AvatarCropDialogInner({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-      <div className="relative w-full max-w-md rounded-3xl border border-white/10 bg-[#0E1317] p-6 text-white shadow-2xl space-y-6">
+    <Dialog.Root open onOpenChange={(open) => { if (!open && !isUploading) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="site-dialog-backdrop" />
+        <Dialog.Popup className="fixed top-1/2 left-1/2 z-61 max-h-[calc(100dvh-1.5rem)] w-[min(28rem,calc(100%_-_1.5rem))] -translate-x-1/2 -translate-y-1/2 space-y-5 overflow-y-auto rounded-2xl border border-white/10 bg-[#0E1317] p-4 text-white shadow-2xl sm:p-6">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div>
-            <h3 className="text-base font-bold text-white tracking-tight">Adjust Profile Photo</h3>
-            <p className="text-xs text-zinc-400 mt-0.5">Drag to reposition, use slider to zoom</p>
+            <Dialog.Title className="text-base font-semibold text-white tracking-tight">Crop photo</Dialog.Title>
+            <Dialog.Description className="mt-0.5 text-xs text-zinc-400">Drag to move. Use the slider to zoom.</Dialog.Description>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
+          <Dialog.Close
             disabled={isUploading}
+            aria-label="Close photo crop"
             className="h-8 w-8 rounded-full hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
-          </button>
+          </Dialog.Close>
         </div>
 
         {/* Circular Viewport Stage */}
         <div className="flex flex-col items-center justify-center py-2">
           <div
-            className="relative overflow-hidden rounded-full cursor-grab active:cursor-grabbing select-none shadow-2xl ring-2 ring-primary/60"
-            style={{ width: `${viewportSize}px`, height: `${viewportSize}px` }}
+            ref={viewportRef}
+            className="relative aspect-square w-full max-w-[260px] touch-none cursor-grab select-none overflow-hidden rounded-full ring-2 ring-primary/60 active:cursor-grabbing"
             onMouseDown={handleMouseDown}
             onTouchStart={handleTouchStart}
             onTouchMove={handleTouchMove}
@@ -189,7 +192,7 @@ function AvatarCropDialogInner({
             {/* Overlay hint badge */}
             <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-1 rounded-full bg-black/60 backdrop-blur-xs px-2.5 py-0.5 text-[10px] text-zinc-300 border border-white/10">
               <Move className="h-2.5 w-2.5" />
-              <span>Drag to position</span>
+              <span>Drag to move</span>
             </div>
 
             {/* Image being cropped */}
@@ -206,24 +209,20 @@ function AvatarCropDialogInner({
                 src={imageSrc}
                 alt="Crop preview"
                 draggable={false}
-                style={{
-                  transform: `scale(${zoom})`,
-                  maxWidth: 'none',
-                  maxHeight: 'none',
-                  minWidth: `${viewportSize}px`,
-                  minHeight: `${viewportSize}px`,
-                  objectFit: 'cover',
-                  userSelect: 'none',
-                }}
+                onLoad={() => setImageState('ready')}
+                onError={() => setImageState('failed')}
+                className="size-full object-cover"
+                style={{ transform: `scale(${zoom})` }}
               />
             </div>
           </div>
         </div>
+        {imageState === 'failed' && <p role="alert" className="text-sm text-amber-200">This image could not be opened. Choose another photo.</p>}
 
         {/* Zoom Controls */}
         <div className="space-y-3 bg-white/[0.03] p-4 rounded-2xl border border-white/5">
           <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span className="font-medium">Scale & Zoom</span>
+            <span className="font-medium">Zoom</span>
             <span className="font-mono text-zinc-300">{Math.round(zoom * 100)}%</span>
           </div>
 
@@ -239,6 +238,7 @@ function AvatarCropDialogInner({
 
             <input
               type="range"
+              aria-label="Photo zoom"
               min={1}
               max={3}
               step={0.02}
@@ -263,7 +263,7 @@ function AvatarCropDialogInner({
                 setPan({ x: 0, y: 0 });
               }}
               className="h-8 w-8 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0"
-              title="Reset position"
+              title="Reset crop"
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
@@ -287,23 +287,24 @@ function AvatarCropDialogInner({
             type="button"
             size="sm"
             onClick={handleApply}
-            disabled={isUploading}
+            disabled={isUploading || imageState !== 'ready'}
             className="gap-2 px-5 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-md"
           >
             {isUploading ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>Applying…</span>
+                <span>Saving…</span>
               </>
             ) : (
               <>
                 <Check className="h-3.5 w-3.5" />
-                <span>Apply & Confirm Photo</span>
+                <span>Save photo</span>
               </>
             )}
           </Button>
         </div>
-      </div>
-    </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

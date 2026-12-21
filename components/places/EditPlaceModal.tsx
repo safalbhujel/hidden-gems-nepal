@@ -5,6 +5,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { LoaderCircle, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { useActionFeedback } from '@/components/layout/action-feedback';
 import { HiddenScoreField, VisitSeasonField } from '@/components/places/PlaceVisitFields';
 import { updatePlaceAction } from '@/app/places/actions';
 import type { Category, District, PlaceCardData, Place } from '@/lib/types/places';
@@ -27,6 +28,7 @@ export function EditPlaceModal(props: EditPlaceModalProps) {
 
 function OpenPlaceEditor({ onClose, place, categories = [], districts = [], isAdmin = false }: EditPlaceModalProps) {
   const router = useRouter();
+  const report = useActionFeedback();
   const editorId = useId();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +37,7 @@ function OpenPlaceEditor({ onClose, place, categories = [], districts = [], isAd
 
   function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
     setError(null);
     const data = new FormData(event.currentTarget);
 
@@ -42,6 +45,7 @@ function OpenPlaceEditor({ onClose, place, categories = [], districts = [], isAd
       try {
         const result = await updatePlaceAction(data);
         if (result.success) {
+          report('success', 'Place changes saved.');
           onClose();
           router.refresh();
         } else {
@@ -70,7 +74,7 @@ function OpenPlaceEditor({ onClose, place, categories = [], districts = [], isAd
 
           {error && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm">{error}</p>}
 
-          <form onSubmit={save}>
+          <form onSubmit={save} aria-busy={pending}>
             <fieldset disabled={pending} className="min-w-0 space-y-5">
               <input type="hidden" name="placeId" value={place.id} />
               {isAdmin && (

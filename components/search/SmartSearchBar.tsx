@@ -1,10 +1,8 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState, type Ref } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowUpRight, LoaderCircle, MapPin, Search } from 'lucide-react'
-import { createSupabaseBrowserClient } from '@/lib/supabase/client'
-import { placeSearchFilter } from '@/lib/utils/place-search'
 import { cn } from '@/lib/utils'
 
 interface Suggestion {
@@ -17,6 +15,7 @@ interface Suggestion {
 interface SearchResult {
   term: string
   suggestions: Suggestion[]
+  failed?: boolean
 }
 
 const POPULAR_SEARCHES = [
@@ -24,6 +23,15 @@ const POPULAR_SEARCHES = [
   { name: 'Rooftop cafes', term: 'cafe' },
   { name: 'Secret viewpoints', term: 'viewpoint' },
   { name: 'Village trails', term: 'trail' },
+]
+
+const SITE_PAGES = [
+  { name: 'Interactive Map', href: '/explore?view=map#explore-results', keywords: 'maps pins locations' },
+  { name: 'Explore all places', href: '/explore', keywords: 'browse catalog categories' },
+  { name: 'Browse districts', href: '/#home-districts', keywords: 'regions districts' },
+  { name: 'Share a Place', href: '/submit', keywords: 'add submit contribute' },
+  { name: 'Frequently asked questions', href: '/faq', keywords: 'faq help contact support' },
+  { name: 'Your profile', href: '/profile', keywords: 'saved bookmarks account submissions' },
 ]
 
 function rank(name: string, term: string) {
@@ -35,35 +43,29 @@ function rank(name: string, term: string) {
 }
 
 async function findSuggestions(term: string, signal: AbortSignal): Promise<Suggestion[]> {
-  const { data, error } = await createSupabaseBrowserClient()
-    .from('places')
-    .select('slug, name, districts ( name ), categories ( name )')
-    .eq('status', 'APPROVED')
-    .or(placeSearchFilter(term))
-    .limit(8)
-    .abortSignal(signal)
-
-  if (error || !data) return []
-  return data.map((row) => ({
-    slug: row.slug,
-    name: row.name,
-    district: (Array.isArray(row.districts) ? row.districts[0] : row.districts)?.name,
-    category: (Array.isArray(row.categories) ? row.categories[0] : row.categories)?.name,
-  })).sort((a, b) => rank(b.name, term) - rank(a.name, term))
+  const response = await fetch(`/api/places/suggestions?q=${encodeURIComponent(term)}`, { signal })
+  if (!response.ok) throw new Error('Search suggestions are unavailable.')
+  const suggestions: Suggestion[] = await response.json()
+  return suggestions.sort((a, b) => rank(b.name, term) - rank(a.name, term))
 }
 
 interface SmartSearchBarProps {
   placeholder?: string
   className?: string
+  inputRef?: Ref<HTMLInputElement>
+  onNavigate?: () => void
+  includeSitePages?: boolean
 }
 
-export function SmartSearchBar({ placeholder = 'Search places…', className }: SmartSearchBarProps) {
+export function SmartSearchBar({ placeholder = 'Search places…', className, inputRef, onNavigate, includeSitePages = false }: SmartSearchBarProps) {
   const router = useRouter()
   const listId = useId()
   const [query, setQuery] = useState('')
   const [result, setResult] = useState<SearchResult | null>(null)
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
+  const listRef = useRef<HTMLUListElement>(null)
+  const keyboardNavigation = useRef(false)
   const term = query.trim()
 
   useEffect(() => {
@@ -74,7 +76,7 @@ export function SmartSearchBar({ placeholder = 'Search places…', className }: 
         const suggestions = await findSuggestions(term, controller.signal)
         if (!controller.signal.aborted) setResult({ term, suggestions })
       } catch {
-        if (!controller.signal.aborted) setResult({ term, suggestions: [] })
+        if (!controller.signal.aborted) setResult({ term, suggestions: [], failed: true })
       }
     }, 250)
 
@@ -87,18 +89,36 @@ export function SmartSearchBar({ placeholder = 'Search places…', className }: 
   const suggestions = result?.term === term ? result.suggestions : []
   const pending = open && term.length >= 2 && result?.term !== term
   const searchHref = (value: string) => '/explore?search=' + encodeURIComponent(value)
-  const options = term
-    ? suggestions.map(({ slug, name, district, category }) => ({
+  const pageOptions = includeSitePages
+    ? SITE_PAGES.filter(({ name, keywords }) => `${name} ${keywords}`.toLowerCase().includes(term.toLowerCase()))
+      .map(({ name, href }) => ({ name, href, context: 'Site page' }))
+    : []
+  const matches = term
+    ? [...pageOptions, ...suggestions.map(({ slug, name, district, category }) => ({
         name,
         href: '/places/' + encodeURIComponent(slug),
         context: [district, category].filter(Boolean).join(' · '),
-      }))
-    : POPULAR_SEARCHES.map(({ name, term }) => ({ name, href: searchHref(term), context: '' }))
+      }))]
+    : includeSitePages ? pageOptions : POPULAR_SEARCHES.map(({ name, term }) => ({ name, href: searchHref(term), context: '' }))
+  const options = term && matches.length > 0
+    ? [...matches, { name: `Search all places for “${term}”`, href: searchHref(term), context: '' }]
+    : matches
   const expanded = open && options.length > 0
+
+  useEffect(() => {
+    const list = listRef.current
+    const option = list?.children[activeIndex] as HTMLElement | undefined
+    if (!keyboardNavigation.current || !list || !option) return
+
+    if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop
+    const bottom = option.offsetTop + option.offsetHeight
+    if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight
+  }, [activeIndex, expanded, options.length])
 
   function navigate(href: string) {
     setOpen(false)
     setActiveIndex(-1)
+    onNavigate?.()
     router.push(href)
   }
 
@@ -124,15 +144,17 @@ export function SmartSearchBar({ placeholder = 'Search places…', className }: 
           <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground" />
         )}
         <input
+          ref={inputRef}
           type="search"
           name="search"
           role="combobox"
           autoComplete="off"
           spellCheck={false}
+          maxLength={100}
           enterKeyHint="search"
           value={query}
           placeholder={placeholder}
-          aria-label="Search places"
+          aria-label={includeSitePages ? 'Search places and site pages' : 'Search places'}
           aria-autocomplete="list"
           aria-expanded={expanded}
           aria-controls={expanded ? listId : undefined}
@@ -154,10 +176,11 @@ export function SmartSearchBar({ placeholder = 'Search places…', className }: 
             }
             if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && options.length > 0) {
               event.preventDefault()
+              keyboardNavigation.current = true
               setOpen(true)
               setActiveIndex((index) => event.key === 'ArrowDown'
-                ? Math.min(index + 1, options.length - 1)
-                : Math.max(index - 1, 0))
+                ? (index + 1) % options.length
+                : index <= 0 ? options.length - 1 : index - 1)
             }
             if (event.key === 'Enter' && expanded && options[activeIndex]) {
               event.preventDefault()
@@ -173,11 +196,16 @@ export function SmartSearchBar({ placeholder = 'Search places…', className }: 
         </button>
       </div>
 
-      <span className="sr-only" role="status">{pending ? 'Finding places…' : ''}</span>
+      <span className="sr-only" role="status">{pending ? 'Finding places…' : expanded && term ? `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}.` : ''}</span>
+      {open && term.length >= 2 && result?.term === term && options.length === 0 && (
+        <p role="status" className="mt-2 rounded-lg border bg-popover px-3 py-2 text-sm text-muted-foreground">
+          {result.failed ? 'Suggestions are unavailable. Press Search to try the full results.' : 'No suggestions found. Try a different name or search the full catalog.'}
+        </p>
+      )}
       {expanded && (
         <div className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-xl border border-border bg-popover shadow-lg">
-          {!term && <p className="px-4 pt-3 pb-1 text-xs font-semibold text-muted-foreground">Popular Searches</p>}
-          <ul id={listId} role="listbox" aria-label={term ? 'Matching places' : 'Popular searches'} className="max-h-60 overflow-auto p-1.5">
+          {!term && <p className="px-4 pt-3 pb-1 text-xs font-semibold text-muted-foreground">{includeSitePages ? 'Quick links' : 'Popular searches'}</p>}
+          <ul ref={listRef} id={listId} role="listbox" aria-label={term ? 'Search results' : 'Suggested destinations'} className="relative max-h-60 overflow-auto overscroll-contain p-1.5">
             {options.map(({ href, name, context }, index) => (
               <li
                 id={listId + '-' + index}
@@ -185,13 +213,16 @@ export function SmartSearchBar({ placeholder = 'Search places…', className }: 
                 role="option"
                 aria-selected={index === activeIndex}
                 onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => setActiveIndex(index)}
+                onMouseMove={() => {
+                  keyboardNavigation.current = false
+                  setActiveIndex(index)
+                }}
                 onClick={() => navigate(href)}
-                className={cn('flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors', index === activeIndex && 'bg-muted')}
+                className={cn('flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors', index === activeIndex && 'bg-muted')}
               >
-                {term
-                  ? <MapPin aria-hidden="true" className="size-4 shrink-0 text-primary" />
-                  : <Search aria-hidden="true" className="size-4 shrink-0 text-primary" />}
+                {href.startsWith('/places/')
+                  ? <MapPin aria-hidden="true" className="size-4 shrink-0 text-primary-ink" />
+                  : <Search aria-hidden="true" className="size-4 shrink-0 text-primary-ink" />}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{name}</span>
                   {context && <span className="block truncate text-xs text-muted-foreground">{context}</span>}

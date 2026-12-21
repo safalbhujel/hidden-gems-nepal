@@ -26,6 +26,7 @@ interface ExploreViewSwitcherProps {
   viewMode: 'grid' | 'map';
   gridHref: string;
   mapHref: string;
+  clearHref?: string;
   initialSelectedSlug?: string;
   failed?: boolean;
 }
@@ -40,6 +41,7 @@ export function ExploreViewSwitcher({
   viewMode,
   gridHref,
   mapHref,
+  clearHref,
   initialSelectedSlug,
   failed = false,
 }: ExploreViewSwitcherProps) {
@@ -51,7 +53,7 @@ export function ExploreViewSwitcher({
       {/* ── View Toggle Bar ────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <p className="text-sm text-muted-foreground font-medium">
+          <p role="status" className="text-sm text-muted-foreground font-medium">
             {failed ? 'Places unavailable' : <>Showing <span className="font-bold text-foreground">{results.length}</span> {results.length === 1 ? 'quiet spot' : 'quiet spots'}</>}
           </p>
           {pendingCount > 0 && (
@@ -68,7 +70,7 @@ export function ExploreViewSwitcher({
             scroll={false}
             prefetch={false}
             aria-current={viewMode === 'grid' ? 'page' : undefined}
-            className={`flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${viewMode === 'grid'
+            className={`flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors ${viewMode === 'grid'
               ? 'bg-background text-foreground'
               : 'text-muted-foreground hover:text-foreground'
               }`}
@@ -82,7 +84,7 @@ export function ExploreViewSwitcher({
             scroll={false}
             prefetch={false}
             aria-current={viewMode === 'map' ? 'page' : undefined}
-            className={`flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${viewMode === 'map'
+            className={`flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors ${viewMode === 'map'
               ? 'bg-background text-foreground'
               : 'text-muted-foreground hover:text-foreground'
               }`}
@@ -103,12 +105,15 @@ export function ExploreViewSwitcher({
         </div>
       ) : viewMode === 'grid' ? (
         places.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <MapIcon className="h-12 w-12 text-muted-foreground/30 mb-4" />
-            <h3 className="text-lg font-bold">No places found</h3>
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-card px-4 py-12 text-center sm:py-16">
+            <MapIcon aria-hidden="true" className="mb-4 size-7 text-primary-ink" />
+            <h2 className="text-lg font-bold">No places found</h2>
             <p className="text-sm text-muted-foreground max-w-sm mt-1">
-              Try adjusting your search or category filters to discover more spots.
+              {clearHref ? 'Try another search term or remove your filters.' : 'Browse the map to see where places are shared.'}
             </p>
+            <Link href={clearHref ?? mapHref} scroll={false} className="trail-text-link mt-2">
+              {clearHref ? 'Clear filters' : 'Open the map'}
+            </Link>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-start">

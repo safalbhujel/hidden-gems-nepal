@@ -3,7 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { User } from "@supabase/supabase-js";
 import { createTimedSupabaseFetch } from "@/lib/supabase/fetch";
-import { resolveUserAvatar } from "@/lib/constants/avatars";
+import { getGoogleAvatar, resolveUserAvatar } from "@/lib/constants/avatars";
 
 const SUPABASE_AUTH_TIMEOUT_MS = 3500;
 const fetchWithTimeout = createTimedSupabaseFetch({
@@ -100,6 +100,6 @@ export const getServerUserProfile = cache(async () => {
   const username = profile?.username
     || (typeof metadataName === "string" ? metadataName : null)
     || user.email?.split("@")[0];
-  const { avatarUrl } = resolveUserAvatar(profile?.avatar_url, user.user_metadata);
+  const { avatarUrl } = resolveUserAvatar(profile?.avatar_url, getGoogleAvatar(user));
   return username ? { username, avatarUrl } : null;
 });

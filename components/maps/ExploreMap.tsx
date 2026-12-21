@@ -477,19 +477,18 @@ export function ExploreMap({
 
   // Camera Presets Controller
   const handleCameraPreset = (presetKey: 'overview' | 'cinematic' | 'mountain') => {
-    if (!mapRef.current) return;
+    const map = mapRef.current;
+    if (!map) return;
     setSelectedSlug(undefined);
     setIsSearchOpen(false);
     setLocationMessage('');
     setActivePreset(presetKey);
     const preset = CAMERA_PRESETS[presetKey];
 
-    mapRef.current.flyTo({
-      center: preset.center,
-      zoom: preset.zoom,
-      pitch: preset.pitch,
-      bearing: preset.bearing,
-      speed: MAP_CONFIG.animation.flyToSpeed,
+    map.flyTo({
+      ...preset,
+      duration: 500,
+      essential: false,
     });
   };
 
@@ -818,19 +817,19 @@ export function ExploreMap({
       {/* ── Floating Map Tools Dock: Layers & Camera Views (Z-Index 20) ────── */}
       <div className="map-interaction pointer-events-none absolute bottom-9 inset-x-3 sm:inset-x-4 z-20 flex flex-wrap items-center gap-2">
         {/* Style Layer Toggle (Terrain vs Satellite) */}
-        <div className="pointer-events-auto flex items-center rounded-2xl border border-border/80 bg-background/95 dark:bg-background/90 p-1 shadow-md backdrop-blur-xl">
+        <div role="group" aria-label="Map layers" className="map-tools-group">
           <button
             type="button"
             onClick={() => handleToggleLayer('outdoors')}
             aria-pressed={activeLayer === 'outdoors'}
             title="Topographic Terrain with 3D Elevation"
-            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`map-tool-button ${
               activeLayer === 'outdoors'
                 ? 'bg-foreground text-background shadow-xs font-bold'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Layers className="h-3.5 w-3.5" />
+            <Layers aria-hidden="true" className="size-3.5" />
             <span>Terrain</span>
           </button>
           <button
@@ -838,31 +837,31 @@ export function ExploreMap({
             onClick={() => handleToggleLayer('satellite')}
             aria-pressed={activeLayer === 'satellite'}
             title="Photorealistic Satellite Imagery"
-            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`map-tool-button ${
               activeLayer === 'satellite'
                 ? 'bg-foreground text-background shadow-xs font-bold'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Satellite className="h-3.5 w-3.5" />
+            <Satellite aria-hidden="true" className="size-3.5" />
             <span>Satellite</span>
           </button>
         </div>
 
         {/* Camera Views (Flat / 3D Tilt / Himalayas) */}
-        <div className="pointer-events-auto flex items-center rounded-2xl border border-border/80 bg-background/95 dark:bg-background/90 p-1 shadow-md backdrop-blur-xl">
+        <div role="group" aria-label="Map camera views" className="map-tools-group">
           <button
             type="button"
             onClick={() => handleCameraPreset('overview')}
             aria-pressed={activePreset === 'overview'}
             title="Full 2D Flat Overview of Nepal"
-            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`map-tool-button ${
               activePreset === 'overview'
                 ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Maximize2 className="h-3.5 w-3.5" />
+            <Maximize2 aria-hidden="true" className="size-3.5" />
             <span>Flat</span>
           </button>
 
@@ -871,13 +870,13 @@ export function ExploreMap({
             onClick={() => handleCameraPreset('cinematic')}
             aria-pressed={activePreset === 'cinematic'}
             title="3D Cinematic Slanted Perspective"
-            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`map-tool-button ${
               activePreset === 'cinematic'
                 ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Compass className="h-3.5 w-3.5" />
+            <Compass aria-hidden="true" className="size-3.5" />
             <span>3D Tilt</span>
           </button>
 
@@ -886,13 +885,13 @@ export function ExploreMap({
             onClick={() => handleCameraPreset('mountain')}
             aria-pressed={activePreset === 'mountain'}
             title="High Himalayas Dramatic View"
-            className={`flex items-center gap-1.5 rounded-xl h-8 px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`map-tool-button ${
               activePreset === 'mountain'
                 ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Mountain className="h-3.5 w-3.5" />
+            <Mountain aria-hidden="true" className="size-3.5" />
             <span>Himalayas</span>
           </button>
         </div>
@@ -900,7 +899,7 @@ export function ExploreMap({
 
       {/* ── Instagram / Story Style Floating Place Card ──────────────────────── */}
       {mapStatus === 'ready' && activePlace && (
-        <div id={previewId} className="absolute bottom-33 inset-x-3 z-30 sm:bottom-22 sm:left-auto sm:right-4 sm:w-[380px] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 duration-200 ease-ui-out">
+        <div id={previewId} className="absolute bottom-39 inset-x-3 z-30 sm:bottom-24 sm:left-auto sm:right-4 sm:w-[380px] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 duration-200 ease-ui-out">
           <div className="relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2 overflow-hidden rounded-2xl border border-border/80 bg-background/95 p-3 text-foreground shadow-[0_20px_40px_-15px_rgba(0,0,0,0.15)] backdrop-blur-xl sm:gap-x-3.5 sm:p-3.5">
             {/* Close Button */}
             <button

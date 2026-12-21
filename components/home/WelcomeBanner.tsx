@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { ArrowRight, X } from 'lucide-react';
+import { UserAvatar } from '@/components/ui/user-avatar';
 
 interface WelcomeBannerProps {
   initialUsername?: string | null;
@@ -17,7 +17,7 @@ export function WelcomeBanner({
   isWelcomeRedirect,
 }: WelcomeBannerProps) {
   const [username, setUsername] = useState(initialUsername);
-  const [avatarUrl, setAvatarUrl] = useState(initialAvatarUrl || '/avatars/snow-leopard.svg');
+  const [avatarUrl, setAvatarUrl] = useState(initialAvatarUrl ?? null);
   const [celebrating, setCelebrating] = useState(Boolean(isWelcomeRedirect));
 
   useEffect(() => {
@@ -29,8 +29,8 @@ export function WelcomeBanner({
     }
 
     function updateProfile(event: Event) {
-      const { avatarUrl, username } = (event as CustomEvent<{ avatarUrl?: string; username?: string }>).detail ?? {};
-      if (avatarUrl) setAvatarUrl(avatarUrl);
+      const { avatarUrl, username } = (event as CustomEvent<{ avatarUrl?: string | null; username?: string }>).detail ?? {};
+      if (avatarUrl !== undefined) setAvatarUrl(avatarUrl);
       if (username) setUsername(username);
     }
 
@@ -52,17 +52,17 @@ export function WelcomeBanner({
   if (!username) return null;
 
   return (
-    <div className="mb-5 flex w-fit max-w-full items-center gap-2.5 rounded-lg border border-[#fffaf5]/35 bg-[#241c15] p-2 text-sm text-[#fffaf5]">
-      <Image src={avatarUrl} alt="" width={28} height={28} unoptimized className="size-7 shrink-0 rounded-full object-cover" />
+    <div className="mb-5 flex w-fit max-w-full items-center gap-2.5 rounded-lg border bg-card p-2 text-sm text-card-foreground">
+      <UserAvatar src={avatarUrl} className="size-7" />
       <div className="min-w-0">
         <p className="truncate">{celebrating ? 'Welcome to the trail,' : 'Namaste,'} <strong>@{username}</strong></p>
-        {celebrating && <p className="text-xs text-[#f4eadb]">You are signed in.</p>}
+        {celebrating && <p className="text-xs text-muted-foreground">You are signed in.</p>}
       </div>
-      <Link href={celebrating ? '/explore' : '/profile'} className="ml-1 inline-flex min-h-8 shrink-0 items-center gap-1 text-xs font-medium text-primary">
+      <Link href={celebrating ? '/explore' : '/profile'} className="ml-1 inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-medium text-primary-ink">
         {celebrating ? 'Explore' : 'Profile'} <ArrowRight aria-hidden="true" className="motion-arrow size-3.5" />
       </Link>
       {celebrating && (
-        <button type="button" onClick={() => setCelebrating(false)} aria-label="Dismiss welcome message" className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-white/10">
+        <button type="button" onClick={() => setCelebrating(false)} aria-label="Dismiss welcome message" className="grid size-11 shrink-0 place-items-center rounded-md hover:bg-muted">
           <X aria-hidden="true" className="size-4" />
         </button>
       )}

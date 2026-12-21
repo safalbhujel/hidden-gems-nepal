@@ -16,6 +16,7 @@ import { getPlaceBySlug, getCategories, getDistricts } from '@/lib/queries/place
 import { getSafeServerUser } from '@/lib/supabase/server'
 import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin/auth-edge'
 import { PlaceGallery } from '@/components/places/PlaceGallery'
+import { CopyPlaceLink } from '@/components/places/CopyPlaceLink'
 import { PlaceMetadata } from '@/components/places/PlaceMetadata'
 import { PlaceSocialMediaSources } from '@/components/places/PlaceSocialMediaSources'
 import { PlaceEditTrigger } from '@/components/places/PlaceEditTrigger'
@@ -121,6 +122,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
   }
 
   const hasRating = place.average_rating > 0
+  const updated = new Date(place.updated_at || place.created_at)
   const hasTags = place.place_tags && place.place_tags.length > 0
   const isApproved = place.status === 'APPROVED'
   const isPending = place.status === 'PENDING'
@@ -131,15 +133,15 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
     Number.isFinite(place.longitude)
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="place-detail min-h-screen bg-background">
       {/* ── Back navigation bar ──────────────────────────────────────────── */}
-      <div className="border-b bg-background sticky top-17 z-30">
+      <div className="place-detail-toolbar sticky top-[var(--site-header-height)] z-30 border-b bg-background">
         <div className="site-shell py-3 flex items-center justify-between gap-3">
           <Link
             href="/explore"
-            className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+            className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
             Back to Explore
           </Link>
 
@@ -186,9 +188,6 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                 </div>
               </div>
             )}
-
-            {/* Gallery */}
-            <PlaceGallery images={place.place_images} placeName={place.name} />
 
             {/* Title block */}
             <div className="space-y-3">
@@ -255,6 +254,11 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
               <h1 className="trail-heading">
                 {place.name}
               </h1>
+              {Number.isFinite(updated.getTime()) && (
+                <p className="text-xs text-muted-foreground">
+                  Last updated <time dateTime={updated.toISOString()}>{new Intl.DateTimeFormat('en-NP', { dateStyle: 'medium', timeZone: 'Asia/Kathmandu' }).format(updated)}</time>
+                </p>
+              )}
 
               {/* Rating + Hidden Score + Heart React */}
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -273,7 +277,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                   <span className="text-sm text-muted-foreground italic">No ratings yet</span>
                 )}
 
-                <div className="flex items-center gap-1.5 bg-primary/8 border border-primary/20 px-3 py-1.5 rounded-full text-sm font-semibold text-primary">
+                <div className="flex items-center gap-1.5 bg-primary/8 border border-primary/20 px-3 py-1.5 rounded-full text-sm font-semibold text-primary-ink">
                   <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{place.hidden_score} Hidden Score</span>
                 </div>
@@ -310,6 +314,8 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                 </div>
               )}
             </div>
+
+            <PlaceGallery images={place.place_images} placeName={place.name} />
 
             <Separator />
 
@@ -497,7 +503,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
             </div>
 
             {/* Share */}
-            <div className="p-5 rounded-2xl border border-border bg-card space-y-3">
+            <div className="place-share-panel p-5 rounded-2xl border border-border bg-card space-y-3">
               <h3 className="font-bold text-base">Share</h3>
               <p className="text-xs text-muted-foreground">
                 Share this spot with friends who enjoy quiet places in Nepal.
@@ -523,6 +529,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                 >
                   Twitter / X
                 </a>
+                <CopyPlaceLink path={placePath} />
               </div>
             </div>
           </aside>

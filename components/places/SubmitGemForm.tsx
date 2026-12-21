@@ -249,6 +249,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
   // ── Form Submit Handler ───────────────────────────────────────────────────
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setIsSubmitting(true);
     setErrorMessage(null);
 
@@ -363,7 +364,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-8">
+    <form onSubmit={handleSubmit} aria-busy={isSubmitting} className="space-y-8">
       {errorMessage && (
         <div className="flex items-center gap-2 rounded-xl border border-destructive/20 bg-destructive/10 p-4 text-sm text-destructive">
           <AlertCircle className="h-5 w-5 shrink-0" />

@@ -2,10 +2,10 @@
 
 'use client';
 
-import { useActionState, use } from 'react';
+import { useActionState, use, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Lock, ArrowRight, AlertCircle, Info } from 'lucide-react';
+import { Lock, ArrowRight, AlertCircle, Info, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { loginAdminAction, type AdminAuthResult } from '@/lib/admin/auth-actions';
 
@@ -16,6 +16,7 @@ interface AdminLoginPageProps {
 export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
   const resolvedSearchParams = use(searchParams);
   const redirectedFrom = resolvedSearchParams.redirectedFrom || '/admin/dashboard';
+  const [showPassword, setShowPassword] = useState(false);
 
   const [state, formAction, isPending] = useActionState<AdminAuthResult | null, FormData>(
     loginAdminAction,
@@ -93,11 +94,14 @@ export default function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
                 <input
                   id="password"
                   name="password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   autoComplete="current-password"
-                  className="h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring/20 transition-[border-color,box-shadow]"
+                  className="h-11 w-full rounded-xl border border-input bg-background ps-3.5 pe-12 text-sm font-medium text-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20"
                 />
+                <Button type="button" variant="ghost" size="icon" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-controls="password" className="absolute inset-y-0 end-0 size-11" onClick={() => setShowPassword(!showPassword)}>
+                  {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                </Button>
               </div>
             </div>
 

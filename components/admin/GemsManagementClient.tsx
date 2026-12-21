@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { AdminPlace, GemStatus } from '@/lib/admin/types';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { canOptimizePlaceImage } from '@/lib/utils/media';
 import { useActionFeedback } from '@/components/layout/action-feedback';
 import { downloadCsv } from '@/lib/utils/download-csv';
@@ -49,6 +50,8 @@ export function GemsManagementClient({ initialPlaces, districtSlug }: GemsManage
   const [selectedPlace, setSelectedPlace] = useState<AdminPlace | null>(null);
   const [rejectPlace, setRejectPlace] = useState<AdminPlace | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [deletePlace, setDeletePlace] = useState<AdminPlace | null>(null);
+  const [confirmBulkRejection, setConfirmBulkRejection] = useState(false);
 
   // Filtered places matching active filters
   const filteredPlaces = useMemo(() => {
@@ -102,7 +105,7 @@ export function GemsManagementClient({ initialPlaces, districtSlug }: GemsManage
 
   // Quick action: delete
   async function handleDelete(id: string) {
-    if (!confirm('Are you sure you want to permanently delete this gem?')) return;
+    setDeletePlace(null);
     setIsProcessing(true);
     const result = await deleteGemAction(id).catch(() => null);
     setIsProcessing(false);
@@ -119,8 +122,7 @@ export function GemsManagementClient({ initialPlaces, districtSlug }: GemsManage
   // Bulk actions
   async function handleBulkUpdate(status: 'APPROVED' | 'REJECTED') {
     if (selectedIds.length === 0 || isProcessing) return;
-    if (status === 'REJECTED' && !confirm('Reject the selected places and remove them from public listings?')) return;
-
+    setConfirmBulkRejection(false);
     setIsProcessing(true);
     const update = status === 'APPROVED' ? bulkApproveGemsAction : bulkRejectGemsAction;
     const result = await update(selectedIds).catch(() => null);
@@ -271,7 +273,7 @@ export function GemsManagementClient({ initialPlaces, districtSlug }: GemsManage
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => handleBulkUpdate('REJECTED')}
+              onClick={() => setConfirmBulkRejection(true)}
               disabled={isProcessing}
               className="h-8 gap-1 text-xs font-bold text-destructive hover:bg-destructive/10 border-destructive/30"
             >
@@ -466,7 +468,7 @@ export function GemsManagementClient({ initialPlaces, districtSlug }: GemsManage
                             type="button"
                             variant="ghost"
                             size="icon"
-                            onClick={() => handleDelete(place.id)}
+                            onClick={() => setDeletePlace(place)}
                             disabled={isProcessing}
                             className="size-11 text-muted-foreground hover:text-destructive hover:bg-destructive/10 xl:size-8"
                             aria-label={`Delete ${place.name}`}
@@ -510,6 +512,22 @@ export function GemsManagementClient({ initialPlaces, districtSlug }: GemsManage
           );
           setSelectedPlace(null);
         }}
+      />
+      <ConfirmationDialog
+        open={Boolean(deletePlace)}
+        title="Delete this place?"
+        description={`${deletePlace?.name ?? 'This place'} will be permanently removed.`}
+        confirmLabel="Delete place"
+        onCancel={() => setDeletePlace(null)}
+        onConfirm={() => { if (deletePlace) void handleDelete(deletePlace.id) }}
+      />
+      <ConfirmationDialog
+        open={confirmBulkRejection}
+        title="Reject selected places?"
+        description={`${selectedIds.length} selected ${selectedIds.length === 1 ? 'place will' : 'places will'} be removed from public listings and kept in the admin records.`}
+        confirmLabel="Reject selected places"
+        onCancel={() => setConfirmBulkRejection(false)}
+        onConfirm={() => void handleBulkUpdate('REJECTED')}
       />
     </div>
   );

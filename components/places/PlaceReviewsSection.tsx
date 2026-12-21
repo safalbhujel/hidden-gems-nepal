@@ -1,18 +1,19 @@
 'use client';
 
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import {
   Star,
   MessageCircle,
   Send,
   Loader2,
   Trash2,
-  User,
   Calendar,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { UserAvatar } from '@/components/ui/user-avatar';
 import {
   submitPlaceReviewAction,
   deletePlaceCommentAction,
@@ -68,6 +69,7 @@ export function PlaceReviewsSection({
   const [selectedRating, setSelectedRating] = useState<number>(5);
   const [hoveredRating, setHoveredRating] = useState<number | null>(null);
   const [commentText, setCommentText] = useState('');
+  const [reviewToDelete, setReviewToDelete] = useState<Review | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -123,6 +125,7 @@ export function PlaceReviewsSection({
 
   const handleDelete = (item: Review) => {
     if (isPending) return;
+    setReviewToDelete(null);
     setFeedback(null);
     startTransition(async () => {
       const res = await deletePlaceCommentAction({
@@ -149,6 +152,14 @@ export function PlaceReviewsSection({
 
   return (
     <section className={cn('space-y-5', compact && 'space-y-3')} aria-label="Ratings and Comments">
+      <ConfirmationDialog
+        open={Boolean(reviewToDelete)}
+        title="Remove this comment?"
+        description={reviewToDelete?.source === 'comment' ? 'The comment will be permanently removed.' : 'The comment and its rating will be permanently removed.'}
+        confirmLabel="Remove comment"
+        onCancel={() => setReviewToDelete(null)}
+        onConfirm={() => { if (reviewToDelete) handleDelete(reviewToDelete) }}
+      />
       {!compact && (
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-3 flex-wrap">
@@ -309,20 +320,7 @@ export function PlaceReviewsSection({
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full bg-muted border border-border/60 flex items-center justify-center">
-                          {avatarUrl ? (
-                            <Image
-                              src={avatarUrl}
-                              alt={displayName}
-                              width={36}
-                              height={36}
-                              unoptimized
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <User className="h-4 w-4 text-muted-foreground" />
-                          )}
-                        </div>
+                        <UserAvatar src={avatarUrl} className="size-9" />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-semibold text-sm text-foreground truncate">
@@ -354,7 +352,7 @@ export function PlaceReviewsSection({
                       {canDelete && (
                         <button
                           type="button"
-                          onClick={() => handleDelete(review)}
+                          onClick={() => setReviewToDelete(review)}
                           disabled={isPending}
                           className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
                           title="Delete comment"

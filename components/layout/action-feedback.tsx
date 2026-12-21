@@ -37,7 +37,7 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
   return (
     <ActionFeedback.Provider value={report}>
       {children}
-      <div className="pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-70 grid justify-items-end">
+      <div data-print-hide className="site-action-feedback pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-70 grid justify-items-end">
         <div role="status">{renderMessage('success')}</div>
         <div role="alert">{renderMessage('error')}</div>
       </div>

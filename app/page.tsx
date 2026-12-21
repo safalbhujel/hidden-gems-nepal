@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
 import {
   ArrowRight,
+  Compass,
   Map as MapIcon,
 } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
@@ -59,35 +59,27 @@ export default async function HomePage({ searchParams }: HomePageProps = {}) {
       <section className="site-shell home-hero">
         <div className="home-hero-frame">
           <div className="home-hero-content">
-            <Link href="/" aria-label="HiddenGems Nepal home" className="inline-block rounded-lg">
-              <Image
-                src="/icons/HiddenGemsNepal_Affinityy.svg"
-                alt=""
-                width={160}
-                height={120}
-                loading="eager"
-                className="home-hero-brand"
-              />
-            </Link>
             <Suspense>
               <HomeWelcome welcome={Boolean(resolvedParams?.welcome)} />
             </Suspense>
 
             <h1 className="home-hero-title">
-              <span>Discover the</span>{' '}
-              <span>Nepal that</span>{' '}
-              <span>everyone misses.</span>
+              Discover the Nepal that <em>everyone misses.</em>
             </h1>
             <p className="home-hero-description">
-              Quiet waterfalls, small tea shops, hilltop viewpoints, and peaceful spots
-              across all 77 districts. Shared by locals who walk these trails every day.
+              Find quiet waterfalls, small tea shops, and hilltop viewpoints shared by locals across Nepal.
             </p>
             <div className="home-hero-search">
               <SmartSearchBar />
-              <Link className="home-map-link" href="/explore?view=map">
-                <MapIcon aria-hidden="true" className="size-4" />
-                Explore the map <ArrowRight aria-hidden="true" className="motion-arrow size-4" />
-              </Link>
+              <div className="home-hero-links">
+                <Link href="/explore" className="home-map-link">
+                  <Compass aria-hidden="true" className="size-4" /> Browse places
+                </Link>
+                <Link className="home-map-link" href="/explore?view=map#explore-results">
+                  <MapIcon aria-hidden="true" className="size-4" /> Explore the map
+                  <ArrowRight aria-hidden="true" className="motion-arrow size-4" />
+                </Link>
+              </div>
             </div>
           </div>
 
@@ -140,7 +132,7 @@ export default async function HomePage({ searchParams }: HomePageProps = {}) {
 async function HomeHeroPhotos({ newestPlaces }: { newestPlaces: Promise<PlaceCardData[] | null> }) {
   const places = (await newestPlaces) ?? []
   const slides: HeroSlide[] = []
-  const seen = new Set<string>()
+  const seen = new Set(['/ghandruk.webp'])
 
   for (const place of places) {
     const src = place.cover_image_url?.trim()

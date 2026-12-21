@@ -1,126 +1,97 @@
-// lib/constants/avatars.ts
+import type { User } from '@supabase/supabase-js';
 
 export interface AvatarPreset {
   id: string;
   name: string;
-  tag: string;
-  description: string;
   url: string;
 }
 
 export const NEPAL_AVATAR_PRESETS: AvatarPreset[] = [
   {
     id: 'snow-leopard',
-    name: 'Snow Leopard',
-    tag: 'Ghost of the High Ridges',
-    description: 'Solitary apex wanderer of northern cliff passes and granite cols.',
+    name: 'Snow leopard',
     url: '/avatars/snow-leopard.svg',
   },
   {
     id: 'everest-summit',
-    name: 'Everest Alpinist',
-    tag: 'High-Altitude Pioneer',
-    description: 'Equipped for the Khumbu Icefall, South Col, and the Hillary Step.',
+    name: 'Climber',
     url: '/avatars/everest-summit.svg',
   },
   {
     id: 'red-panda',
-    name: 'Red Panda',
-    tag: 'Cloud Forest Native',
-    description: 'Secretive inhabitant of the eastern rhododendron and bamboo mist.',
+    name: 'Red panda',
     url: '/avatars/red-panda.svg',
   },
   {
     id: 'danphe',
-    name: 'Himalayan Monal',
-    tag: 'National Crest',
-    description: 'Nine iridescent feather tones soaring across subalpine cirques.',
+    name: 'Monal',
     url: '/avatars/danphe.svg',
   },
   {
     id: 'yak-nomad',
-    name: 'High Pass Yak',
-    tag: 'Caravan Guardian',
-    description: 'Enduring freight animal of the trans-Himalayan salt and wool trails.',
+    name: 'Yak',
     url: '/avatars/yak-nomad.svg',
   },
   {
     id: 'monk-wisdom',
-    name: 'Stupa & Wisdom Eyes',
-    tag: 'All-Seeing Compassion',
-    description: 'Quiet monastic sanctuary, juniper incense, and wind-worn lungta.',
+    name: 'Stupa',
     url: '/avatars/monk-wisdom.svg',
   },
   {
     id: 'sherpa-trailblazer',
-    name: 'Sherpa Guide',
-    tag: 'Master Route-Finder',
-    description: 'Generations of expedition leadership, safety discipline, and alpine mastery.',
+    name: 'Sherpa guide',
     url: '/avatars/sherpa-trailblazer.svg',
   },
   {
     id: 'rhododendron',
-    name: 'Wild Rhododendron',
-    tag: 'Alpine Blossom',
-    description: 'Deep crimson canopy flowering along spring ridge ascents.',
+    name: 'Flower',
     url: '/avatars/rhododendron.svg',
   },
   {
     id: 'gorkha-scout',
-    name: 'Khukuri Ridge Scout',
-    tag: 'Fearless Explorer',
-    description: 'Crossed steel hilts marking frontier grit and trail resilience.',
+    name: 'Khukuri',
     url: '/avatars/gorkha-scout.svg',
   },
   {
     id: 'terai-rhino',
-    name: 'Greater One-Horned Rhino',
-    tag: 'Terai Monarch',
-    description: 'Armor-plated presence moving silently through dawn marsh mist.',
+    name: 'Rhino',
     url: '/avatars/terai-rhino.svg',
   },
 ];
 
-export function resolveUserAvatar(
-  profileAvatarUrl: string | null | undefined,
-  userMetadata?: Record<string, unknown> | null
-): {
-  avatarUrl: string;
-  isGoogle: boolean;
-  isPreset: boolean;
-  preset?: AvatarPreset;
-} {
-  // If user explicitly saved an avatar in their profile:
-  if (profileAvatarUrl && profileAvatarUrl.trim()) {
-    const trimmed = profileAvatarUrl.trim();
-    const preset = NEPAL_AVATAR_PRESETS.find((p) => p.url === trimmed || p.id === trimmed);
-    const isGoogle = trimmed.includes('googleusercontent.com');
-    return {
-      avatarUrl: preset ? preset.url : trimmed,
-      isGoogle,
-      isPreset: Boolean(preset),
-      preset,
-    };
+function parseWebAvatar(value: unknown) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function googlePhoto(value: unknown) {
+  const url = parseWebAvatar(value);
+  if (url?.protocol === 'https:' && !url.port && url.hostname.endsWith('.googleusercontent.com')) return url.href;
+  return null;
+}
+
+export function getGoogleAvatar(user: Pick<User, 'identities' | 'user_metadata'> | null | undefined) {
+  const googleIdentity = user?.identities?.find(({ provider }) => provider === 'google')?.identity_data;
+  const metadata = user?.user_metadata;
+  return googlePhoto(googleIdentity?.picture) ?? googlePhoto(googleIdentity?.avatar_url)
+    ?? googlePhoto(metadata?.picture) ?? googlePhoto(metadata?.avatar_url);
+}
+
+export function resolveUserAvatar(profileAvatarUrl: string | null | undefined, googleAvatarUrl?: string | null) {
+  const stored = profileAvatarUrl?.trim();
+  const preset = NEPAL_AVATAR_PRESETS.find(({ id, url }) => id === stored || url === stored);
+  if (preset) return { avatarUrl: preset.url, isAutomatic: false };
+
+  const storedGoogle = googlePhoto(stored);
+  if (stored && !storedGoogle && (parseWebAvatar(stored) || /^\/(?![/\\])/.test(stored))) {
+    return { avatarUrl: stored, isAutomatic: false };
   }
 
-  // Fallback to Google OAuth picture if available in metadata
-  const googlePic =
-    userMetadata?.avatar_url || userMetadata?.picture || null;
-
-  if (googlePic && typeof googlePic === 'string' && googlePic.trim()) {
-    return {
-      avatarUrl: googlePic.trim(),
-      isGoogle: true,
-      isPreset: false,
-    };
-  }
-
-  // Default explorer preset
-  const defaultPreset = NEPAL_AVATAR_PRESETS[0]; // Snow Leopard
-  return {
-    avatarUrl: defaultPreset.url,
-    isGoogle: false,
-    isPreset: true,
-    preset: defaultPreset,
-  };
+  return { avatarUrl: googleAvatarUrl || storedGoogle, isAutomatic: true };
 }

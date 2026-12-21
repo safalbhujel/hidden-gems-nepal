@@ -2,19 +2,21 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Popover } from '@base-ui/react/popover';
 import {
   ArrowUpRight, ChevronDown, Compass, Gem, House, Landmark, Layers, ListFilter,
-  LogOut, Map as MapIcon, MapPin, Menu, Mountain, Plus, Star, Trees,
+  CircleHelp, LogOut, Map as MapIcon, MapPin, Menu, Mountain, Plus, Star, Trees, UserRound,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { resolveUserAvatar } from '@/lib/constants/avatars';
+import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
+import { UserAvatar } from '@/components/ui/user-avatar';
 import { Logo } from '@/components/layout/logo';
 import { logout } from '@/app/(auth)/actions';
+import { SiteSearch, ThemeControl } from './navigation-controls';
+import { ScrollProgress } from './site-utilities';
 
 const MAP_HREF = '/explore?view=map#explore-results';
 const DISTRICTS_HREF = '/#home-districts';
@@ -39,7 +41,7 @@ type Destination = (typeof destinations)[NavigationMenu][number];
 
 export interface NavbarUserProfile {
   username: string;
-  avatarUrl: string;
+  avatarUrl: string | null;
 }
 
 interface NavbarProps {
@@ -83,7 +85,7 @@ export function Navbar({ initialUserProfile = null }: NavbarProps) {
           const username = profile?.username
             || (typeof metadataName === 'string' ? metadataName : null)
             || user.email?.split('@')[0];
-          const { avatarUrl } = resolveUserAvatar(profile?.avatar_url, user.user_metadata);
+          const { avatarUrl } = resolveUserAvatar(profile?.avatar_url, getGoogleAvatar(user));
           setUserProfile(username ? { username, avatarUrl } : null);
         } catch (error) {
           console.warn('[Navbar] Could not refresh the profile:', error);
@@ -100,7 +102,7 @@ export function Navbar({ initialUserProfile = null }: NavbarProps) {
         const handle = username || previous?.username;
         return handle ? {
           username: handle,
-          avatarUrl: avatarUrl || previous?.avatarUrl || '/avatars/snow-leopard.svg',
+          avatarUrl: avatarUrl === undefined ? previous?.avatarUrl ?? null : avatarUrl,
         } : null;
       });
     }
@@ -195,10 +197,10 @@ function DestinationLinks({ items, current, onNavigate }: {
 function NavbarFrame({ pathname, userProfile, onLogout, view, sort, district }: NavbarFrameProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<NavigationMenu | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
   const onExplore = pathname === '/explore';
   const onMap = onExplore && view === 'map';
-  const section = pathname === '/' ? 'home'
-    : onMap ? 'map'
+  const section = onMap ? 'map'
     : onExplore && district ? 'districts'
     : onExplore || pathname.startsWith('/places/') ? 'explore'
     : undefined;
@@ -209,13 +211,17 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, district }: 
   const primaryLinks = [
     { href: '/', label: 'Home', icon: House },
     { href: MAP_HREF, label: 'Interactive map', icon: MapIcon },
+    { href: '/faq', label: 'FAQ', icon: CircleHelp },
   ];
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 64rem)');
     function closeHiddenMenu() {
       if (desktop.matches) setMobileMenuOpen(false);
-      else setOpenMenu(null);
+      else {
+        setOpenMenu(null);
+        setAccountOpen(false);
+      }
     }
     desktop.addEventListener('change', closeHiddenMenu);
     return () => desktop.removeEventListener('change', closeHiddenMenu);
@@ -223,6 +229,7 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, district }: 
 
   const closeMobileMenu = () => setMobileMenuOpen(false);
   const closeDesktopMenu = () => setOpenMenu(null);
+  const closeAccount = () => setAccountOpen(false);
 
   function renderMenu(name: NavigationMenu, label: string, current?: string) {
     return (
@@ -235,8 +242,8 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, district }: 
           <ChevronDown aria-hidden="true" className="site-nav-chevron size-3.5" />
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Positioner sideOffset={14} collisionPadding={16} className="z-60 hidden lg:block">
-            <Popover.Popup className="site-nav-popup" aria-label={label}>
+          <Popover.Positioner sideOffset={12} collisionPadding={16} className="z-60 hidden lg:block">
+            <Popover.Popup className="site-nav-popup nav-surface" aria-label={label}>
               <DestinationLinks items={destinations[name]} current={current} onNavigate={closeDesktopMenu} />
             </Popover.Popup>
           </Popover.Positioner>
@@ -248,49 +255,55 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, district }: 
   return (
     <header className="site-header sticky top-0 z-50">
       <div className="site-shell site-navbar">
-        <Logo height={56} priority className="site-navbar-brand shrink-0" />
+        <Logo height={60} priority className="site-navbar-brand shrink-0" />
 
-        <nav className="site-nav-rail hidden lg:grid" data-section={section} aria-label="Main navigation">
-          <Link href="/" aria-current={pathname === '/' ? 'page' : undefined} className="site-nav-segment" data-link="home">Home</Link>
+        <nav className="site-nav-rail hidden lg:flex" data-section={section} aria-label="Main navigation">
           {renderMenu('explore', 'Explore', exploreHref)}
           <Link href={MAP_HREF} prefetch={false} aria-current={onMap ? 'page' : undefined} className="site-nav-segment" data-link="map">
-            <MapIcon aria-hidden="true" className="size-4" /> Map
+            Interactive Map
           </Link>
           {renderMenu('districts', 'Districts', districtHref)}
+          <Link href="/faq" aria-current={pathname === '/faq' ? 'page' : undefined} className="site-nav-segment">FAQ</Link>
         </nav>
 
-        <div className="site-navbar-actions hidden items-center gap-1.5 lg:flex">
-          <Link href="/submit" aria-current={pathname === '/submit' ? 'page' : undefined} className={buttonVariants({ className: 'h-11 gap-1.5 px-3' })}>
-            <Plus aria-hidden="true" /> Share a Place
-          </Link>
-          <span aria-hidden="true" className="mx-1 h-6 border-l" />
-          {userProfile ? (
-            <>
-              <Link href="/profile" aria-current={pathname === '/profile' ? 'page' : undefined} aria-label={`Profile for @${userProfile.username}`} className={buttonVariants({ variant: 'ghost', className: 'h-11 px-2' })}>
-                <Image src={userProfile.avatarUrl} alt="" width={28} height={28} unoptimized className="size-7 rounded-full object-cover" />
-                <span className="hidden max-w-24 truncate xl:inline">@{userProfile.username}</span>
-              </Link>
-              <Button type="button" variant="ghost" size="icon" onClick={onLogout} className="size-11" aria-label="Log out" title="Log out">
-                <LogOut aria-hidden="true" />
-              </Button>
-            </>
-          ) : (
-            <>
-              <Link href="/login" className={buttonVariants({ variant: 'ghost', className: 'h-11 px-2.5' })}>Log In</Link>
-              <Link href="/signup" className={buttonVariants({ variant: 'outline', className: 'h-11 px-3' })}>Sign Up</Link>
-            </>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 lg:hidden">
-          <Link href={MAP_HREF} prefetch={false} aria-current={onMap ? 'page' : undefined} className={buttonVariants({ variant: 'ghost', className: 'site-navbar-map h-11 px-2.5' })}>
-            <MapIcon aria-hidden="true" /> Map
+        <div className="site-navbar-actions flex items-center gap-1.5">
+          <SiteSearch />
+          <div className="hidden lg:contents">
+            <ThemeControl />
+            <Popover.Root open={accountOpen} onOpenChange={setAccountOpen}>
+              <Popover.Trigger className="nav-tool" aria-label="Account" title="Account">
+                {userProfile ? <UserAvatar src={userProfile.avatarUrl} className="size-7 rounded-lg" /> : <UserRound aria-hidden="true" className="size-4" />}
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Positioner align="end" sideOffset={10} className="z-60 hidden lg:block">
+                  <Popover.Popup aria-label="Account" className="nav-surface min-w-38 p-1.5">
+                    {userProfile ? (
+                      <>
+                        <Link href="/profile" onNavigate={closeAccount} className="nav-menu-item">Your profile</Link>
+                        <button type="button" onClick={() => { closeAccount(); void onLogout() }} className="nav-menu-item w-full"><LogOut aria-hidden="true" className="size-4" /> Log out</button>
+                      </>
+                    ) : (
+                      <>
+                        <Link href="/login" onNavigate={closeAccount} className="nav-menu-item">Log in</Link>
+                        <Link href="/signup" onNavigate={closeAccount} className="nav-menu-item">Sign up</Link>
+                      </>
+                    )}
+                  </Popover.Popup>
+                </Popover.Positioner>
+              </Popover.Portal>
+            </Popover.Root>
+            <Link href="/submit" className="nav-share" aria-current={pathname === '/submit' ? 'page' : undefined}>
+              <Plus aria-hidden="true" className="size-4" /> Share a Place
+            </Link>
+          </div>
+          <Link href={MAP_HREF} prefetch={false} aria-label="Interactive map" aria-current={onMap ? 'page' : undefined} className="nav-tool lg:hidden">
+            <MapIcon aria-hidden="true" className="size-4" />
           </Link>
           <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-            <SheetTrigger render={<Button variant="outline" className="h-11 px-2.5" />}>
+            <SheetTrigger className="nav-tool nav-mobile-trigger lg:hidden">
               <Menu aria-hidden="true" className="size-4" /> Menu
             </SheetTrigger>
-            <SheetContent side="right" className="gap-0 data-[side=right]:w-[min(24rem,calc(100%_-_1rem))]">
+            <SheetContent side="right" className="site-navigation-drawer gap-0 data-[side=right]:w-[min(24rem,calc(100%_-_1rem))]">
               <div className="flex min-h-19 items-center gap-2 border-b px-4 pr-15">
                 <Logo height={52} className="shrink-0" onNavigate={closeMobileMenu} />
                 <SheetTitle className="text-lg font-semibold">Menu</SheetTitle>
@@ -307,13 +320,14 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, district }: 
                 </div>
               </nav>
               <div className="site-nav-drawer-actions grid grid-cols-2 gap-2 border-t p-4">
+                <div className="col-span-2"><ThemeControl showLabel /></div>
                 <Link href="/submit" onNavigate={closeMobileMenu} aria-current={pathname === '/submit' ? 'page' : undefined} className={buttonVariants({ className: 'col-span-2 h-11' })}>
                   <Plus aria-hidden="true" /> Share a Place
                 </Link>
                 {userProfile ? (
                   <>
                     <Link href="/profile" onNavigate={closeMobileMenu} aria-current={pathname === '/profile' ? 'page' : undefined} className={buttonVariants({ variant: 'outline', className: 'h-11 min-w-0 gap-2' })}>
-                      <Image src={userProfile.avatarUrl} alt="" width={26} height={26} unoptimized className="size-6.5 shrink-0 rounded-full object-cover" />
+                      <UserAvatar src={userProfile.avatarUrl} className="size-6.5" />
                       <span className="truncate">@{userProfile.username}</span>
                     </Link>
                     <SheetClose render={<Button variant="ghost" onClick={onLogout} className="h-11" />}>
@@ -331,6 +345,7 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, district }: 
           </Sheet>
         </div>
       </div>
+      <ScrollProgress />
     </header>
   );
 }

@@ -96,6 +96,10 @@ Want to contribute to the codebase? Follow these steps to run the project locall
 - A **Supabase** project with the **PostGIS** extension enabled
 - A **Mapbox** access token (free tier is sufficient)
 
+### Campaign attribution
+
+After a visitor allows analytics, tagged links record the campaign for that browser session. To send campaign events to a Google Analytics 4 property, set `GA_MEASUREMENT_ID` and `GA_API_SECRET` on the server. The endpoint sends an `utm_landing` event with the supplied `utm_*` fields. Register the fields you want to report on as event-scoped custom dimensions in GA4.
+
 ### Installation
 
 **1. Clone the repository**

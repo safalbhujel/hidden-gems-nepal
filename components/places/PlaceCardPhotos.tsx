@@ -24,7 +24,7 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
   const [index, setIndex] = useState(0);
   const [visible, setVisible] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(true);
   const lastIndex = photos.length - 1;
   const multiple = lastIndex > 0;
 
@@ -97,7 +97,7 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
           onPointerDown={() => setPaused(true)}
           onScroll={(event) => {
             const track = event.currentTarget;
-            if (track.clientWidth > 0) setIndex(Math.round(track.scrollLeft / track.clientWidth));
+            if (track.clientWidth > 0) setIndex(Math.max(0, Math.min(lastIndex, Math.round(track.scrollLeft / track.clientWidth))));
           }}
         >
           {photos.map((photo, photoIndex) => (
@@ -119,7 +119,7 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
                 loading={prioritizeImage && photoIndex === 0 ? 'eager' : 'lazy'}
                 fetchPriority={prioritizeImage && photoIndex === 0 ? 'high' : undefined}
                 sizes="(max-width: 640px) 90vw, (max-width: 1024px) 48vw, 420px"
-                className="object-cover"
+                className="gem-photo-image object-cover"
                 onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }}
               />
             </Link>

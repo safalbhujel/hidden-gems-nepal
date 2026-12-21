@@ -2,43 +2,33 @@
 
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { getGoogleAvatar, NEPAL_AVATAR_PRESETS } from '@/lib/constants/avatars';
 
-export async function updateAvatar(avatarUrl: string): Promise<{ success?: boolean; error?: string }> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+type AvatarUpdate = { avatarUrl: string | null } | { error: string };
 
-  if (!user) {
-    return { error: 'You must be logged in to update your avatar.' };
-  }
-
-  const { error } = await supabase
+async function saveAvatar(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  userId: string,
+  avatarUrl: string | null,
+): Promise<AvatarUpdate> {
+  const { data, error } = await supabase
     .from('profiles')
-    .update({
-      avatar_url: avatarUrl,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', user.id);
+    .update({ avatar_url: avatarUrl, updated_at: new Date().toISOString() })
+    .eq('id', userId)
+    .select('id')
+    .maybeSingle();
 
-  if (error) {
-    console.error('[updateAvatar] Supabase error:', error);
-    return { error: error.message };
+  if (error || !data) {
+    console.error('[saveAvatar] Could not update the profile:', error?.message);
+    return { error: 'Your profile photo could not be saved. Please try again.' };
   }
-
-  // Update auth metadata
-  await supabase.auth.updateUser({
-    data: { avatar_url: avatarUrl },
-  });
 
   revalidatePath('/profile');
   revalidatePath('/', 'layout');
-  return { success: true };
+  return { avatarUrl };
 }
 
-export async function uploadAvatar(
-  formData: FormData
-): Promise<{ success?: boolean; error?: string; avatarUrl?: string }> {
+export async function updateAvatar(selection: string | null): Promise<AvatarUpdate> {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -48,8 +38,27 @@ export async function uploadAvatar(
     return { error: 'You must be logged in to update your avatar.' };
   }
 
-  const file = formData.get('avatar_file') as File | null;
-  if (!file || typeof file.size !== 'number' || file.size === 0) {
+  if (selection === null) return saveAvatar(supabase, user.id, getGoogleAvatar(user));
+
+  const preset = NEPAL_AVATAR_PRESETS.find(({ url }) => url === selection);
+  if (!preset) return { error: 'Choose an available preset or upload a photo.' };
+  return saveAvatar(supabase, user.id, preset.url);
+}
+
+const avatarExtensions = new Map([['image/jpeg', 'jpg'], ['image/png', 'png'], ['image/webp', 'webp']]);
+
+export async function uploadAvatar(formData: FormData): Promise<AvatarUpdate> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: 'You must be logged in to update your avatar.' };
+  }
+
+  const file = formData.get('avatar_file');
+  if (!(file instanceof File) || file.size === 0) {
     return { error: 'Please choose an image file to upload.' };
   }
 
@@ -58,14 +67,15 @@ export async function uploadAvatar(
     return { error: 'Image size must be less than 8MB.' };
   }
 
-  const fileExt = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-  const cleanName = `${user.id}/${Date.now()}-${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
+  const fileExt = avatarExtensions.get(file.type);
+  if (!fileExt) return { error: 'Choose a JPG, PNG, or WebP image.' };
+
+  const cleanName = `${user.id}/${crypto.randomUUID()}.${fileExt}`;
 
   const { error: uploadError } = await supabase.storage
     .from('profile-avatars')
     .upload(cleanName, file, {
-      contentType: file.type || 'image/jpeg',
-      upsert: true,
+      contentType: file.type,
     });
 
   if (uploadError) {
@@ -77,33 +87,9 @@ export async function uploadAvatar(
     .from('profile-avatars')
     .getPublicUrl(cleanName);
 
-  if (!pubData?.publicUrl) {
-    return { error: 'Failed to generate public URL for uploaded photo.' };
-  }
-
-  const publicUrl = pubData.publicUrl;
-
-  const { error: dbError } = await supabase
-    .from('profiles')
-    .update({
-      avatar_url: publicUrl,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', user.id);
-
-  if (dbError) {
-    console.error('[uploadAvatar] Database update error:', dbError);
-    return { error: dbError.message };
-  }
-
-  // Sync auth user metadata
-  await supabase.auth.updateUser({
-    data: { avatar_url: publicUrl },
-  });
-
-  revalidatePath('/profile');
-  revalidatePath('/', 'layout');
-  return { success: true, avatarUrl: publicUrl };
+  const result = await saveAvatar(supabase, user.id, pubData.publicUrl);
+  if ('error' in result) await supabase.storage.from('profile-avatars').remove([cleanName]);
+  return result;
 }
 
 export async function updateProfile(formData: FormData): Promise<{ success?: boolean; error?: string }> {

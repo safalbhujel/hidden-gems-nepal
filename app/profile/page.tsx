@@ -1,6 +1,8 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { redirect } from 'next/navigation';
 import { getCategories, getDistricts } from '@/lib/queries/places';
+import { getGoogleAvatar } from '@/lib/constants/avatars';
 import {
   ProfileDashboard,
   type SubmittedPlaceItem,
@@ -8,8 +10,8 @@ import {
 } from '@/components/profile/ProfileDashboard';
 
 export const metadata = {
-  title: 'Your Explorer Profile',
-  description: 'Manage your profile, review your shared places, and revisit your saved discoveries in Nepal.',
+  title: 'Your profile',
+  description: 'See your places, find your saved spots, and edit your profile.',
 };
 
 export default async function ProfilePage() {
@@ -24,6 +26,10 @@ export default async function ProfilePage() {
     redirect('/login');
   }
 
+  // Pending-place images are not exposed by the session client's read policy.
+  // Scope the server reads to this verified user's submissions and bookmarks.
+  const catalog = createSupabaseAdminClient();
+
   // Fetch profile, submitted places, saved places, and user reviews in parallel
   const [profileRes, placesRes, savedRes, reviewsRes, categories, districts] = await Promise.all([
     supabase
@@ -32,7 +38,7 @@ export default async function ProfilePage() {
       .eq('id', user.id)
       .maybeSingle(),
 
-    supabase
+    catalog
       .from('places')
       .select(`
         id,
@@ -56,15 +62,16 @@ export default async function ProfilePage() {
       .eq('submitted_by', user.id)
       .order('created_at', { ascending: false }),
 
-    supabase
+    catalog
       .from('saved_places')
       .select(`
         place_id,
         created_at,
-        places (
+        places!inner (
           id,
           name,
           slug,
+          description,
           hidden_score,
           average_rating,
           review_count,
@@ -73,6 +80,7 @@ export default async function ProfilePage() {
         )
       `)
       .eq('user_id', user.id)
+      .in('places.status', ['APPROVED', 'PENDING'])
       .order('created_at', { ascending: false }),
 
     supabase
@@ -83,30 +91,20 @@ export default async function ProfilePage() {
     getDistricts(),
   ]);
 
-  // If user signed in via Google and has no avatar saved yet, automatically set it
-  const rawGoogle = user.user_metadata?.avatar_url || user.user_metadata?.picture;
-  const googlePic = typeof rawGoogle === 'string' && rawGoogle.trim() ? rawGoogle.trim() : null;
-  if (profileRes.data && !profileRes.data.avatar_url && googlePic) {
-    profileRes.data.avatar_url = googlePic;
-    await supabase
-      .from('profiles')
-      .update({ avatar_url: googlePic, updated_at: new Date().toISOString() })
-      .eq('id', user.id);
-  }
-
   return (
-    <div className="min-h-screen bg-background pb-20">
-      <div className="container mx-auto max-w-6xl px-4 pt-8">
+    <div className="site-shell max-w-6xl pt-5 pb-16 sm:pt-9 sm:pb-20">
         <ProfileDashboard
           user={user}
           profile={profileRes.data}
+          googleAvatarUrl={getGoogleAvatar(user)}
           submittedPlaces={(placesRes.data || []) as unknown as SubmittedPlaceItem[]}
           savedPlaces={(savedRes.data || []) as unknown as SavedPlaceItem[]}
+          submittedPlacesFailed={Boolean(placesRes.error)}
+          savedPlacesFailed={Boolean(savedRes.error)}
           reviewsCount={reviewsRes.data?.length || 0}
           categories={categories}
           districts={districts}
         />
-      </div>
     </div>
   );
 }

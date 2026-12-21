@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { GoogleIcon } from '@/components/icons/GoogleIcon';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
 import {
   login,
   sendSignupOtpAction,
@@ -216,7 +217,8 @@ export function UnifiedAuthFlow({
       // 2. Fetch profile data immediately to cache and broadcast
       let activeUsername =
         browserAuth.user?.user_metadata?.username || sanitizedEmail.split('@')[0];
-      let activeAvatar = '/avatars/snow-leopard.svg';
+      const googleAvatar = getGoogleAvatar(browserAuth.user);
+      let activeAvatar = googleAvatar;
 
       if (browserAuth.user) {
         const { data: profile } = await supabase
@@ -228,9 +230,7 @@ export function UnifiedAuthFlow({
         if (profile?.username) {
           activeUsername = profile.username;
         }
-        if (profile?.avatar_url) {
-          activeAvatar = profile.avatar_url;
-        }
+        activeAvatar = resolveUserAvatar(profile?.avatar_url, googleAvatar).avatarUrl;
       }
 
       const cachedUser = { username: activeUsername, avatarUrl: activeAvatar };
@@ -415,7 +415,7 @@ export function UnifiedAuthFlow({
           const cleanUser = cleanUsername || email.trim().toLowerCase().split('@')[0];
           const cachedUser = {
             username: cleanUser,
-            avatarUrl: '/avatars/snow-leopard.svg',
+            avatarUrl: null,
           };
           try {
             localStorage.setItem('hgn_cached_user', JSON.stringify(cachedUser));

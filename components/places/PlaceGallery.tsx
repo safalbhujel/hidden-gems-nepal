@@ -61,7 +61,7 @@ export function PlaceGallery({ images, placeName }: PlaceGalleryProps) {
       aria-label={placeName + ' photo gallery'}
       className="space-y-3"
       onKeyDown={(event) => {
-        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        if (images.length > 1 && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
           event.preventDefault()
           step(event.key === 'ArrowRight' ? 1 : -1)
         }
@@ -120,9 +120,9 @@ export function PlaceGallery({ images, placeName }: PlaceGalleryProps) {
               onClick={() => select(index)}
               aria-label={'View photo ' + (index + 1)}
               aria-current={index === activeIndex ? 'true' : undefined}
-              className="gallery-thumbnail relative grid size-8 place-items-center overflow-hidden rounded-md border-2 border-transparent sm:h-16 sm:w-24 sm:aria-[current=true]:border-primary"
+              className="gallery-thumbnail relative grid size-11 place-items-center overflow-hidden rounded-md border-2 border-transparent sm:h-16 sm:w-24 sm:aria-[current=true]:border-primary"
             >
-              <span className={cn('size-2 rounded-full sm:hidden', index === activeIndex ? 'bg-primary' : 'bg-muted-foreground')} />
+              <span className={cn('size-2 rounded-full sm:hidden', index === activeIndex ? 'scale-150 bg-primary-ink' : 'bg-muted-foreground')} />
               <Image
                 src={photo.image_url}
                 alt=""

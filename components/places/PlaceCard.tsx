@@ -79,7 +79,7 @@ export function PlaceCard({
     <>
       <article
         className={cn(
-          'gem-card group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-card transition-[transform,border-color] duration-200 ease-ui-out hover:border-primary/55',
+          'gem-card group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-card transition-colors duration-200 ease-ui-out focus-within:border-primary/55 hover:border-primary/55',
           className
         )}
       >
@@ -113,7 +113,7 @@ export function PlaceCard({
                 userId={currentUserId}
                 size="sm"
                 showLabel={false}
-                className="size-9 shrink-0"
+                className="size-11 shrink-0"
               />
             </div>
 
@@ -339,8 +339,8 @@ export function PlaceCard({
 // ─────────────────────────────────────────────────────────────────────────────
 export function PlaceCardSkeleton() {
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card" aria-hidden="true">
-      <div className="aspect-[16/11] bg-muted animate-pulse" />
+    <div className="overflow-hidden rounded-xl border border-border bg-card" aria-hidden="true">
+      <div className="aspect-[16/10] bg-muted animate-pulse" />
       <div className="p-4 space-y-3">
         <div className="h-3 w-24 bg-muted rounded animate-pulse" />
         <div className="h-5 w-4/5 bg-muted rounded animate-pulse" />
