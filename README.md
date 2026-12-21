@@ -1,6 +1,6 @@
 # HiddenGems Nepal
 
-> *"Discover the Nepal that everyone misses."*
+> *"Discover the Nepal that most people miss."*
 
 <div align="center">
 
