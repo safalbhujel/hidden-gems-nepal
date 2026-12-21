@@ -27,13 +27,13 @@ import {
 } from '@/components/places/PlaceActionButtons';
 import { GoogleMapsIcon } from '@/components/places/GoogleMapsIcon';
 import { PlaceReviewsSection } from '@/components/places/PlaceReviewsSection';
+import { VerificationBadge } from '@/components/places/PlaceVerification';
 import { buildGoogleMapsDirectionsUrl } from '@/lib/utils/geo';
 
 interface PlaceCardProps {
   place: PlaceCardData;
   className?: string;
   currentUserId?: string | null;
-  isAdmin?: boolean;
   categories?: Category[];
   districts?: District[];
   defaultExpanded?: boolean;
@@ -44,7 +44,6 @@ export function PlaceCard({
   place,
   className,
   currentUserId = null,
-  isAdmin = false,
   categories = [],
   districts = [],
   defaultExpanded = false,
@@ -61,7 +60,8 @@ export function PlaceCard({
 
   const hasRating = avgRating > 0;
   const isPending = place.status === 'PENDING';
-  const canEdit = Boolean((currentUserId && place.submitted_by === currentUserId) || isAdmin);
+  const isApproved = place.status === 'APPROVED';
+  const canEdit = Boolean(currentUserId && place.submitted_by === currentUserId);
 
   const hasCoords =
     place.latitude !== null &&
@@ -104,17 +104,20 @@ export function PlaceCard({
                 <Link href={placeHref} className="block hover:text-primary-ink focus-visible:text-primary-ink">
                   <h3 className="line-clamp-2 text-xl font-semibold leading-tight tracking-tight">{place.name}</h3>
                 </Link>
+                {(isPending || isApproved) && <div className="mt-2"><VerificationBadge pending={isPending} /></div>}
               </div>
-              <SaveBookmarkButton
-                placeId={place.id}
-                placeName={place.name}
-                placeSlug={place.slug}
-                initialSaved={Boolean(place.is_saved)}
-                userId={currentUserId}
-                size="sm"
-                showLabel={false}
-                className="size-11 shrink-0"
-              />
+              {isApproved && (
+                <SaveBookmarkButton
+                  placeId={place.id}
+                  placeName={place.name}
+                  placeSlug={place.slug}
+                  initialSaved={Boolean(place.is_saved)}
+                  userId={currentUserId}
+                  size="sm"
+                  showLabel={false}
+                  className="size-11 shrink-0"
+                />
+              )}
             </div>
 
             {summary && <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">{summary}</p>}
@@ -132,43 +135,49 @@ export function PlaceCard({
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 border-t pt-2">
-              <HeartReactButton
-                placeId={place.id}
-                placeSlug={place.slug}
-                initialCount={place.heart_count ?? 0}
-                initialLiked={Boolean(place.is_hearted)}
-                userId={currentUserId}
-                size="sm"
-              />
-              <button
-                type="button"
-                onClick={() => setIsExpanded((open) => !open)}
-                aria-label={`${commentCount} comments`}
-                aria-controls={detailsId}
-                aria-expanded={isExpanded}
-                className="gem-card-action"
-              >
-                <MessageCircle aria-hidden="true" className="size-3.5" />
-                <span className="tabular-nums">{commentCount}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsExpanded(true)}
-                aria-label={hasRating ? `Rated ${avgRating.toFixed(1)} out of 5, ${reviewCount} ratings` : 'Rate this place'}
-                aria-controls={detailsId}
-                aria-expanded={isExpanded}
-                className="gem-card-action"
-              >
-                <Star aria-hidden="true" className={cn('size-3.5', hasRating && 'fill-current text-primary-ink')} />
-                <span className="tabular-nums">{hasRating ? avgRating.toFixed(1) : 'Rate'}</span>
-              </button>
-              {canEdit && (
-                <button type="button" onClick={() => setIsEditOpen(true)} className="gem-card-action ml-auto">
-                  <Pencil aria-hidden="true" className="size-3.5" /> Edit
-                </button>
-              )}
-            </div>
+            {(isApproved || canEdit) && (
+              <div className="flex flex-wrap items-center gap-1.5 border-t pt-2">
+                {isApproved && (
+                  <>
+                    <HeartReactButton
+                      placeId={place.id}
+                      placeSlug={place.slug}
+                      initialCount={place.heart_count ?? 0}
+                      initialLiked={Boolean(place.is_hearted)}
+                      userId={currentUserId}
+                      size="sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setIsExpanded((open) => !open)}
+                      aria-label={`${commentCount} comments`}
+                      aria-controls={detailsId}
+                      aria-expanded={isExpanded}
+                      className="gem-card-action"
+                    >
+                      <MessageCircle aria-hidden="true" className="size-4" />
+                      <span className="tabular-nums">{commentCount}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsExpanded(true)}
+                      aria-label={hasRating ? `Rated ${avgRating.toFixed(1)} out of 5, ${reviewCount} ratings` : 'Rate this place'}
+                      aria-controls={detailsId}
+                      aria-expanded={isExpanded}
+                      className="gem-card-action"
+                    >
+                      <Star aria-hidden="true" className={cn('size-4', hasRating && 'fill-amber-400 text-amber-700 dark:text-amber-300')} />
+                      <span className="tabular-nums">{hasRating ? `${avgRating.toFixed(1)} (${reviewCount})` : 'Rate'}</span>
+                    </button>
+                  </>
+                )}
+                {canEdit && (
+                  <button type="button" onClick={() => setIsEditOpen(true)} className="gem-card-action ml-auto">
+                    <Pencil aria-hidden="true" className="size-3.5" /> Edit
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -272,21 +281,21 @@ export function PlaceCard({
               </div>
 
               {/* Inline Compact Rating & Comment Composer */}
-              <PlaceReviewsSection
+              {isApproved && <PlaceReviewsSection
                 placeId={place.id}
                 placeSlug={place.slug}
                 initialReviews={[]}
                 initialAverageRating={avgRating}
                 initialReviewCount={reviewCount}
+                initialUserRating={place.my_rating}
                 currentUserId={currentUserId}
-                isAdmin={isAdmin}
                 compact
-                onStatsChange={(nextAvg, nextRevCount) => {
+                onStatsChange={(nextAvg, nextRevCount, commentDelta) => {
                   setAvgRating(nextAvg);
                   setReviewCount(nextRevCount);
-                  setCommentCount((c) => Math.max(nextRevCount, c + 1));
+                  setCommentCount((count) => Math.max(0, count + commentDelta));
                 }}
-              />
+              />}
             </div>
           </div>
         </div>
@@ -327,7 +336,6 @@ export function PlaceCard({
           place={place}
           categories={categories}
           districts={districts}
-          isAdmin={isAdmin}
         />
       )}
     </>

@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin/auth-edge'
+import { AdminAccessError, requireAdmin, requireAdminMember } from '@/lib/operations/access'
 import { createTimedSupabaseFetch } from '@/lib/supabase/fetch'
 
 const AUTH_TIMEOUT_MS = 3500
@@ -10,33 +10,23 @@ const middlewareFetchWithTimeout = createTimedSupabaseFetch({
   retryDelayMs: 200,
 })
 
+function adminResponse(response: NextResponse, authResponse?: NextResponse) {
+  response.headers.set('Cache-Control', 'private, no-store')
+  response.headers.set('X-Robots-Tag', 'noindex, nofollow')
+  authResponse?.cookies.getAll().forEach(({ name, value, ...options }) => response.cookies.set(name, value, options))
+  return response
+}
+
+function adminNotFound() {
+  return new NextResponse('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
+}
+
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname
 
-  // ── 1. Admin Console Route Protection ────────────────────────────────────
-  if (pathname.startsWith('/admin')) {
-    const adminCookie = request.cookies.get(ADMIN_COOKIE_NAME)?.value
-    const { valid } = await verifyAdminSessionToken(adminCookie)
-
-    // Dedicated admin login page
-    if (pathname === '/admin/login') {
-      if (valid) {
-        return NextResponse.redirect(new URL('/admin/dashboard', request.url))
-      }
-      return NextResponse.next({ request })
-    }
-
-    // All other /admin routes require valid admin session
-    if (!valid) {
-      const loginUrl = new URL('/admin/login', request.url)
-      if (pathname !== '/admin') {
-        loginUrl.searchParams.set('redirectedFrom', pathname)
-      }
-      return NextResponse.redirect(loginUrl)
-    }
-
-    return NextResponse.next({ request })
-  }
+  const adminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
+  const adminVerification = pathname === '/admin/verify'
+  if (pathname === '/admin/login' || pathname.startsWith('/admin/login/')) return adminResponse(adminNotFound())
 
   // ── 2. Protected Route & Fast-Path Cookie Check ──────────────────────────
   const protectedPaths = ['/profile', '/submit', '/saved']
@@ -50,9 +40,10 @@ export async function middleware(request: NextRequest) {
 
   // Skip remote Supabase Auth round-trip when there is no session cookie at all
   if (!hasSupabaseCookie) {
+    if (adminRoute) return adminResponse(adminNotFound())
     if (isProtectedRoute) {
       const redirectUrl = new URL('/login', request.url)
-      redirectUrl.searchParams.set('redirectedFrom', pathname)
+      redirectUrl.searchParams.set('redirectedFrom', pathname + request.nextUrl.search)
       return NextResponse.redirect(redirectUrl)
     }
     return NextResponse.next({ request })
@@ -85,6 +76,19 @@ export async function middleware(request: NextRequest) {
     }
   )
 
+  if (adminRoute) {
+    try {
+      if (adminVerification) await requireAdminMember(supabase)
+      else await requireAdmin(supabase)
+      return adminResponse(response)
+    } catch (error) {
+      if (!adminVerification && error instanceof AdminAccessError && error.reason === 'mfa') {
+        return adminResponse(NextResponse.redirect(new URL('/admin/verify', request.url)), response)
+      }
+      return adminResponse(adminNotFound(), response)
+    }
+  }
+
   let user = null
   try {
     const authRes = await Promise.race([
@@ -100,7 +104,7 @@ export async function middleware(request: NextRequest) {
 
   if (isProtectedRoute && !user) {
     const redirectUrl = new URL('/login', request.url)
-    redirectUrl.searchParams.set('redirectedFrom', pathname)
+    redirectUrl.searchParams.set('redirectedFrom', pathname + request.nextUrl.search)
     return NextResponse.redirect(redirectUrl)
   }
 
@@ -108,5 +112,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  matcher: ['/admin/:path*', '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 }

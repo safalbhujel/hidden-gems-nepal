@@ -87,10 +87,10 @@ export function HeartReactButton({
       title={userId ? (liked ? 'Liked' : 'Love this spot') : 'Sign in to react'}
       className={cn(
         'relative inline-flex items-center justify-center gap-1.5 rounded-full border font-semibold transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.95] cursor-pointer select-none',
-        size === 'sm' ? 'h-8 px-2.5 text-xs' : 'h-10 px-4 text-sm',
+        size === 'sm' ? 'h-11 min-w-12 px-2.5 text-xs' : 'h-11 px-4 text-sm',
         liked
-          ? 'border-rose-500/40 bg-rose-500/12 text-rose-500 dark:text-rose-400'
-          : 'border-border/80 bg-background/80 text-muted-foreground hover:border-rose-400/60 hover:text-rose-500',
+          ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+          : 'border-border/80 bg-background/80 text-muted-foreground hover:border-rose-400/60 hover:text-rose-700 dark:hover:text-rose-300',
         className
       )}
     >
@@ -103,9 +103,10 @@ export function HeartReactButton({
           />
         )}
         <Heart
+          aria-hidden="true"
           key={`icon-${burstKey}`}
           className={cn(
-            size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4',
+            size === 'sm' ? 'size-4' : 'size-5',
             liked && 'fill-current animate-heart-pop'
           )}
           strokeWidth={1.9}
@@ -188,18 +189,20 @@ export function SaveBookmarkButton({
       title={userId ? (saved ? 'Saved in your list' : 'Save spot for later') : 'Sign in to save'}
       className={cn(
         'inline-flex items-center justify-center gap-1.5 rounded-xl border font-semibold transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] cursor-pointer select-none',
-        size === 'sm' && 'h-8 px-2.5 text-xs',
-        size === 'md' && 'h-10 px-4 text-sm',
-        size === 'full' && 'h-10 w-full px-4 text-sm',
+        size === 'sm' && 'h-11 px-2.5 text-xs',
+        size === 'md' && 'h-11 px-4 text-sm',
+        size === 'full' && 'h-11 w-full px-4 text-sm',
+        !showLabel && 'size-11 p-0',
         saved
-          ? 'border-primary bg-primary text-primary-foreground shadow-xs'
-          : 'border-border/80 bg-background/85 text-foreground hover:border-primary/60 hover:text-primary',
+          ? 'border-primary/50 bg-primary/15 text-primary-ink'
+          : 'border-border/80 bg-background/85 text-foreground hover:border-primary/60 hover:bg-primary/8 hover:text-primary-ink',
         className
       )}
     >
       <Bookmark
+        aria-hidden="true"
         className={cn(
-          size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4',
+          'size-[1.15rem]',
           saved && 'fill-current animate-heart-pop'
         )}
         strokeWidth={1.9}

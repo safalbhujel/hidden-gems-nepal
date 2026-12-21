@@ -23,7 +23,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { GoogleIcon } from '@/components/icons/GoogleIcon';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
 import {
   login,
   sendSignupOtpAction,
@@ -201,62 +200,21 @@ export function UnifiedAuthFlow({
     formData.append('redirectedFrom', redirectedFrom);
 
     startTransition(async () => {
-      // 1. Establish browser session directly for instant reactive UI
-      const supabase = createSupabaseBrowserClient();
-      const { data: browserAuth, error: browserError } =
-        await supabase.auth.signInWithPassword({
-          email: sanitizedEmail,
-          password,
-        });
-
-      if (browserError) {
-        setErrorMsg(browserError.message);
+      const result = await login(formData);
+      if (!result.destination) {
+        setErrorMsg(result.error ?? 'Sign-in could not be completed.');
         return;
       }
 
-      // 2. Fetch profile data immediately to cache and broadcast
-      let activeUsername =
-        browserAuth.user?.user_metadata?.username || sanitizedEmail.split('@')[0];
-      const googleAvatar = getGoogleAvatar(browserAuth.user);
-      let activeAvatar = googleAvatar;
-
-      if (browserAuth.user) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('username, avatar_url')
-          .eq('id', browserAuth.user.id)
-          .maybeSingle();
-
-        if (profile?.username) {
-          activeUsername = profile.username;
-        }
-        activeAvatar = resolveUserAvatar(profile?.avatar_url, googleAvatar).avatarUrl;
-      }
-
-      const cachedUser = { username: activeUsername, avatarUrl: activeAvatar };
       try {
-        localStorage.setItem('hgn_cached_user', JSON.stringify(cachedUser));
-        sessionStorage.setItem('hgn_cached_user', JSON.stringify(cachedUser));
+        localStorage.setItem('hgn_cached_user', JSON.stringify(result.profile));
+        sessionStorage.setItem('hgn_cached_user', JSON.stringify(result.profile));
       } catch {}
       window.dispatchEvent(
-        new CustomEvent('hgn:auth-state-changed', { detail: cachedUser })
+        new CustomEvent('hgn:auth-state-changed', { detail: result.profile })
       );
 
-      // 3. Run server action to synchronize HTTP cookies
-      await login(formData);
-
-      // 4. Redirect to home page with welcome animation trigger
-      const targetUrl =
-        redirectedFrom &&
-        redirectedFrom.startsWith('/') &&
-        !redirectedFrom.startsWith('//') &&
-        redirectedFrom !== '/' &&
-        redirectedFrom !== '/login' &&
-        redirectedFrom !== '/signup'
-          ? `${redirectedFrom}${redirectedFrom.includes('?') ? '&' : '?'}welcome=1&user=${encodeURIComponent(activeUsername)}`
-          : `/?welcome=1&user=${encodeURIComponent(activeUsername)}`;
-
-      router.push(targetUrl);
+      router.push(result.destination);
       router.refresh();
     });
   };

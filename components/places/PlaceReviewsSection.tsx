@@ -2,13 +2,12 @@
 
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 
-import { useState, useTransition } from 'react';
+import { useId, useState, useTransition } from 'react';
 import Link from 'next/link';
 import {
   Star,
   MessageCircle,
   Send,
-  Loader2,
   Trash2,
   Calendar,
 } from 'lucide-react';
@@ -28,11 +27,13 @@ interface PlaceReviewsSectionProps {
   initialReviews: Review[];
   initialAverageRating: number;
   initialReviewCount: number;
+  initialUserRating?: number;
   currentUserId: string | null;
-  isAdmin?: boolean;
   compact?: boolean;
-  onStatsChange?: (averageRating: number, reviewCount: number, totalComments: number) => void;
+  onStatsChange?: (averageRating: number, reviewCount: number, commentDelta: number) => void;
 }
+
+const STARS = [1, 2, 3, 4, 5];
 
 const RATING_LABELS: Record<number, string> = {
   1: 'Not worth it',
@@ -57,8 +58,8 @@ export function PlaceReviewsSection({
   initialReviews,
   initialAverageRating,
   initialReviewCount,
+  initialUserRating,
   currentUserId,
-  isAdmin = false,
   compact = false,
   onStatsChange,
 }: PlaceReviewsSectionProps) {
@@ -66,7 +67,9 @@ export function PlaceReviewsSection({
   const [avgRating, setAvgRating] = useState<number>(initialAverageRating);
   const [reviewCount, setReviewCount] = useState<number>(initialReviewCount);
 
-  const [selectedRating, setSelectedRating] = useState<number>(5);
+  const ratingName = useId();
+  const [ownRating, setOwnRating] = useState(initialUserRating ?? initialReviews.find((review) => review.user_id === currentUserId && review.source !== 'comment')?.rating ?? 0);
+  const [selectedRating, setSelectedRating] = useState(ownRating);
   const [hoveredRating, setHoveredRating] = useState<number | null>(null);
   const [commentText, setCommentText] = useState('');
   const [reviewToDelete, setReviewToDelete] = useState<Review | null>(null);
@@ -77,23 +80,21 @@ export function PlaceReviewsSection({
 
   const activeStar = hoveredRating ?? selectedRating;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent, type: 'rating' | 'comment') => {
     e.preventDefault();
-    if (!currentUserId || isPending) return;
+    if (!currentUserId || isPending || (type === 'rating' ? selectedRating === 0 : !commentText.trim())) return;
     setFeedback(null);
 
     startTransition(async () => {
-      const res = await submitPlaceReviewAction({
-        placeId,
-        slug: placeSlug,
-        rating: selectedRating,
-        comment: commentText,
-      }).catch(() => null);
+      const target = { placeId, slug: placeSlug };
+      const res = await submitPlaceReviewAction(type === 'rating'
+        ? { ...target, type, rating: selectedRating }
+        : { ...target, type, comment: commentText }).catch(() => null);
 
       if (!res?.success || !res.review) {
         setFeedback({
           type: 'error',
-          text: res?.error || 'Could not post your comment. Please try again.',
+          text: res?.error ?? 'Could not save your feedback. Please try again.',
         });
         return;
       }
@@ -114,12 +115,13 @@ export function PlaceReviewsSection({
       setReviews(nextReviews);
       setAvgRating(nextAvg);
       setReviewCount(nextRevCount);
-      setCommentText('');
+      if (type === 'rating') setOwnRating(newEntry.rating);
+      else setCommentText('');
       setFeedback({
         type: 'success',
-        text: 'Shared! Thanks for helping fellow travelers.',
+        text: type === 'rating' ? 'Your rating was saved.' : 'Your comment was posted.',
       });
-      onStatsChange?.(nextAvg, nextRevCount, nextReviews.length);
+      onStatsChange?.(nextAvg, nextRevCount, type === 'comment' ? 1 : 0);
     });
   };
 
@@ -142,8 +144,12 @@ export function PlaceReviewsSection({
         setReviews(nextReviews);
         setAvgRating(nextAvg);
         setReviewCount(nextRevCount);
-        onStatsChange?.(nextAvg, nextRevCount, nextReviews.length);
-        setFeedback({ type: 'success', text: 'Comment removed.' });
+        if (item.source !== 'comment') {
+          setOwnRating(0);
+          setSelectedRating(0);
+        }
+        onStatsChange?.(nextAvg, nextRevCount, item.comment ? -1 : 0);
+        setFeedback({ type: 'success', text: item.source === 'comment' ? 'Comment removed.' : 'Rating removed.' });
       } else {
         setFeedback({ type: 'error', text: res?.error || 'The comment could not be removed. Please try again.' });
       }
@@ -154,112 +160,77 @@ export function PlaceReviewsSection({
     <section className={cn('space-y-5', compact && 'space-y-3')} aria-label="Ratings and Comments">
       <ConfirmationDialog
         open={Boolean(reviewToDelete)}
-        title="Remove this comment?"
-        description={reviewToDelete?.source === 'comment' ? 'The comment will be permanently removed.' : 'The comment and its rating will be permanently removed.'}
-        confirmLabel="Remove comment"
+        title={reviewToDelete?.source === 'comment' ? 'Remove this comment?' : 'Remove this rating?'}
+        description={reviewToDelete?.source === 'comment' ? 'The comment will be permanently removed.' : 'The rating and any comment attached to it will be permanently removed.'}
+        confirmLabel={reviewToDelete?.source === 'comment' ? 'Remove comment' : 'Remove rating'}
         onCancel={() => setReviewToDelete(null)}
         onConfirm={() => { if (reviewToDelete) handleDelete(reviewToDelete) }}
       />
       {!compact && (
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-3 flex-wrap">
-            <h2 className="text-xl font-bold">
-              Ratings &amp; Comments
-              <span className="ml-2 text-base font-normal text-muted-foreground">
-                ({reviews.length})
-              </span>
-            </h2>
-            {reviewCount > 0 && (
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 px-3 py-1 text-xs font-bold text-amber-600 dark:text-amber-400">
-                <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
-                <span>{avgRating.toFixed(1)} avg</span>
-                <span className="font-normal text-muted-foreground">
-                  from {reviewCount} {reviewCount === 1 ? 'rating' : 'ratings'}
+        <div className="space-y-3">
+          <h2 className="text-xl font-bold">Ratings &amp; Comments</h2>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-card px-4 py-3">
+            <span aria-hidden="true" className="flex gap-1">
+              {STARS.map((star) => (
+                <span key={star} className="relative inline-flex text-muted-foreground/55">
+                  <Star className="size-5" />
+                  {avgRating > star - 1 && (
+                    <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${Math.min(1, avgRating - star + 1) * 100}%` }}>
+                      <Star className="size-5 fill-amber-400 text-amber-700 dark:text-amber-300" />
+                    </span>
+                  )}
                 </span>
-              </div>
-            )}
+              ))}
+            </span>
+            {reviewCount > 0 ? (
+              <>
+                <strong className="tabular-nums">{avgRating.toFixed(1)} <span className="text-sm font-normal text-muted-foreground">out of 5</span></strong>
+                <span className="text-sm text-muted-foreground">({reviewCount} {reviewCount === 1 ? 'rating' : 'ratings'})</span>
+              </>
+            ) : <span className="text-sm text-muted-foreground">No ratings yet</span>}
           </div>
         </div>
       )}
 
-      {/* Composer Box */}
       {currentUserId ? (
-        <form
-          onSubmit={handleSubmit}
-          className={cn(
-            'rounded-2xl border border-border bg-card space-y-3',
-            compact ? 'p-3' : 'p-5'
-          )}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-foreground">
-              Rate this spot
-            </span>
-
-            {/* Interactive Star Selector */}
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <div className="flex items-center" role="group" aria-label="Star rating">
-                {[1, 2, 3, 4, 5].map((star) => {
-                  const filled = star <= activeStar;
-                  return (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => setSelectedRating(star)}
-                      onMouseEnter={() => setHoveredRating(star)}
-                      onMouseLeave={() => setHoveredRating(null)}
-                      aria-label={`Rate ${star} out of 5 stars`}
-                      aria-pressed={selectedRating === star}
-                      className="grid min-h-10 min-w-8 cursor-pointer place-items-center rounded-md transition-transform duration-150 motion-safe:active:scale-95"
-                    >
-                      <Star
-                        className={cn(
-                          compact ? 'h-4 w-4' : 'h-5 w-5',
-                          'transition-colors duration-150',
-                          filled
-                            ? 'fill-amber-500 text-amber-500'
-                            : 'text-muted-foreground/35 hover:text-amber-400'
-                        )}
-                      />
-                    </button>
-                  );
-                })}
+        <div className={cn('space-y-4 rounded-2xl border bg-card', compact ? 'p-3' : 'p-5')}>
+          <form onSubmit={(event) => handleSubmit(event, 'rating')} className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+            <fieldset disabled={isPending}>
+              <legend className="text-sm font-semibold">{ownRating ? 'Your rating' : 'Rate this place'}</legend>
+              <div className="flex" onMouseLeave={() => setHoveredRating(null)}>
+                {STARS.map((star) => (
+                  <label key={star} onMouseEnter={() => setHoveredRating(star)} className="relative grid size-11 cursor-pointer place-items-center rounded-lg has-focus-visible:outline-2 has-focus-visible:outline-primary-ink hover:bg-primary/10">
+                    <input type="radio" className="absolute inset-0 size-full cursor-pointer opacity-0" name={ratingName} value={star} checked={selectedRating === star} onChange={() => setSelectedRating(star)} aria-label={`${star} out of 5 stars`} />
+                    <Star aria-hidden="true" className={cn('pointer-events-none size-5 transition-colors', star <= activeStar ? 'fill-amber-400 text-amber-700 dark:text-amber-300' : 'text-muted-foreground/70')} />
+                  </label>
+                ))}
               </div>
-              <span className="text-xs font-semibold text-primary-ink">
-                {RATING_LABELS[activeStar]}
-              </span>
-            </div>
-          </div>
-
-          <textarea
-            aria-label="Your comment"
-            value={commentText}
-            onChange={(e) => setCommentText(e.target.value)}
-            rows={compact ? 2 : 3}
-            className="flex w-full rounded-xl border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
-          />
-
-          <div className="flex items-center justify-end gap-2">
-            <Button
-              type="submit"
-              size={compact ? 'sm' : 'default'}
-              disabled={isPending}
-              className="gap-1.5 rounded-xl font-semibold cursor-pointer active:scale-[0.98]"
-            >
-              {isPending ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Posting...</span>
-                </>
-              ) : (
-                <>
-                  <Send className="h-3.5 w-3.5" />
-                  <span>{commentText.trim() ? 'Post Rating & Comment' : 'Save Rating'}</span>
-                </>
-              )}
+              <p className="min-h-4 text-xs text-muted-foreground">{activeStar ? RATING_LABELS[activeStar] : 'Choose 1 to 5 stars.'}</p>
+            </fieldset>
+            <Button type="submit" disabled={isPending || !selectedRating || ownRating === selectedRating} className="min-h-11">
+              {ownRating ? 'Update rating' : 'Save rating'}
             </Button>
-          </div>
-        </form>
+          </form>
+
+          <form onSubmit={(event) => handleSubmit(event, 'comment')} className="space-y-2 border-t pt-4">
+            <label className="block text-sm font-semibold">
+              Share a comment
+              <textarea
+                value={commentText}
+                onChange={(event) => setCommentText(event.target.value)}
+                rows={compact ? 2 : 3}
+                maxLength={4000}
+                placeholder="What should other travelers know?"
+                className="mt-2 block w-full resize-y rounded-xl border border-input bg-background px-3 py-2 text-sm font-normal placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              />
+            </label>
+            <div className="flex justify-end">
+              <Button type="submit" variant="outline" className="min-h-11" disabled={isPending || !commentText.trim()}>
+                <Send aria-hidden="true" /> Post comment
+              </Button>
+            </div>
+          </form>
+        </div>
       ) : (
         <div
           className={cn(
@@ -280,7 +251,7 @@ export function PlaceReviewsSection({
             className={buttonVariants({ className: 'min-h-11 self-start rounded-xl font-semibold gap-1.5' })}
           >
             <MessageCircle aria-hidden="true" className="size-3.5" />
-            <span>Sign in to comment</span>
+            <span>Sign in to rate or comment</span>
           </Link>
         </div>
       )}
@@ -297,9 +268,9 @@ export function PlaceReviewsSection({
           {reviews.length === 0 ? (
             <div className="flex flex-col items-center py-12 text-center border rounded-2xl bg-muted/30">
               <Star className="h-10 w-10 mb-3 text-muted-foreground/30" aria-hidden="true" />
-              <p className="font-semibold mb-1">No comments yet</p>
+              <p className="font-semibold mb-1">No ratings or comments yet</p>
               <p className="text-sm text-muted-foreground">
-                Be the first traveler to rate and share a note about this spot.
+                Be the first traveler to rate this place or share a note.
               </p>
             </div>
           ) : (
@@ -310,7 +281,7 @@ export function PlaceReviewsSection({
                   ? `@${review.profiles.username}`
                   : review.profiles?.full_name || 'Traveler';
                 const canDelete = Boolean(
-                  isAdmin || (currentUserId && review.user_id === currentUserId)
+                  currentUserId && review.user_id === currentUserId
                 );
 
                 return (
@@ -355,8 +326,8 @@ export function PlaceReviewsSection({
                           onClick={() => setReviewToDelete(review)}
                           disabled={isPending}
                           className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                          title="Delete comment"
-                          aria-label="Delete comment"
+                          title={review.source === 'comment' ? 'Delete comment' : 'Delete rating'}
+                          aria-label={review.source === 'comment' ? 'Delete comment' : 'Delete rating'}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

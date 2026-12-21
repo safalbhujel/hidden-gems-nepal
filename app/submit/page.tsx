@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getCategories, getDistricts } from '@/lib/queries/places';
 import { SubmitGemForm } from '@/components/places/SubmitGemForm';
+import { getMapboxPublicToken } from '@/lib/maps/server';
 
 export const metadata = {
   title: 'Share a Place',
@@ -39,7 +40,7 @@ export default async function SubmitGemPage() {
       </div>
 
       <div className="site-shell max-w-4xl pt-8">
-        <SubmitGemForm categories={categories} districts={districts} />
+        <SubmitGemForm categories={categories} districts={districts} mapboxToken={getMapboxPublicToken()} />
       </div>
     </div>
   );

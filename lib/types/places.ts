@@ -102,6 +102,7 @@ export interface PlaceCardData {
   heart_count?: number
   is_hearted?: boolean
   is_saved?: boolean
+  my_rating?: number
   comment_count?: number
 }
 
@@ -171,6 +172,15 @@ export interface Place {
 // Query options for the explore page
 // ─────────────────────────────────────────────────────────────────────────────
 export type SortOption = 'newest' | 'highest_rated' | 'most_hidden' | 'most_reviewed'
+
+export type VerificationFilter = 'all' | 'verified' | 'pending'
+
+export interface PendingPlacePreview {
+  id: string
+  name: string
+  category: { name: string; icon: string | null; slug: string } | null
+  district: string | null
+}
 
 export interface GetPlacesOptions {
   categorySlug?: string

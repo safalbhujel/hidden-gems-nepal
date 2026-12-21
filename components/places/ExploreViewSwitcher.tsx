@@ -2,9 +2,10 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { LayoutGrid, Map as MapIcon, Clock } from 'lucide-react';
-import type { PlaceCardData, PlaceMapPin, Category, District } from '@/lib/types/places';
+import { LayoutGrid, Map as MapIcon } from 'lucide-react';
+import type { PlaceCardData, PlaceMapPin, Category, District, PendingPlacePreview } from '@/lib/types/places';
 import { PlaceCard } from '@/components/places/PlaceCard';
+import { PendingPlaceCard } from '@/components/places/PlaceVerification';
 
 const MAP_SIZE = 'h-[min(70dvh,42rem)] min-h-100 w-full';
 const ExploreMap = dynamic(() => import('@/components/maps/ExploreMap').then((mod) => mod.ExploreMap), {
@@ -18,9 +19,10 @@ const ExploreMap = dynamic(() => import('@/components/maps/ExploreMap').then((mo
 
 interface ExploreViewSwitcherProps {
   places: PlaceCardData[];
+  pending: PendingPlacePreview[];
   mapPins: PlaceMapPin[];
+  mapboxToken?: string;
   currentUserId?: string | null;
-  isAdmin?: boolean;
   categories?: Category[];
   districts?: District[];
   viewMode: 'grid' | 'map';
@@ -29,13 +31,15 @@ interface ExploreViewSwitcherProps {
   clearHref?: string;
   initialSelectedSlug?: string;
   failed?: boolean;
+  partialFailure?: boolean;
 }
 
 export function ExploreViewSwitcher({
   places,
+  pending,
   mapPins,
+  mapboxToken,
   currentUserId,
-  isAdmin = false,
   categories = [],
   districts = [],
   viewMode,
@@ -44,25 +48,17 @@ export function ExploreViewSwitcher({
   clearHref,
   initialSelectedSlug,
   failed = false,
+  partialFailure = false,
 }: ExploreViewSwitcherProps) {
-  const results = viewMode === 'map' ? mapPins : places;
-  const pendingCount = results.filter((place) => place.status === 'PENDING').length;
+  const count = viewMode === 'map' ? mapPins.length : places.length + pending.length;
 
   return (
     <div className="space-y-6">
       {/* ── View Toggle Bar ────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <p role="status" className="text-sm text-muted-foreground font-medium">
-            {failed ? 'Places unavailable' : <>Showing <span className="font-bold text-foreground">{results.length}</span> {results.length === 1 ? 'quiet spot' : 'quiet spots'}</>}
-          </p>
-          {pendingCount > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-              <Clock className="h-3 w-3 text-amber-500" />
-              <span>{pendingCount} in community review</span>
-            </span>
-          )}
-        </div>
+        <p role="status" className="text-sm font-medium text-muted-foreground">
+          {failed ? 'Places unavailable' : <>Showing <span className="font-bold text-foreground">{count}</span> {viewMode === 'map' ? 'verified ' : ''}{count === 1 ? 'place' : 'places'}</>}
+        </p>
 
         <nav aria-label="Explore view" className="flex items-center rounded-xl border border-border bg-muted/40 p-1 self-start sm:self-auto">
           <Link
@@ -96,15 +92,16 @@ export function ExploreViewSwitcher({
       </div>
 
       {/* ── View Content ───────────────────────────────────────────────────── */}
-      {failed ? (
+      {(failed || partialFailure) && (
         <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">
-          Places couldn’t load right now.{' '}
+          {failed ? 'Places couldn’t load right now.' : 'Some places couldn’t load right now.'}{' '}
           <button type="button" className="font-semibold text-primary underline underline-offset-4" onClick={() => window.location.reload()}>
             Try again
           </button>
         </div>
-      ) : viewMode === 'grid' ? (
-        places.length === 0 ? (
+      )}
+      {viewMode === 'grid' ? !failed && (
+        count === 0 && partialFailure ? null : count === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-card px-4 py-12 text-center sm:py-16">
             <MapIcon aria-hidden="true" className="mb-4 size-7 text-primary-ink" />
             <h2 className="text-lg font-bold">No places found</h2>
@@ -123,16 +120,17 @@ export function ExploreViewSwitcher({
                 place={place}
                 prioritizeImage={index === 0}
                 currentUserId={currentUserId}
-                isAdmin={isAdmin}
                 categories={categories}
                 districts={districts}
               />
             ))}
+            {pending.map((place) => <PendingPlaceCard key={place.id} place={place} />)}
           </div>
         )
       ) : (
         <div className="relative">
           <ExploreMap
+            mapboxToken={mapboxToken}
             places={mapPins}
             className={MAP_SIZE}
             initialSelectedSlug={initialSelectedSlug}

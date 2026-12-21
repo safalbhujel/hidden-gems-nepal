@@ -34,6 +34,7 @@ import {
 } from '@/lib/utils/media';
 
 interface SubmitGemFormProps {
+  mapboxToken?: string;
   categories: Category[];
   districts: District[];
 }
@@ -93,7 +94,7 @@ function SocialPlatformBadgeIcon({ platform }: { platform: SocialPlatform }) {
   }
 }
 
-export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
+export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemFormProps) {
   const router = useRouter();
 
   const [coords, setCoords] = useState<Coordinates>();
@@ -310,7 +311,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
             Place submitted
           </h2>
           <p className="mt-2 max-w-md text-sm text-muted-foreground leading-relaxed">
-            Travelers can see this place in Explore with an In review label while the team checks your submission.
+            Travelers can see a preview under Verification pending. Photos and directions become public once the team verifies the place.
           </p>
           {uploadWarning && <p role="status" className="mt-3 text-sm font-medium text-primary-ink">{uploadWarning}</p>}
           <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -320,11 +321,11 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
                 variant="default"
                 className="font-semibold"
               >
-                Open Full Guide
+                Preview your submission
               </Button>
             )}
-            <Button onClick={() => router.push('/explore')} variant="outline">
-              Browse Explore Feed
+            <Button onClick={() => router.push('/explore?status=pending')} variant="outline">
+              Browse pending places
             </Button>
             <Button
               onClick={() => {
@@ -430,6 +431,7 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
 
       {/* ── Section 2: Interactive Location Picker ──────────────────────────── */}
       <LocationPickerMap
+        mapboxToken={mapboxToken}
         value={coords}
         onChange={(pin) => {
           setCoords(pin);
@@ -792,7 +794,8 @@ export function SubmitGemForm({ categories, districts }: SubmitGemFormProps) {
       </div>
 
       {/* Submit Button */}
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-lg text-sm text-muted-foreground">Your place name, category, and district appear in the feed while the listing is being verified.</p>
         <Button type="submit" size="lg" disabled={isSubmitting} className="gap-2 px-8">
           {isSubmitting ? (
             <>

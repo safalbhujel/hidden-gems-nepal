@@ -1,8 +1,12 @@
+import 'server-only'
 import { placeSearchFilter } from '@/lib/utils/place-search'
 import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { parsePostgisPoint } from '@/lib/utils/geo'
+import { placeMediaUrl } from '@/lib/utils/place-media'
+import { parseMediaSources } from '@/lib/utils/media'
+import { z } from 'zod'
 import {
   getHeartIndex,
   getExtraCommentCounts,
@@ -12,6 +16,7 @@ import type {
   Category,
   District,
   GetPlacesOptions,
+  PendingPlacePreview,
   Place,
   PlaceCardData,
   PlaceMapPin,
@@ -21,11 +26,32 @@ import type {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // getPlacesForCards
-// Queries places (both APPROVED and newly submitted PENDING spots) with
-// decoded PostGIS location coordinates and real heart/save/comment counts.
-// Uses service role server-side strictly scoped to APPROVED/PENDING statuses so
-// newly submitted places appear immediately for all viewers.
+// Public cards use approved places with their decoded coordinates and interaction counts.
 // ─────────────────────────────────────────────────────────────────────────────
+export async function getPendingPlacePreviews({ categorySlug, districtSlug, search, limit = 24 }: GetPlacesOptions = {}): Promise<PendingPlacePreview[]> {
+  // Keep this projection narrow. Coordinates, notes, media and identity become public on approval.
+  const supabase = createSupabaseAdminClient()
+  let query = supabase.from('places')
+    .select('id,name,categories ( name,icon,slug ),districts ( name,slug )')
+    .eq('status', 'PENDING')
+    .order('created_at', { ascending: false })
+    .limit(limit)
+
+  if (categorySlug) query = query.eq('categories.slug', categorySlug).not('categories', 'is', null)
+  if (districtSlug) query = query.eq('districts.slug', districtSlug).not('districts', 'is', null)
+  if (search?.trim()) query = query.ilike('name', `%${search.trim().replace(/\s+/g, ' ')}%`)
+
+  const { data, error } = await query
+  if (error) throw new Error('Could not load pending place previews', { cause: error })
+
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    category: Array.isArray(row.categories) ? row.categories[0] ?? null : row.categories,
+    district: (Array.isArray(row.districts) ? row.districts[0] : row.districts)?.name ?? null,
+  }))
+}
+
 const getUserSavedPlaceIds = cache(async (userId: string): Promise<Set<string>> => {
   const supabase = createSupabaseAdminClient()
   const { data } = await supabase
@@ -73,10 +99,14 @@ export async function getPlacesForCards(
       map_url,
       categories ( id, name, icon, slug ),
       districts ( id, name, slug ),
+      public_comments:reviews ( count ),
+      my_rating:reviews ( rating ),
       place_images ( image_url, sort_order )
     `
     )
-    .in('status', ['APPROVED', 'PENDING'])
+    .eq('status', 'APPROVED')
+    .not('public_comments.comment', 'is', null)
+    .eq('my_rating.user_id', userId ?? '00000000-0000-0000-0000-000000000000')
     .range(offset, offset + limit - 1)
 
   if (categorySlug) query = query.filter('categories.slug', 'eq', categorySlug).filter('categories', 'not.is', null)
@@ -130,7 +160,8 @@ export async function getPlacesForCards(
       hidden_score: row.hidden_score ?? 0,
       average_rating: row.average_rating ?? 0,
       review_count: reviewCount,
-      comment_count: reviewCount + extraComments,
+      comment_count: (row.public_comments?.[0]?.count ?? 0) + extraComments,
+      my_rating: row.my_rating?.[0]?.rating,
       heart_count: heartUsers.length,
       is_hearted: userId ? heartUsers.includes(userId) : false,
       is_saved: savedSet.has(row.id),
@@ -148,9 +179,9 @@ export async function getPlacesForCards(
         ? { id: category.id, name: category.name, icon: category.icon ?? null, slug: category.slug }
         : null,
       districts: district ? { id: district.id, name: district.name, slug: district.slug } : null,
-      cover_image_url: sortedImages[0]?.image_url ?? null,
+      cover_image_url: sortedImages[0] ? placeMediaUrl(row.id, sortedImages[0].image_url) : null,
       image_count: sortedImages.length,
-      image_urls: sortedImages.map(({ image_url }) => image_url),
+      image_urls: sortedImages.map(({ image_url }) => placeMediaUrl(row.id, image_url)),
     } satisfies PlaceCardData
   })
 }
@@ -166,7 +197,7 @@ export async function getPlaceBySlug(
 ): Promise<Place | null> {
   const supabase = createSupabaseAdminClient()
 
-  const { data, error } = await supabase
+  const query = supabase
     .from('places')
     .select(
       `
@@ -208,8 +239,11 @@ export async function getPlaceBySlug(
     `
     )
     .eq('slug', slug)
-    .in('status', ['APPROVED', 'PENDING'])
-    .single()
+
+  const owner = z.uuid().safeParse(userId)
+  const { data, error } = await (owner.success
+    ? query.or(`status.eq.APPROVED,submitted_by.eq.${owner.data}`)
+    : query.eq('status', 'APPROVED')).single()
 
   if (error) {
     if (error.code === 'PGRST116') {
@@ -226,7 +260,10 @@ export async function getPlaceBySlug(
     getExtraCommentsForPlace(data.id),
   ])
 
-  const place_images = [...(data.place_images ?? [])].sort(
+  const place_images = [...(data.place_images ?? [])].map((image) => ({
+    ...image,
+    image_url: placeMediaUrl(data.id, image.image_url),
+  })).sort(
     (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
   )
 
@@ -260,6 +297,10 @@ export async function getPlaceBySlug(
 
   return {
     ...data,
+    video_url: data.video_url ? JSON.stringify(parseMediaSources(data.video_url).map((source) => ({
+      ...source,
+      url: placeMediaUrl(data.id, source.url),
+    }))) : null,
     location: null,
     latitude: coords?.lat ?? null,
     longitude: coords?.lng ?? null,
@@ -275,7 +316,7 @@ export async function getPlaceBySlug(
 
 // ─────────────────────────────────────────────────────────────────────────────
 // getPlacesForMap
-// Fetches approved & pending places with valid PostGIS coordinates for Mapbox.
+// Fetches approved places with valid PostGIS coordinates for Mapbox.
 // ─────────────────────────────────────────────────────────────────────────────
 export async function getPlacesForMap(
   options: GetPlacesOptions = {}
@@ -300,7 +341,7 @@ export async function getPlacesForMap(
       place_images ( image_url, sort_order )
     `
     )
-    .in('status', ['APPROVED', 'PENDING'])
+    .eq('status', 'APPROVED')
     .not('location', 'is', null)
 
   if (categorySlug) query = query.filter('categories.slug', 'eq', categorySlug).filter('categories', 'not.is', null)
@@ -338,7 +379,7 @@ export async function getPlacesForMap(
         hidden_score: row.hidden_score ?? 0,
         average_rating: row.average_rating ?? 0,
         review_count: row.review_count ?? 0,
-        cover_image_url: sortedImages[0]?.image_url ?? null,
+        cover_image_url: sortedImages[0] ? placeMediaUrl(row.id, sortedImages[0].image_url) : null,
         category: category
           ? { name: category.name, icon: category.icon ?? null, slug: category.slug }
           : null,

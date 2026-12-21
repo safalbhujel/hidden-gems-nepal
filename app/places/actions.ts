@@ -2,18 +2,39 @@
 
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { cookies } from 'next/headers';
-import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin/auth-edge';
+import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import {
   toggleHeartInStore,
-  syncPlaceReviewMetrics,
+  getPlaceReviewMetrics,
   addExtraCommentForPlace,
   deleteExtraCommentForPlace,
 } from '@/lib/supabase/interactions';
 import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
 import type { Review } from '@/lib/types/places';
 import { HIDDEN_SCORE_ERROR, parseHiddenScore } from '@/lib/utils/hidden-score';
+import { isWithinNepal } from '@/lib/constants/maps';
+
+const ownerEdit = z.object({
+  placeId: z.uuid(),
+  name: z.string().trim().min(1).max(150),
+  description: z.string().trim().min(1).max(6000),
+  category_id: z.uuid().nullable(),
+  district_id: z.uuid().nullable(),
+  why_special: z.string().max(3000).nullable(),
+  best_season: z.string().max(150).nullable(),
+  budget: z.string().max(150).nullable(),
+  travel_tips: z.string().max(3000).nullable(),
+  map_url: z.string().max(2048).nullable(),
+  latitude: z.coerce.number().min(-90).max(90).nullable(),
+  longitude: z.coerce.number().min(-180).max(180).nullable(),
+}).refine(({ longitude, latitude }) => latitude === null && longitude === null ||
+  longitude !== null && latitude !== null && isWithinNepal(longitude, latitude));
+
+async function isPublishedPlace(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, id: string) {
+  const { data } = await supabase.from('places').select('id').eq('id', id).eq('status', 'APPROVED').maybeSingle();
+  return Boolean(data);
+}
 
 export interface UpdatePlaceResult {
   success: boolean;
@@ -53,72 +74,30 @@ export interface DeleteCommentResult {
 }
 
 export async function updatePlaceAction(formData: FormData): Promise<UpdatePlaceResult> {
-  const placeId = formData.get('placeId')?.toString();
-  if (!placeId) {
-    return { success: false, error: 'Missing destination ID.' };
-  }
-
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const cookieStore = await cookies();
-  const adminCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
-  const { valid: isAdmin } = await verifyAdminSessionToken(adminCookie);
-
-  const dbClient = createSupabaseAdminClient();
-  const { data: existingPlace, error: fetchErr } = await dbClient
-    .from('places')
-    .select('id, slug, submitted_by, status')
-    .eq('id', placeId)
-    .single();
-
-  if (fetchErr || !existingPlace) {
-    return { success: false, error: 'Destination not found or unavailable.' };
-  }
-
-  const isAuthor = Boolean(user && user.id === existingPlace.submitted_by);
-  if (!isAuthor && !isAdmin) {
-    return {
-      success: false,
-      error:
-        'You do not have permission to edit this place. Only the person who shared it or an admin can edit it.',
-    };
-  }
-
-  const name = formData.get('name')?.toString().trim();
-  const category_id = formData.get('category_id')?.toString() || null;
-  const district_id = formData.get('district_id')?.toString() || null;
-  const description = formData.get('description')?.toString().trim();
-  const why_special = formData.get('why_special')?.toString().trim();
+  if (!user) return { success: false, error: 'Sign in to edit your destination.' };
+  const read = (key: string) => {
+    const value = formData.get(key);
+    return typeof value === 'string' ? value.trim() || null : null;
+  };
+  const parsed = ownerEdit.safeParse({
+    placeId: read('placeId'), name: read('name'), description: read('description'),
+    category_id: read('category_id'), district_id: read('district_id'), why_special: read('why_special'),
+    best_season: read('best_season'), budget: read('budget'), travel_tips: read('travel_tips'),
+    map_url: read('map_url'), latitude: read('latitude'), longitude: read('longitude'),
+  });
+  if (!parsed.success) return { success: false, error: 'Check the destination fields and map coordinates.' };
+  const { placeId, latitude, longitude, ...details } = parsed.data;
   const scoreField = formData.get('hidden_score');
   const hiddenScore = scoreField === null ? undefined : parseHiddenScore(scoreField);
   if (hiddenScore === null) return { success: false, error: HIDDEN_SCORE_ERROR };
-  const best_season = formData.get('best_season')?.toString().trim() || null;
-  const budget = formData.get('budget')?.toString().trim() || null;
-  const travel_tips = formData.get('travel_tips')?.toString().trim() || null;
-  const map_url = formData.get('map_url')?.toString().trim() || null;
-  const latStr = formData.get('latitude')?.toString();
-  const lngStr = formData.get('longitude')?.toString();
-
-  if (!name || !description) {
-    return { success: false, error: 'Place name and description are required.' };
-  }
-
-  const latitude = latStr ? parseFloat(latStr) : null;
-  const longitude = lngStr ? parseFloat(lngStr) : null;
-
   const updatePayload: Record<string, unknown> = {
-    name,
-    description,
-    why_special: why_special || null,
-    category_id,
-    district_id,
-    best_season,
-    budget,
-    travel_tips,
-    map_url,
+    ...details,
+    status: 'PENDING',
     updated_at: new Date().toISOString(),
   };
 
@@ -132,31 +111,28 @@ export async function updatePlaceAction(formData: FormData): Promise<UpdatePlace
     updatePayload.location = `POINT(${longitude} ${latitude})`;
   }
 
-  const statusParam = formData.get('status')?.toString();
-  if (isAdmin && statusParam && ['APPROVED', 'PENDING', 'REJECTED'].includes(statusParam)) {
-    updatePayload.status = statusParam;
-  }
-
-  const { error: updateError } = await dbClient
+  const { data: updated, error: updateError } = await createSupabaseAdminClient()
     .from('places')
     .update(updatePayload)
-    .eq('id', placeId);
+    .eq('id', placeId)
+    .eq('submitted_by', user.id)
+    .select('slug')
+    .maybeSingle();
 
-  if (updateError) {
+  if (updateError || !updated) {
     console.error('[updatePlaceAction] Update error:', updateError);
-    return { success: false, error: updateError.message || 'Failed to update place details.' };
+    return { success: false, error: 'Your destination could not be updated.' };
   }
 
   revalidatePath('/explore');
-  revalidatePath(`/places/${existingPlace.slug}`);
+  revalidatePath(`/places/${updated.slug}`);
   revalidatePath('/');
   revalidatePath('/profile');
-  revalidatePath('/admin/gems');
-  revalidatePath('/admin/pending');
+  revalidatePath('/admin', 'layout');
 
   return {
     success: true,
-    message: 'Place details updated.',
+    message: 'Place details updated and sent for review.',
   };
 }
 
@@ -167,7 +143,7 @@ export async function togglePlaceHeartAction(
   placeId: string,
   slug?: string
 ): Promise<HeartActionResult> {
-  if (!placeId) {
+  if (!z.uuid().safeParse(placeId).success) {
     return { success: false, error: 'Missing place ID.' };
   }
 
@@ -179,6 +155,7 @@ export async function togglePlaceHeartAction(
   if (!user) {
     return { success: false, requiresAuth: true, error: 'Sign in to react with a heart.' };
   }
+  if (!await isPublishedPlace(supabase, placeId)) return { success: false, error: 'This destination is unavailable.' };
 
   const res = await toggleHeartInStore(placeId, user.id);
   if (!res.ok) {
@@ -203,7 +180,7 @@ export async function togglePlaceSaveAction(
   placeId: string,
   slug?: string
 ): Promise<SaveActionResult> {
-  if (!placeId) {
+  if (!z.uuid().safeParse(placeId).success) {
     return { success: false, error: 'Missing place ID.' };
   }
 
@@ -243,6 +220,7 @@ export async function togglePlaceSaveAction(
     return { success: true, saved: false };
   }
 
+  if (!await isPublishedPlace(supabase, placeId)) return { success: false, error: 'This destination is unavailable.' };
   const { error } = await dbClient
     .from('saved_places')
     .insert({ place_id: placeId, user_id: user.id });
@@ -259,201 +237,75 @@ export async function togglePlaceSaveAction(
   return { success: true, saved: true };
 }
 
-/**
- * Submit or update a star rating and/or comment on a place.
- * Handles Postgres `reviews` (1 rating+review per user per place, syncing
- * `places.average_rating` and `places.review_count`) AND follow-up community
- * comments so travelers can both rate and continue commenting smoothly.
- */
-export async function submitPlaceReviewAction(input: {
-  placeId: string;
-  slug?: string;
-  rating: number;
-  comment: string;
-}): Promise<ReviewActionResult> {
-  const { placeId, slug, rating, comment } = input;
-  if (!placeId) {
-    return { success: false, error: 'Missing place ID.' };
-  }
+const feedbackTarget = z.object({ placeId: z.uuid(), slug: z.string().max(180).optional() });
+const placeFeedback = z.discriminatedUnion('type', [
+  feedbackTarget.extend({ type: z.literal('rating'), rating: z.number().int().min(1).max(5) }),
+  feedbackTarget.extend({ type: z.literal('comment'), comment: z.string().trim().min(1).max(4000) }),
+]);
 
-  const cleanComment = comment.trim();
-  const safeRating = Math.min(5, Math.max(1, Math.round(rating || 5)));
+export async function submitPlaceReviewAction(input: z.input<typeof placeFeedback>): Promise<ReviewActionResult> {
+  const values = placeFeedback.safeParse(input);
+  if (!values.success) return { success: false, error: 'Check your rating or comment.' };
 
+  const { placeId, slug } = values.data;
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
-    return {
-      success: false,
-      requiresAuth: true,
-      error: 'Please sign in to rate or leave a comment.',
-    };
+    return { success: false, requiresAuth: true, error: 'Please sign in to rate or leave a comment.' };
+  }
+  if (!await isPublishedPlace(supabase, placeId)) {
+    return { success: false, error: 'This destination is unavailable.' };
   }
 
-  const dbClient = createSupabaseAdminClient();
+  const db = createSupabaseAdminClient();
+  const { data: profile } = await db.from('profiles')
+    .select('username, full_name, avatar_url').eq('id', user.id).maybeSingle();
+  const username = profile?.username ?? 'traveler';
+  const full_name = profile?.full_name ?? username;
+  const { avatarUrl } = resolveUserAvatar(profile?.avatar_url, getGoogleAvatar(user));
+  const profiles = { username, full_name, avatar_url: avatarUrl };
 
-  // Fetch user profile for accurate avatar & display handle
-  const { data: profileRow } = await dbClient
-    .from('profiles')
-    .select('username, full_name, avatar_url')
-    .eq('id', user.id)
-    .maybeSingle();
-
-  const displayUsername =
-    profileRow?.username ||
-    (typeof user.user_metadata?.username === 'string' ? user.user_metadata.username : null) ||
-    user.email?.split('@')[0] ||
-    'traveler';
-  const displayFullName =
-    profileRow?.full_name ||
-    (typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : null) ||
-    displayUsername;
-  const { avatarUrl } = resolveUserAvatar(profileRow?.avatar_url, getGoogleAvatar(user));
-
-  // Check if user already has a Postgres review row for this place
-  const { data: existingReview } = await dbClient
-    .from('reviews')
-    .select('id, rating, comment')
-    .eq('place_id', placeId)
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  // Case 1: First review/rating for this user -> write directly to `reviews`
-  if (!existingReview) {
-    const { data: inserted, error: insertErr } = await dbClient
-      .from('reviews')
-      .insert({
+  if (values.data.type === 'rating') {
+    const { data, error } = await db.from('reviews')
+      .upsert({
         place_id: placeId,
         user_id: user.id,
-        rating: safeRating,
-        comment: cleanComment || null,
-      })
-      .select('id, place_id, user_id, rating, comment, created_at')
-      .single();
-
-    if (insertErr || !inserted) {
-      console.error('[submitPlaceReviewAction] insert error:', insertErr?.message);
-      return { success: false, error: 'Could not save your review. Please try again.' };
-    }
-
-    const metrics = await syncPlaceReviewMetrics(placeId);
-
-    revalidatePath('/');
-    revalidatePath('/explore');
-    revalidatePath('/profile');
-    if (slug) revalidatePath(`/places/${slug}`);
-
-    return {
-      success: true,
-      review: {
-        ...inserted,
-        source: 'review',
-        profiles: {
-          username: displayUsername,
-          full_name: displayFullName,
-          avatar_url: avatarUrl,
-        },
-      },
-      average_rating: metrics.average_rating,
-      review_count: metrics.review_count,
-    };
-  }
-
-  // Case 2: Existing review row — if comment is empty or updating existing review without new text,
-  // update the Postgres review rating; if posting a new distinct comment text, update rating if valid
-  // AND add a follow-up comment so nothing gets overwritten silently.
-  if (!cleanComment || existingReview.comment === cleanComment || !existingReview.comment) {
-    const { data: updated, error: updErr } = await dbClient
-      .from('reviews')
-      .update({
-        rating: safeRating,
-        comment: cleanComment || existingReview.comment || null,
+        rating: values.data.rating,
         updated_at: new Date().toISOString(),
-      })
-      .eq('id', existingReview.id)
+      }, { onConflict: 'place_id,user_id' })
       .select('id, place_id, user_id, rating, comment, created_at')
       .single();
 
-    if (updErr || !updated) {
-      console.error('[submitPlaceReviewAction] update error:', updErr?.message);
-      return { success: false, error: 'Could not update your rating.' };
+    if (error || !data) {
+      console.error('[submitPlaceReviewAction] rating error:', error?.message);
+      return { success: false, error: 'Could not save your rating. Please try again.' };
     }
 
-    const metrics = await syncPlaceReviewMetrics(placeId);
-
-    revalidatePath('/');
-    revalidatePath('/explore');
-    revalidatePath('/profile');
-    if (slug) revalidatePath(`/places/${slug}`);
-
-    return {
-      success: true,
-      review: {
-        ...updated,
-        source: 'review',
-        profiles: {
-          username: displayUsername,
-          full_name: displayFullName,
-          avatar_url: avatarUrl,
-        },
-      },
-      average_rating: metrics.average_rating,
-      review_count: metrics.review_count,
-    };
+    const metrics = await getPlaceReviewMetrics(placeId);
+    revalidatePlaceFeedback(slug);
+    return { success: true, review: { ...data, source: 'review', profiles }, ...metrics };
   }
 
-  // User already wrote a review previously AND is now adding another comment!
-  if (rating >= 1 && rating <= 5 && rating !== existingReview.rating) {
-    await dbClient
-      .from('reviews')
-      .update({ rating: safeRating, updated_at: new Date().toISOString() })
-      .eq('id', existingReview.id);
-  }
-  const metrics = await syncPlaceReviewMetrics(placeId);
-
-  const extraId = `c_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const createdAt = new Date().toISOString();
-  const saved = await addExtraCommentForPlace({
-    id: extraId,
+  const entry = {
+    id: crypto.randomUUID(),
     place_id: placeId,
     user_id: user.id,
-    username: displayUsername,
-    full_name: displayFullName,
-    avatar_url: avatarUrl,
-    rating: rating >= 1 && rating <= 5 ? safeRating : null,
-    comment: cleanComment,
-    created_at: createdAt,
-  });
+    comment: values.data.comment,
+    created_at: new Date().toISOString(),
+  };
 
-  if (!saved) {
-    return { success: false, error: 'Could not post comment right now. Please try again.' };
-  }
+  const saved = await addExtraCommentForPlace({ ...entry, ...profiles, rating: null });
+  if (!saved) return { success: false, error: 'Could not post your comment. Please try again.' };
 
+  revalidatePlaceFeedback(slug);
+  return { success: true, review: { ...entry, rating: 0, source: 'comment', profiles } };
+}
+
+function revalidatePlaceFeedback(slug?: string) {
   revalidatePath('/');
   revalidatePath('/explore');
+  revalidatePath('/profile');
   if (slug) revalidatePath(`/places/${slug}`);
-
-  return {
-    success: true,
-    review: {
-      id: extraId,
-      place_id: placeId,
-      user_id: user.id,
-      rating: rating >= 1 && rating <= 5 ? safeRating : 0,
-      comment: cleanComment,
-      created_at: createdAt,
-      source: 'comment',
-      profiles: {
-        username: displayUsername,
-        full_name: displayFullName,
-        avatar_url: avatarUrl,
-      },
-    },
-    average_rating: metrics.average_rating,
-    review_count: metrics.review_count,
-  };
 }
 
 /**
@@ -466,7 +318,8 @@ export async function deletePlaceCommentAction(input: {
   slug?: string;
 }): Promise<DeleteCommentResult> {
   const { placeId, commentId, source = 'review', slug } = input;
-  if (!placeId || !commentId) {
+  const commentIdSchema = source === 'comment' ? z.union([z.uuid(), z.string().max(80).regex(/^c_\d+_[a-z0-9]+$/)]) : z.uuid();
+  if (!z.uuid().safeParse(placeId).success || !commentIdSchema.safeParse(commentId).success) {
     return { success: false, error: 'Missing identifiers.' };
   }
 
@@ -475,24 +328,18 @@ export async function deletePlaceCommentAction(input: {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const cookieStore = await cookies();
-  const adminCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
-  const { valid: isAdmin } = await verifyAdminSessionToken(adminCookie);
-
-  if (!user && !isAdmin) {
+  if (!user) {
     return { success: false, error: 'Sign in required.' };
   }
 
-  const userId = user?.id || '';
+  const userId = user.id;
 
   if (source === 'comment') {
-    const res = await deleteExtraCommentForPlace(placeId, commentId, userId, isAdmin);
+    const res = await deleteExtraCommentForPlace(placeId, commentId, userId);
     if (!res.deleted) {
       return { success: false, error: 'Could not delete comment.' };
     }
-    revalidatePath('/');
-    revalidatePath('/explore');
-    if (slug) revalidatePath(`/places/${slug}`);
+    revalidatePlaceFeedback(slug);
     return { success: true };
   }
 
@@ -501,31 +348,24 @@ export async function deletePlaceCommentAction(input: {
     .from('reviews')
     .select('id, user_id')
     .eq('id', commentId)
+    .eq('place_id', placeId)
     .maybeSingle();
 
   if (!revRow) {
     return { success: false, error: 'Review not found.' };
   }
 
-  if (!isAdmin && revRow.user_id !== userId) {
+  if (revRow.user_id !== userId) {
     return { success: false, error: 'You can only delete your own review.' };
   }
 
-  const { error: delErr } = await dbClient.from('reviews').delete().eq('id', commentId);
+  const { error: delErr } = await dbClient.from('reviews').delete().eq('id', commentId).eq('place_id', placeId).eq('user_id', userId);
   if (delErr) {
     return { success: false, error: 'Failed to delete review.' };
   }
 
-  const metrics = await syncPlaceReviewMetrics(placeId);
+  const metrics = await getPlaceReviewMetrics(placeId);
 
-  revalidatePath('/');
-  revalidatePath('/explore');
-  revalidatePath('/profile');
-  if (slug) revalidatePath(`/places/${slug}`);
-
-  return {
-    success: true,
-    average_rating: metrics.average_rating,
-    review_count: metrics.review_count,
-  };
+  revalidatePlaceFeedback(slug);
+  return { success: true, ...metrics };
 }

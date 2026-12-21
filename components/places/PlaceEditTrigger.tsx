@@ -10,14 +10,12 @@ interface PlaceEditTriggerProps {
   place: Place;
   categories?: Category[];
   districts?: District[];
-  isAdmin?: boolean;
 }
 
 export function PlaceEditTrigger({
   place,
   categories = [],
   districts = [],
-  isAdmin = false,
 }: PlaceEditTriggerProps) {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -39,7 +37,6 @@ export function PlaceEditTrigger({
         place={place}
         categories={categories}
         districts={districts}
-        isAdmin={isAdmin}
       />
     </>
   );

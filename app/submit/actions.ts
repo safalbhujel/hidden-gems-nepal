@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import { detectPlatform, type MediaSource } from '@/lib/utils/media';
+import { placeMediaUrl } from '@/lib/utils/place-media';
 import { DEFAULT_HIDDEN_SCORE, HIDDEN_SCORE_ERROR, parseHiddenScore } from '@/lib/utils/hidden-score';
 import { isHttpUrl } from '@/lib/utils/geo';
 import { isWithinNepal } from '@/lib/constants/maps';
@@ -241,8 +242,7 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
   revalidatePath('/explore');
   revalidatePath('/');
   revalidatePath('/profile');
-  revalidatePath('/admin/pending');
-  revalidatePath('/admin/gems');
+  revalidatePath('/admin', 'layout');
 
   const categoryObj = Array.isArray(insertedPlace.categories)
     ? insertedPlace.categories[0]
@@ -285,9 +285,9 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
     districts: districtObj
       ? { id: districtObj.id, name: districtObj.name, slug: districtObj.slug }
       : null,
-    cover_image_url: imageUrlsToInsert[0] ?? null,
+    cover_image_url: imageUrlsToInsert[0] ? placeMediaUrl(insertedPlace.id, imageUrlsToInsert[0]) : null,
     image_count: imageUrlsToInsert.length,
-    image_urls: imageUrlsToInsert,
+    image_urls: imageUrlsToInsert.map((url) => placeMediaUrl(insertedPlace.id, url)),
   };
 
   const missingPhotos = requestedPhotos.length - imageUrlsToInsert.length;

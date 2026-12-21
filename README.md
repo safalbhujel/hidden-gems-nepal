@@ -11,7 +11,7 @@
 [![PostGIS](https://img.shields.io/badge/PostGIS-Enabled-47A248?style=for-the-badge&logo=postgresql)](https://postgis.net/)
 [![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](./LICENSE)
 
-[Live Demo ↗](https://hiddengems-nepal.vercel.app) • [Documentation](./docs) • [Report Issue](https://github.com/safalbhujel/hidden-gems-nepal/issues) • [Feature Requests](https://github.com/safalbhujel/hidden-gems-nepal/issues)
+[Run locally](#getting-started-for-developers) • [Admin console](./docs/staff-console.md) • [Map hosting](./docs/maps.md) • [Report an issue](https://github.com/safalbhujel/hidden-gems-nepal/issues)
 
 </div>
 
@@ -91,7 +91,7 @@ We built HiddenGems Nepal with a modern, scalable, and secure full-stack ecosyst
 Want to contribute to the codebase? Follow these steps to run the project locally.
 
 ### Prerequisites
-- **Node.js** 18.17 or later
+- **Node.js** 20.9 or later
 - **npm**, **yarn**, **pnpm**, or **bun**
 - A **Supabase** project with the **PostGIS** extension enabled
 - A **Mapbox** access token (free tier is sufficient)
@@ -106,3 +106,24 @@ After a visitor allows analytics, tagged links record the campaign for that brow
 ```bash
 git clone https://github.com/safalbhujel/hidden-gems-nepal.git
 cd hidden-gems-nepal
+```
+
+**2. Configure local services**
+
+Create `.env.local` at the repository root. Use the Supabase project that contains the app schema.
+
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-public-supabase-key
+SUPABASE_SERVICE_ROLE_KEY=your-server-only-supabase-key
+MAPBOX_PUBLIC_TOKEN=your-public-mapbox-token
+```
+
+**3. Run the app**
+
+```bash
+npm ci
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). For a release build, run `npm run build` and `npm run start`. Use the [admin rollout guide](./docs/staff-console.md) to provision the owner and the [map hosting guide](./docs/maps.md) to verify maps on the future deployment URL.

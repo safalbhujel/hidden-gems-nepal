@@ -29,7 +29,7 @@ const SITE_PAGES = [
   { name: 'Interactive Map', href: '/explore?view=map#explore-results', keywords: 'maps pins locations' },
   { name: 'Explore all places', href: '/explore', keywords: 'browse catalog categories' },
   { name: 'Browse districts', href: '/#home-districts', keywords: 'regions districts' },
-  { name: 'Share a Place', href: '/submit', keywords: 'add submit contribute' },
+  { name: 'Submit a Gem', href: '/submit', keywords: 'add share a place contribute' },
   { name: 'Frequently asked questions', href: '/faq', keywords: 'faq help contact support' },
   { name: 'Your profile', href: '/profile', keywords: 'saved bookmarks account submissions' },
 ]

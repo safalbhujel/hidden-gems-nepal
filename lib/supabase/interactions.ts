@@ -1,6 +1,5 @@
 // lib/supabase/interactions.ts
-// Server-only storage & sync helpers for place heart reactions, follow-up comments,
-// and review average recalculation. Uses SUPABASE_SERVICE_ROLE_KEY via admin client.
+// Server-only helpers for place reactions, comments, and reading rating totals.
 
 import { cache } from 'react';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -93,17 +92,19 @@ export async function toggleHeartInStore(
 }
 
 export const getExtraCommentCounts = cache(async (): Promise<CommentCountsIndex> => {
-  if (commentCountsMemCache && Date.now() < commentCountsMemCache.expiresAt) {
-    return commentCountsMemCache.data;
+  const now = Date.now();
+  const stored = commentCountsMemCache && Date.now() < commentCountsMemCache.expiresAt
+    ? Promise.resolve(commentCountsMemCache.data)
+    : downloadJsonObject<CommentCountsIndex>(COMMENT_COUNTS_PATH, {});
+  const [counts, removals] = await Promise.all([stored, createSupabaseAdminClient().rpc('ops_removed_comment_counts')]);
+  if (!commentCountsMemCache || now >= commentCountsMemCache.expiresAt) {
+    commentCountsMemCache = { data: counts, expiresAt: now + CACHE_TTL_MS };
   }
-  const data = await downloadJsonObject<CommentCountsIndex>(COMMENT_COUNTS_PATH, {});
-  commentCountsMemCache = { data, expiresAt: Date.now() + CACHE_TTL_MS };
-  return data;
+  if (removals.error) return {};
+  return Object.fromEntries(Object.entries(counts).map(([id, count]) => [id, Math.max(0, count - (removals.data?.[id] ?? 0))]));
 });
 
-export async function getExtraCommentsForPlace(
-  placeId: string
-): Promise<ExtraPlaceComment[]> {
+async function readStoredComments(placeId: string): Promise<ExtraPlaceComment[]> {
   const list = await downloadJsonObject<ExtraPlaceComment[]>(
     `${COMMENTS_PREFIX}/${placeId}.json`,
     []
@@ -111,11 +112,21 @@ export async function getExtraCommentsForPlace(
   return Array.isArray(list) ? list : [];
 }
 
+export async function getExtraCommentsForPlace(placeId: string): Promise<ExtraPlaceComment[]> {
+  const [list, removals] = await Promise.all([
+    readStoredComments(placeId),
+    createSupabaseAdminClient().rpc('ops_removed_comment_ids', { p_place: placeId }),
+  ]);
+  if (removals.error) return [];
+  const hidden = new Set<string>(removals.data ?? []);
+  return list.filter((comment) => !hidden.has(comment.id));
+}
+
 export async function addExtraCommentForPlace(
   commentItem: ExtraPlaceComment
 ): Promise<boolean> {
   const path = `${COMMENTS_PREFIX}/${commentItem.place_id}.json`;
-  const existing = await getExtraCommentsForPlace(commentItem.place_id);
+  const existing = await readStoredComments(commentItem.place_id);
   const updated = [commentItem, ...existing];
   const savedList = await uploadJsonObject(path, updated);
   if (!savedList) return false;
@@ -130,16 +141,19 @@ export async function addExtraCommentForPlace(
 export async function deleteExtraCommentForPlace(
   placeId: string,
   commentId: string,
-  userId: string,
-  isAdmin: boolean
+  userId: string
 ): Promise<{ deleted: boolean; remainingCount: number }> {
   const path = `${COMMENTS_PREFIX}/${placeId}.json`;
-  const existing = await getExtraCommentsForPlace(placeId);
+  const [existing, removals] = await Promise.all([
+    readStoredComments(placeId),
+    createSupabaseAdminClient().rpc('ops_removed_comment_ids', { p_place: placeId }),
+  ]);
+  if (removals.error || removals.data?.includes(commentId)) return { deleted: false, remainingCount: existing.length };
   const target = existing.find((c) => c.id === commentId);
   if (!target) {
     return { deleted: false, remainingCount: existing.length };
   }
-  if (!isAdmin && target.user_id !== userId) {
+  if (target.user_id !== userId) {
     return { deleted: false, remainingCount: existing.length };
   }
 
@@ -156,48 +170,11 @@ export async function deleteExtraCommentForPlace(
   return { deleted: true, remainingCount: updated.length };
 }
 
-/**
- * Recomputes average_rating and review_count from the Postgres `reviews` table
- * and updates `places` directly so card & page aggregates always reflect truth.
- */
-export async function syncPlaceReviewMetrics(
-  placeId: string
-): Promise<{ average_rating: number; review_count: number }> {
+export async function getPlaceReviewMetrics(placeId: string) {
   const supabase = createSupabaseAdminClient();
-  const { data: rows, error } = await supabase
-    .from('reviews')
-    .select('rating')
-    .eq('place_id', placeId);
+  const { data, error } = await supabase.from('places')
+    .select('average_rating, review_count').eq('id', placeId).maybeSingle();
 
-  if (error) {
-    console.error('[syncPlaceReviewMetrics] Query error:', error.message);
-    return { average_rating: 0, review_count: 0 };
-  }
-
-  const validRatings = (rows ?? [])
-    .map((r) => Number(r.rating))
-    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 5);
-
-  const review_count = validRatings.length;
-  const average_rating =
-    review_count > 0
-      ? Number(
-          (validRatings.reduce((acc, n) => acc + n, 0) / review_count).toFixed(2)
-        )
-      : 0;
-
-  const { error: updErr } = await supabase
-    .from('places')
-    .update({
-      average_rating,
-      review_count,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', placeId);
-
-  if (updErr) {
-    console.error('[syncPlaceReviewMetrics] Update error:', updErr.message);
-  }
-
-  return { average_rating, review_count };
+  if (error) console.error('[getPlaceReviewMetrics] Query error:', error.message);
+  return data ? { average_rating: Number(data.average_rating), review_count: Number(data.review_count) } : undefined;
 }

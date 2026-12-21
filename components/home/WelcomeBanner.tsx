@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, X } from 'lucide-react';
+import { ArrowRight, Hand, X } from 'lucide-react';
 import { UserAvatar } from '@/components/ui/user-avatar';
 
 interface WelcomeBannerProps {
@@ -53,7 +53,11 @@ export function WelcomeBanner({
 
   return (
     <div className="mb-5 flex w-fit max-w-full items-center gap-2.5 rounded-lg border bg-card p-2 text-sm text-card-foreground">
-      <UserAvatar src={avatarUrl} className="size-7" />
+      {avatarUrl ? <UserAvatar src={avatarUrl} className="size-9 shrink-0" /> : (
+        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary-ink">
+          <Hand className="size-5" strokeWidth={1.75} />
+        </span>
+      )}
       <div className="min-w-0">
         <p className="truncate">{celebrating ? 'Welcome to the trail,' : 'Namaste,'} <strong>@{username}</strong></p>
         {celebrating && <p className="text-xs text-muted-foreground">You are signed in.</p>}

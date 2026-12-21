@@ -16,7 +16,6 @@ interface EditPlaceModalProps {
   place: PlaceCardData | Place;
   categories?: Category[];
   districts?: District[];
-  isAdmin?: boolean;
 }
 
 const inputClass = 'min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm font-normal transition-colors focus:border-ring';
@@ -26,7 +25,7 @@ export function EditPlaceModal(props: EditPlaceModalProps) {
   return props.isOpen ? <OpenPlaceEditor key={props.place.id} {...props} /> : null;
 }
 
-function OpenPlaceEditor({ onClose, place, categories = [], districts = [], isAdmin = false }: EditPlaceModalProps) {
+function OpenPlaceEditor({ onClose, place, categories = [], districts = [] }: EditPlaceModalProps) {
   const router = useRouter();
   const report = useActionFeedback();
   const editorId = useId();
@@ -45,7 +44,7 @@ function OpenPlaceEditor({ onClose, place, categories = [], districts = [], isAd
       try {
         const result = await updatePlaceAction(data);
         if (result.success) {
-          report('success', 'Place changes saved.');
+          report('success', result.message ?? 'Place changes saved.');
           onClose();
           router.refresh();
         } else {
@@ -77,16 +76,6 @@ function OpenPlaceEditor({ onClose, place, categories = [], districts = [], isAd
           <form onSubmit={save} aria-busy={pending}>
             <fieldset disabled={pending} className="min-w-0 space-y-5">
               <input type="hidden" name="placeId" value={place.id} />
-              {isAdmin && (
-                <label className={fieldClass}>
-                  Moderation status
-                  <select name="status" defaultValue={place.status ?? 'PENDING'} className={inputClass}>
-                    <option value="PENDING">Pending</option>
-                    <option value="APPROVED">Approved</option>
-                    <option value="REJECTED">Rejected</option>
-                  </select>
-                </label>
-              )}
               <label className={fieldClass}>
                 Place name
                 <input name="name" required defaultValue={place.name} className={inputClass} />

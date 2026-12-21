@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   const { data, error } = await createSupabaseAdminClient()
     .from('places')
     .select('name, slug, districts(name), categories(name)')
-    .in('status', ['APPROVED', 'PENDING'])
+    .eq('status', 'APPROVED')
     .or(placeSearchFilter(term))
     .limit(8)
     .abortSignal(request.signal)

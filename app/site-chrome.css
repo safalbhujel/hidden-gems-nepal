@@ -17,6 +17,12 @@
     gap: 0.5rem;
   }
 
+  .site-navbar-brand img { max-height: clamp(2.25rem, 12vw, 3.75rem); }
+
+  @media (max-width: 22.5rem) {
+    .site-navbar { width: calc(100% - 1rem); gap: 0.25rem; }
+  }
+
   @media (min-width: 64rem) {
     .site-navbar {
       display: grid;
@@ -24,7 +30,7 @@
       gap: clamp(1rem, 3vw, 3.25rem);
     }
 
-    .site-navbar-brand { justify-self: start; }
+    .site-navbar-leading { justify-self: start; }
     .site-navbar-actions { justify-self: end; }
   }
 
@@ -61,13 +67,13 @@
   }
 
   .site-nav-rail[data-section='explore'] [data-link='explore'],
-  .site-nav-rail[data-section='districts'] [data-link='districts'],
+  .site-nav-rail[data-section='trips'] [data-link='trips'],
   .site-nav-segment[aria-current='page'],
   .site-nav-segment[aria-expanded='true'],
   .nav-tool[aria-current='page'] { color: hsl(var(--primary-ink)); }
 
   .site-nav-rail[data-section='explore'] [data-link='explore']::after,
-  .site-nav-rail[data-section='districts'] [data-link='districts']::after,
+  .site-nav-rail[data-section='trips'] [data-link='trips']::after,
   .site-nav-segment[aria-current='page']::after,
   .site-nav-segment[aria-expanded='true']::after,
   .site-nav-segment:focus-visible::after { transform: scaleX(1); }
@@ -92,8 +98,8 @@
   .nav-search-trigger,
   .nav-mobile-trigger { border: 1px solid hsl(var(--border)); }
   .nav-search-trigger { padding-inline: 0.7rem; font-size: 0.8rem; }
-  .nav-mobile-trigger { padding-inline: 0.65rem; font-size: 0.85rem; font-weight: 600; }
   .nav-share { padding-inline: 0.85rem; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); font-size: 0.85rem; font-weight: 700; }
+  .nav-share-mobile { padding-inline: clamp(0.5rem, 2.3vw, 0.85rem); }
 
   .nav-surface,
   .site-cookie-banner {

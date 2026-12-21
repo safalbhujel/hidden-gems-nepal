@@ -25,6 +25,7 @@ export interface UploadedImageItem {
 }
 
 export function canOptimizePlaceImage(src: string) {
+  if (src.startsWith('/api/media/')) return false;
   if (src.startsWith('/') && !src.startsWith('//')) return true;
 
   try {

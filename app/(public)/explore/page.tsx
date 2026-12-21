@@ -3,15 +3,15 @@ import type { Metadata } from 'next'
 import Form from 'next/form'
 import Link from 'next/link'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
-import { cookies } from 'next/headers'
-import { getPlacesForCards, getPlacesForMap, getCategories, getDistricts } from '@/lib/queries/places'
+import { getPlacesForCards, getPlacesForMap, getCategories, getDistricts, getPendingPlacePreviews } from '@/lib/queries/places'
 import { getSafeServerUser } from '@/lib/supabase/server'
-import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin/auth-edge'
 import { PlaceCardSkeleton } from '@/components/places/PlaceCard'
 import { ExploreViewSwitcher } from '@/components/places/ExploreViewSwitcher'
+import { VerificationFilters } from '@/components/places/PlaceVerification'
+import { getMapboxPublicToken } from '@/lib/maps/server'
 import { CategoryIcon } from '@/components/icons/CategoryIcon'
 import { buttonVariants } from '@/components/ui/button'
-import type { SortOption, Category, District } from '@/lib/types/places'
+import type { SortOption, Category, District, VerificationFilter } from '@/lib/types/places'
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<ExploreParams> }): Promise<Metadata> {
   const { view } = await searchParams
@@ -67,6 +67,7 @@ async function PlacesResults({
   categorySlug,
   districtSlug,
   sort,
+  verification,
   categories,
   districts,
   viewMode,
@@ -79,6 +80,7 @@ async function PlacesResults({
   categorySlug?: string
   districtSlug?: string
   sort: SortOption
+  verification: VerificationFilter
   categories: Category[]
   districts: District[]
   viewMode: 'grid' | 'map'
@@ -89,25 +91,26 @@ async function PlacesResults({
 }) {
   const filters = { search, categorySlug, districtSlug }
   const isMap = viewMode === 'map'
-  const userPromise = isMap ? Promise.resolve(null) : getSafeServerUser().then(({ user }) => user)
-  const [places, mapPins, user, cookieStore] = await Promise.all([
-    isMap ? [] : userPromise.then((user) => getPlacesForCards({ ...filters, sort, limit: 24, userId: user?.id ?? null })).catch(() => null),
+  const showVerified = !isMap && verification !== 'pending'
+  const showPending = !isMap && verification !== 'verified'
+  const userPromise = showVerified ? getSafeServerUser().then(({ user }) => user) : Promise.resolve(null)
+  const [places, pending, mapPins, user] = await Promise.all([
+    showVerified ? userPromise.then((user) => getPlacesForCards({ ...filters, sort, limit: 24, userId: user?.id ?? null })).catch(() => null) : [],
+    showPending ? getPendingPlacePreviews({ ...filters }).catch(() => null) : [],
     isMap ? getPlacesForMap(filters).catch(() => null) : [],
     userPromise,
-    isMap ? null : cookies(),
   ])
-  const { valid: isAdmin } = cookieStore
-    ? await verifyAdminSessionToken(cookieStore.get(ADMIN_COOKIE_NAME)?.value)
-    : { valid: false }
 
   return (
     <ExploreViewSwitcher
       key={viewMode + '-' + (selectedSlug ?? '')}
       places={places ?? []}
+      pending={pending ?? []}
       mapPins={mapPins ?? []}
-      failed={places === null || mapPins === null}
+      mapboxToken={isMap ? getMapboxPublicToken() : undefined}
+      failed={mapPins === null || (places === null && (!showPending || pending === null)) || (pending === null && !showVerified)}
+      partialFailure={showVerified && showPending && (places === null || pending === null)}
       currentUserId={user?.id ?? null}
-      isAdmin={isAdmin}
       categories={categories}
       districts={districts}
       viewMode={viewMode}
@@ -143,6 +146,8 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
   const categorySlug = first(params.category) || undefined
   const districtSlug = first(params.district) || undefined
   const sort = SORT_OPTIONS.find(({ value }) => value === first(params.sort))?.value ?? 'newest'
+  const statusParam = first(params.status)
+  const verification = statusParam === 'verified' || statusParam === 'pending' ? statusParam : 'all'
   const viewMode = first(params.view) === 'map' ? 'map' : 'grid'
   const selectedSlug = first(params.place)
   const urlParams = new URLSearchParams()
@@ -150,10 +155,11 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
   if (categorySlug) urlParams.set('category', categorySlug)
   if (districtSlug) urlParams.set('district', districtSlug)
   if (sort !== 'newest') urlParams.set('sort', sort)
+  if (verification !== 'all') urlParams.set('status', verification)
   if (viewMode === 'map') urlParams.set('view', 'map')
   if (selectedSlug) urlParams.set('place', selectedSlug)
 
-  const hasActiveFilters = Boolean(search || categorySlug || districtSlug || sort !== 'newest')
+  const hasActiveFilters = Boolean(search || categorySlug || districtSlug || sort !== 'newest' || (viewMode === 'grid' && verification !== 'all'))
   const activeFilters = [
     { key: 'search', label: search, name: 'search term' },
     { key: 'category', label: categories.find((category) => category.slug === categorySlug)?.name ?? categorySlug, name: 'category filter' },
@@ -175,6 +181,7 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
         aria-label="Search and filter places"
       >
         {viewMode === 'map' && <input type="hidden" name="view" value="map" />}
+        {verification !== 'all' && <input type="hidden" name="status" value={verification} />}
         <label className={labelClass}>
           Search places
           <span className="relative mt-1.5 block">
@@ -253,12 +260,22 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
       )}
 
       <div id="explore-results" className="scroll-mt-24">
+        {viewMode === 'grid' && (
+          <div className="mb-5">
+            <VerificationFilters value={verification} links={{
+              all: exploreHref(urlParams, { status: undefined }),
+              verified: exploreHref(urlParams, { status: 'verified' }),
+              pending: exploreHref(urlParams, { status: 'pending' }),
+            }} />
+          </div>
+        )}
         <Suspense key={"results-" + urlParams.toString()} fallback={<PlacesGridSkeleton />}>
           <PlacesResults
             search={search}
             categorySlug={categorySlug}
             districtSlug={districtSlug}
             sort={sort}
+            verification={verification}
             categories={categories}
             districts={districts}
             viewMode={viewMode}

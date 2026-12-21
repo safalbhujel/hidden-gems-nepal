@@ -1,8 +1,9 @@
 'use server';
 
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { redirect } from 'next/navigation';
+import { z } from 'zod';
+import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
 import { validateEmailDomain } from '@/lib/utils/block-burner-emails';
 
 export interface AuthActionResult {
@@ -12,60 +13,44 @@ export interface AuthActionResult {
   message?: string;
 }
 
-// 1. Login Action
+const passwordLogin = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  password: z.string().min(1).max(1024),
+});
+
 export async function login(formData: FormData) {
+  const credentials = passwordLogin.safeParse({ email: formData.get('email'), password: formData.get('password') });
+  if (!credentials.success) return { error: 'Enter a valid email and password.' };
+
   const supabase = await createSupabaseServerClient();
-
-  const { error } = await supabase.auth.signInWithPassword({
-    email: formData.get('email') as string,
-    password: formData.get('password') as string,
-  });
-
-  if (error) {
-    return { error: error.message };
+  const { data, error } = await supabase.auth.signInWithPassword(credentials.data);
+  if (error || !data.user) {
+    return { error: error?.status === 429 ? 'Too many sign-in attempts. Try again later.' : 'Sign-in failed. Check your email and password.' };
   }
 
-  // Check if user has already set a username
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = data.user;
+  const { data: profile } = await supabase.from('profiles').select('username, avatar_url').eq('id', user.id).maybeSingle();
+  const metadataName = user.user_metadata?.username;
+  const handle = profile?.username || (typeof metadataName === 'string' ? metadataName : null);
+  const username = handle || credentials.data.email.split('@')[0];
+  const { avatarUrl } = resolveUserAvatar(profile?.avatar_url, getGoogleAvatar(user));
 
-  const rawRedirectTo = formData.get('redirectedFrom') as string | null;
-  const isCustomDest =
-    rawRedirectTo &&
-    rawRedirectTo.startsWith('/') &&
-    !rawRedirectTo.startsWith('//') &&
-    rawRedirectTo !== '/' &&
-    rawRedirectTo !== '/login' &&
-    rawRedirectTo !== '/signup';
-
-  let username = user?.user_metadata?.username || user?.email?.split('@')[0] || '';
-
-  if (user) {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('username')
-      .eq('id', user.id)
-      .maybeSingle();
-
-    if (profile?.username) {
-      username = profile.username;
-    }
-
-    const hasUsername = Boolean(profile?.username || user.user_metadata?.username);
-    if (!hasUsername) {
-      const pendingNext = isCustomDest ? rawRedirectTo! : '/';
-      redirect(`/choose-username?next=${encodeURIComponent(pendingNext)}`);
-    }
+  const rawNext = formData.get('redirectedFrom');
+  const base = 'https://hiddengems.invalid';
+  const target = typeof rawNext === 'string' && rawNext.startsWith('/') && URL.canParse(rawNext, base)
+    ? new URL(rawNext, base)
+    : new URL('/', base);
+  const destination = target.origin === base && !target.pathname.startsWith('//') && !['/login', '/signup'].includes(target.pathname)
+    ? target
+    : new URL('/', base);
+  const profileSummary = { username, avatarUrl };
+  if (!handle) {
+    const next = `${destination.pathname}${destination.search}${destination.hash}`;
+    return { destination: `/choose-username?next=${encodeURIComponent(next)}`, profile: profileSummary };
   }
-
-  const welcomeParam = username ? `welcome=1&user=${encodeURIComponent(username)}` : 'welcome=1';
-  const targetDestination = isCustomDest
-    ? `${rawRedirectTo}${rawRedirectTo!.includes('?') ? '&' : '?'}${welcomeParam}`
-    : `/?${welcomeParam}`;
-
-  // Redirect directly to Home page with welcome animation trigger
-  redirect(targetDestination);
+  destination.searchParams.set('welcome', '1');
+  destination.searchParams.set('user', username);
+  return { destination: `${destination.pathname}${destination.search}${destination.hash}`, profile: profileSummary };
 }
 
 // 2. Signup Action
@@ -140,14 +125,12 @@ export async function saveUsername(formData: FormData) {
     .upsert({
       id: user.id,
       username: cleanUsername,
-      email: user.email,
       full_name: user.user_metadata?.full_name || cleanUsername,
       updated_at: new Date().toISOString(),
     });
 
   if (profileError) {
     console.error('[saveUsername] Profile upsert error:', profileError);
-    // If table schema doesn't have an email column or similar, attempt direct update
     const { error: updateError } = await supabase
       .from('profiles')
       .update({
@@ -272,8 +255,7 @@ export async function sendOtpAction(formData: FormData): Promise<AuthActionResul
 /**
  * 7b. Send Signup OTP Action:
  * - Validates email, blocks disposable burner domains.
- * - Enforces unique email: checks profiles table AND auth.users.
- *   If registered: returns "This email is already registered. Please sign in with your password or use forgot password."
+ * - Uses Supabase Auth to issue the code and enforce email uniqueness.
  * - Validates username and checks uniqueness.
  * - Validates password length (>= 6) and matching confirmation.
  * - Dispatches 6-digit OTP from Supabase.
@@ -312,63 +294,12 @@ export async function sendSignupOtpAction(formData: FormData): Promise<AuthActio
     }
   }
 
-  // Enforce one account per email & check handle uniqueness using privileged admin
-  try {
-    const admin = createSupabaseAdminClient();
-
-    // 1. Check profiles table for duplicate email
-    const { data: existingProfile } = await admin
-      .from('profiles')
-      .select('id, email')
-      .ilike('email', sanitizedEmail)
-      .maybeSingle();
-
-    if (existingProfile) {
-      return {
-        error:
-          'This email is already registered. Please sign in with your password or use forgot password.',
-      };
-    }
-
-    // 2. Check auth.users directly via admin API
-    try {
-      const { data: usersData } = await admin.auth.admin.listUsers({
-        page: 1,
-        perPage: 1000,
-      });
-      const authUser = usersData?.users?.find(
-        (u) => u.email?.toLowerCase() === sanitizedEmail.toLowerCase()
-      );
-      if (authUser) {
-        return {
-          error:
-            'This email is already registered. Please sign in with your password or use forgot password.',
-        };
-      }
-    } catch (listErr) {
-      console.warn('[sendSignupOtpAction] admin.listUsers notice:', listErr);
-    }
-
-    // 3. Check username uniqueness in profiles
-    if (rawUsername) {
-      const cleanUsername = rawUsername.trim().toLowerCase().replace(/^@/, '');
-      const { data: existingUsername } = await admin
-        .from('profiles')
-        .select('id')
-        .ilike('username', cleanUsername)
-        .maybeSingle();
-
-      if (existingUsername) {
-        return {
-          error: `This explorer handle (@${cleanUsername}) is already taken. Please choose another.`,
-        };
-      }
-    }
-  } catch (err) {
-    console.warn('[sendSignupOtpAction] Uniqueness check warning:', err);
-  }
-
   const supabase = await createSupabaseServerClient();
+  if (rawUsername) {
+    const cleanUsername = rawUsername.trim().toLowerCase().replace(/^@/, '');
+    const { data: existingUsername } = await supabase.from('profiles').select('id').eq('username', cleanUsername).maybeSingle();
+    if (existingUsername) return { error: `This explorer handle (@${cleanUsername}) is already taken. Please choose another.` };
+  }
   const { error } = await supabase.auth.signInWithOtp({
     email: sanitizedEmail,
     options: {
@@ -472,7 +403,6 @@ export async function verifyAndCompleteSignupAction(formData: FormData): Promise
   const { error: profileError } = await supabase.from('profiles').upsert({
     id: user.id,
     username: cleanUsername,
-    email: user.email || email,
     full_name: fullName || cleanUsername,
     updated_at: new Date().toISOString(),
   });
@@ -590,11 +520,10 @@ export async function completeSignupAction(formData: FormData): Promise<AuthActi
     return { error: authError.message };
   }
 
-  // 2. Upsert profile with clean unique username and email
+  // 2. Upsert the public profile
   const { error: profileError } = await supabase.from('profiles').upsert({
     id: user.id,
     username: cleanUsername,
-    email: user.email,
     full_name: cleanUsername,
     updated_at: new Date().toISOString(),
   });

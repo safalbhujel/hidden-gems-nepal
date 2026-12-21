@@ -1,27 +1,27 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { cookies, headers } from 'next/headers'
+import { headers } from 'next/headers'
 import {
   MapPin,
   Star,
   Lock,
   ArrowLeft,
   Tag as TagIcon,
-  CheckCircle2,
   Clock,
   Map as MapIcon,
 } from 'lucide-react'
 import type { Metadata } from 'next'
 import { getPlaceBySlug, getCategories, getDistricts } from '@/lib/queries/places'
 import { getSafeServerUser } from '@/lib/supabase/server'
-import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin/auth-edge'
 import { PlaceGallery } from '@/components/places/PlaceGallery'
 import { CopyPlaceLink } from '@/components/places/CopyPlaceLink'
 import { PlaceMetadata } from '@/components/places/PlaceMetadata'
 import { PlaceSocialMediaSources } from '@/components/places/PlaceSocialMediaSources'
 import { PlaceEditTrigger } from '@/components/places/PlaceEditTrigger'
 import { PlaceLocationMap } from '@/components/places/PlaceLocationMap'
+import { getMapboxPublicToken } from '@/lib/maps/server'
 import { PlaceReviewsSection } from '@/components/places/PlaceReviewsSection'
+import { VerificationBadge } from '@/components/places/PlaceVerification'
 import { HeartReactButton, SaveBookmarkButton } from '@/components/places/PlaceActionButtons'
 import { GoogleMapsIcon } from '@/components/places/GoogleMapsIcon'
 import { CategoryIcon } from '@/components/icons/CategoryIcon'
@@ -100,11 +100,8 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
   const placePath = `/places/${encodeURIComponent(place.slug)}`
   const shareUrl = host ? `${protocol}://${host}${placePath}` : placePath
 
-  const cookieStore = await cookies()
-  const adminCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value
-  const { valid: isAdmin } = await verifyAdminSessionToken(adminCookie)
   const isAuthor = Boolean(user && place.submitted_by === user.id)
-  const canEdit = isAuthor || isAdmin
+  const canEdit = isAuthor
 
   const [categories, districts] = canEdit
     ? await Promise.all([getCategories(), getDistricts()])
@@ -145,7 +142,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
             Back to Explore
           </Link>
 
-          <div className="flex items-center gap-2">
+          {isApproved && <div className="flex items-center gap-2">
             <HeartReactButton
               placeId={place.id}
               placeSlug={place.slug}
@@ -163,7 +160,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
               size="sm"
               showLabel
             />
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -193,18 +190,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 flex-wrap">
-                  {isApproved && (
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-3 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                      <span>Verified Place</span>
-                    </div>
-                  )}
-                  {isPending && (
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 px-3 py-1 text-xs font-bold text-amber-600 dark:text-amber-400">
-                      <Clock className="h-3.5 w-3.5 text-amber-500" />
-                      <span>New Community Spot</span>
-                    </div>
-                  )}
+                  {(isApproved || isPending) && <VerificationBadge pending={isPending} />}
                 </div>
 
                 {canEdit && (
@@ -212,7 +198,6 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                     place={place}
                     categories={categories}
                     districts={districts}
-                    isAdmin={isAdmin}
                   />
                 )}
               </div>
@@ -262,7 +247,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
 
               {/* Rating + Hidden Score + Heart React */}
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                {hasRating ? (
+                {isApproved && (hasRating ? (
                   <div className="flex items-center gap-2">
                     <StarRating rating={place.average_rating} />
                     <span className="font-bold text-lg tabular-nums">
@@ -275,14 +260,14 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                   </div>
                 ) : (
                   <span className="text-sm text-muted-foreground italic">No ratings yet</span>
-                )}
+                ))}
 
                 <div className="flex items-center gap-1.5 bg-primary/8 border border-primary/20 px-3 py-1.5 rounded-full text-sm font-semibold text-primary-ink">
                   <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{place.hidden_score} Hidden Score</span>
                 </div>
 
-                <HeartReactButton
+                {isApproved && <HeartReactButton
                   placeId={place.id}
                   placeSlug={place.slug}
                   initialCount={place.heart_count ?? 0}
@@ -290,7 +275,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                   userId={user?.id ?? null}
                   size="sm"
                   showLabel
-                />
+                />}
               </div>
 
               {/* Tags */}
@@ -357,6 +342,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
 
             {/* Live Pinned Location Map & Google Maps Directions */}
             <PlaceLocationMap
+              mapboxToken={getMapboxPublicToken()}
               placeName={place.name}
               placeSlug={place.slug}
               latitude={place.latitude}
@@ -365,18 +351,19 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
               landmarkText={place.map_url}
             />
 
-            <Separator />
-
-            {/* Live Ratings & Comments */}
-            <PlaceReviewsSection
-              placeId={place.id}
-              placeSlug={place.slug}
-              initialReviews={place.reviews}
-              initialAverageRating={place.average_rating}
-              initialReviewCount={place.review_count}
-              currentUserId={user?.id ?? null}
-              isAdmin={isAdmin}
-            />
+            {isApproved && (
+              <>
+                <Separator />
+                <PlaceReviewsSection
+                  placeId={place.id}
+                  placeSlug={place.slug}
+                  initialReviews={place.reviews}
+                  initialAverageRating={place.average_rating}
+                  initialReviewCount={place.review_count}
+                  currentUserId={user?.id ?? null}
+                />
+              </>
+            )}
           </div>
 
           {/* ═══════════════════════════════════════════════════════
@@ -384,7 +371,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
           ═══════════════════════════════════════════════════════ */}
           <aside className="space-y-4 lg:sticky lg:top-28 lg:self-start" aria-label="Place actions">
             {/* React & Save Card */}
-            <div className="p-5 rounded-2xl border border-border bg-card space-y-3">
+            {isApproved && <div className="p-5 rounded-2xl border border-border bg-card space-y-3">
               <h3 className="font-bold text-base">React &amp; Save</h3>
               <div className="grid grid-cols-2 gap-2.5">
                 <HeartReactButton
@@ -408,7 +395,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                   className="w-full"
                 />
               </div>
-            </div>
+            </div>}
 
             {/* Map & Directions Sidebar Card */}
             <div className="p-5 rounded-2xl border border-border bg-card space-y-3">

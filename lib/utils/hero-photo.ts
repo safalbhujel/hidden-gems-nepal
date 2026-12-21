@@ -1,29 +1,81 @@
-export const HERO_STORAGE_PREFIX = '/storage/v1/object/public/place-images/'
+export const PHOTO_LICENSES = {
+  'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/',
+  'CC BY-SA 4.0': 'https://creativecommons.org/licenses/by-sa/4.0/',
+} as const
 
-export function getHeroStoragePhoto(src: string): URL | null {
-  const storage = process.env.NEXT_PUBLIC_SUPABASE_URL
-  if (!storage || !URL.canParse(storage) || !URL.canParse(src, storage)) return null
+export interface HeroFrame {
+  src: string
+  enhancedSrc?: string
+  name: string
+  district?: string
+  slug?: string
+  credit?: {
+    author: string
+    source: string
+    license: keyof typeof PHOTO_LICENSES
+  }
+}
 
-  const origin = new URL(storage).origin
-  const photo = new URL(src, origin)
-  if (
-    photo.origin !== origin ||
-    photo.username || photo.password || photo.search || photo.hash ||
-    !photo.pathname.startsWith(HERO_STORAGE_PREFIX) ||
-    photo.pathname.length === HERO_STORAGE_PREFIX.length ||
-    /%(?:2f|5c|25)/i.test(photo.pathname)
-  ) return null
+export interface HeroSlide extends HeroFrame {
+  slug: string
+}
 
-  return photo
+export const HERO_DEMO_PHOTOS: readonly [HeroFrame, ...HeroFrame[]] = [
+  {
+    src: '/hero/gokyo-lakes.webp',
+    name: 'Gokyo Lakes',
+    district: 'Solukhumbu',
+    credit: {
+      author: 'Vyacheslav Argenberg',
+      source: 'https://commons.wikimedia.org/wiki/File:Gokyo_Ri_summit,_Gokyo_Lake,_Nepal,_Himalayas.jpg',
+      license: 'CC BY 4.0',
+    },
+  },
+  {
+    src: '/hero/kanyam-tea-gardens.webp',
+    name: 'Kanyam Tea Gardens',
+    district: 'Ilam',
+    credit: {
+      author: 'Hari gurung77',
+      source: 'https://commons.wikimedia.org/wiki/File:Tea_garden_views.jpg',
+      license: 'CC BY-SA 4.0',
+    },
+  },
+  {
+    src: '/hero/dhakmar.webp',
+    name: 'Dhakmar',
+    district: 'Mustang',
+    credit: {
+      author: 'Nir gurung',
+      source: 'https://commons.wikimedia.org/wiki/File:Dhakmar_village_mustang.jpg',
+      license: 'CC BY 4.0',
+    },
+  },
+  {
+    src: '/hero/patan-durbar-square.webp',
+    name: 'Patan Durbar Square',
+    district: 'Lalitpur',
+    credit: {
+      author: 'Jeena Maharjan',
+      source: 'https://commons.wikimedia.org/wiki/File:Patan_Durbar_Square_at_dusk_-_2026.jpg',
+      license: 'CC BY-SA 4.0',
+    },
+  },
+]
+
+export function shuffleHeroSlides<T extends Pick<HeroSlide, 'src'>>(slides: readonly T[]): T[] {
+  const shuffled = [...slides]
+  for (let index = shuffled.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1))
+    const slide = shuffled[index]
+    shuffled[index] = shuffled[other]
+    shuffled[other] = slide
+  }
+  return shuffled
 }
 
 export function getEnhancedHeroPhoto(src: string): string | undefined {
   if (!URL.canParse(src)) return
-
-  const uploaded = getHeroStoragePhoto(src)
-  if (uploaded) {
-    return '/api/hero-photo/' + uploaded.pathname.slice(HERO_STORAGE_PREFIX.length)
-  }
 
   const photo = new URL(src)
   if (

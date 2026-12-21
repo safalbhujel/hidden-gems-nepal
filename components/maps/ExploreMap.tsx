@@ -14,6 +14,7 @@ import {
   Loader2,
   Mountain,
   Layers,
+  Moon,
   Satellite,
   Maximize2,
   Gem,
@@ -30,7 +31,6 @@ import {
   MAP_CONFIG,
   CAMERA_PRESETS,
   isWithinNepal,
-  setupEnhancedMap,
 } from '@/lib/constants/maps';
 import type { PlaceMapPin } from '@/lib/types/places';
 import { Button } from '@/components/ui/button';
@@ -39,9 +39,12 @@ import { GoogleMapsIcon } from '@/components/places/GoogleMapsIcon';
 import { buildGoogleMapsDirectionsUrl } from '@/lib/utils/geo';
 import { canOptimizePlaceImage } from '@/lib/utils/media';
 import { parseCoordinates } from '@/lib/services/geocoding';
+import { createMapboxMap, watchMapLoad, type MapLoadStatus } from '@/lib/maps/browser';
+import { MAP_LAYERS, useMapLayers } from '@/lib/maps/layers';
 
 interface ExploreMapProps {
   places: PlaceMapPin[];
+  mapboxToken?: string;
   className?: string;
   initialSelectedSlug?: string;
 }
@@ -54,9 +57,6 @@ const QUICK_FILTERS = [
   { label: 'Kathmandu', query: 'kathmandu' },
   { label: 'Everest Region', query: 'solukhumbu' },
 ];
-
-const MAP_STYLES = { outdoors: MAP_CONFIG.outdoorsStyle, satellite: MAP_CONFIG.satelliteStyle };
-type MapLayer = keyof typeof MAP_STYLES;
 
 function PlaceThumbnail({ place, size }: { place: PlaceMapPin; size: number }) {
   const src = place.cover_image_url?.trim();
@@ -88,6 +88,7 @@ function previewOffset(map: mapboxgl.Map): [number, number] {
 
 export function ExploreMap({
   places,
+  mapboxToken,
   className = 'h-[620px] w-full',
   initialSelectedSlug,
 }: ExploreMapProps) {
@@ -97,10 +98,7 @@ export function ExploreMap({
   const userLocationMarker = useRef<mapboxgl.Marker | null>(null);
   const previewId = useId();
   const searchPanelId = useId();
-  const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-  const [mapStatus, setMapStatus] = useState<'loading' | 'ready' | 'unavailable'>(
-    () => token && mapboxgl.supported() ? 'loading' : 'unavailable'
-  );
+  const [mapStatus, setMapStatus] = useState<MapLoadStatus>(mapboxToken ? 'loading' : 'unavailable');
 
   // Search dialogue state & refs
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
@@ -112,10 +110,8 @@ export function ExploreMap({
   const [selectedSlug, setSelectedSlug] = useState(initialSelectedSlug);
   const [isLocating, setIsLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState('');
-  const [layerMessage, setLayerMessage] = useState('');
+  const { activeLayer, requestedLayer, message: layerMessage, selectLayer, bindLayers } = useMapLayers(mapRef);
   const [activePreset, setActivePreset] = useState<keyof typeof CAMERA_PRESETS | null>(null);
-  const layerRef = useRef<MapLayer>('outdoors');
-  const [activeLayer, setActiveLayer] = useState<MapLayer>('outdoors');
 
   const activePlace = places.find((place) => place.slug === selectedSlug);
 
@@ -286,28 +282,15 @@ export function ExploreMap({
     }
   }
 
-  const handleToggleLayer = useCallback((layer: MapLayer) => {
-    const map = mapRef.current;
-    if (!map || layer === layerRef.current) return;
-    layerRef.current = layer;
-    setActiveLayer(layer);
-    setLayerMessage('');
-    map.setStyle(MAP_STYLES[layer], {
-      diff: false,
-      localFontFamily: undefined,
-      localIdeographFontFamily: 'sans-serif',
-    });
-  }, []);
-
   // Initialize Mapbox map
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (!container || !token || !mapboxgl.supported()) return;
+    if (!container || !mapboxToken) return;
 
-    const map = new mapboxgl.Map({
-      accessToken: token,
+    const map = createMapboxMap({
+      accessToken: mapboxToken,
       container,
-      style: MAP_STYLES[layerRef.current],
+      style: MAP_LAYERS[requestedLayer.current].style,
       center: NEPAL_CENTER,
       zoom: MAP_CONFIG.defaultZoom,
       minZoom: MAP_CONFIG.minZoom,
@@ -317,6 +300,11 @@ export function ExploreMap({
       bearing: MAP_CONFIG.camera.bearing,
       attributionControl: false,
     });
+    if (!map) {
+      const frame = window.requestAnimationFrame(() => setMapStatus('unavailable'));
+      return () => window.cancelAnimationFrame(frame);
+    }
+    mapRef.current = map;
 
     map.addControl(
       new mapboxgl.NavigationControl({ showCompass: true, visualizePitch: true }),
@@ -324,29 +312,8 @@ export function ExploreMap({
     );
     map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right');
 
-    const loadTimeout = window.setTimeout(() => setMapStatus('unavailable'), 20000);
-    map.once('style.load', () => {
-      window.clearTimeout(loadTimeout);
-      mapRef.current = map;
-      setMapStatus('ready');
-    });
-    map.on('style.load', () => {
-      setupEnhancedMap(map);
-    });
-    map.on('error', ({ error }) => {
-      if (!('status' in error)) return;
-      const { status } = error;
-      if (!mapRef.current && (status === 401 || status === 403)) {
-        setMapStatus('unavailable');
-        return;
-      }
-      if (layerRef.current !== 'satellite' || !('url' in error) || typeof error.url !== 'string') return;
-      const satelliteRequest = /mapbox\.satellite|satellite-streets-v12/.test(error.url);
-      if (satelliteRequest && (status === 401 || status === 403 || status === 429 || (typeof status === 'number' && status >= 500))) {
-        handleToggleLayer('outdoors');
-        setLayerMessage('Satellite imagery is temporarily unavailable. Showing Terrain.');
-      }
-    });
+    const stopWatching = watchMapLoad(map, setMapStatus);
+    const stopLayers = bindLayers(map);
 
     // Close preview card and search dropdown when clicking map canvas
     map.on('click', (e) => {
@@ -362,14 +329,15 @@ export function ExploreMap({
     });
 
     return () => {
-      window.clearTimeout(loadTimeout);
+      stopWatching();
+      stopLayers();
       userLocationMarker.current?.remove();
       userLocationMarker.current = null;
       map.remove();
       container.replaceChildren();
       mapRef.current = null;
     };
-  }, [handleSelectPlace, handleToggleLayer, token]);
+  }, [handleSelectPlace, bindLayers, mapboxToken, requestedLayer]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -820,7 +788,7 @@ export function ExploreMap({
         <div role="group" aria-label="Map layers" className="map-tools-group">
           <button
             type="button"
-            onClick={() => handleToggleLayer('outdoors')}
+            onClick={() => selectLayer('outdoors')}
             aria-pressed={activeLayer === 'outdoors'}
             title="Topographic Terrain with 3D Elevation"
             className={`map-tool-button ${
@@ -834,7 +802,7 @@ export function ExploreMap({
           </button>
           <button
             type="button"
-            onClick={() => handleToggleLayer('satellite')}
+            onClick={() => selectLayer('satellite')}
             aria-pressed={activeLayer === 'satellite'}
             title="Photorealistic Satellite Imagery"
             className={`map-tool-button ${
@@ -845,6 +813,15 @@ export function ExploreMap({
           >
             <Satellite aria-hidden="true" className="size-3.5" />
             <span>Satellite</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => selectLayer('dark')}
+            aria-pressed={activeLayer === 'dark'}
+            className={`map-tool-button ${activeLayer === 'dark' ? 'bg-foreground text-background shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            <Moon aria-hidden="true" className="size-3.5" />
+            <span>Dark map</span>
           </button>
         </div>
 

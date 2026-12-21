@@ -100,6 +100,7 @@ export interface SavedPlaceItem {
 }
 
 interface ProfileDashboardProps {
+  initialTab: 'saved' | 'submissions';
   user: {
     id: string;
     email?: string;
@@ -125,6 +126,7 @@ interface ProfileDashboardProps {
 }
 
 export function ProfileDashboard({
+  initialTab,
   user,
   profile,
   googleAvatarUrl,
@@ -136,7 +138,7 @@ export function ProfileDashboard({
   categories,
   districts,
 }: ProfileDashboardProps) {
-  const [activeTab, setActiveTab] = useState('submissions');
+  const [activeTab, setActiveTab] = useState<string>(initialTab);
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [copiedHandle, setCopiedHandle] = useState(false);
 

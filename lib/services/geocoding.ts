@@ -26,14 +26,6 @@ interface MapboxFeatureItem {
 
 const MAPBOX_GEOCODING_URL = 'https://api.mapbox.com/geocoding/v5/mapbox.places';
 
-function getToken(): string {
-  const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-  if (!token) {
-    throw new Error('NEXT_PUBLIC_MAPBOX_TOKEN is not configured in .env.local');
-  }
-  return token;
-}
-
 /**
  * Parses user-provided coordinates in decimal or DMS (Degrees, Minutes, Seconds) formats.
  * Supports:
@@ -110,6 +102,7 @@ export function parseCoordinates(input: string): { lat: number; lng: number } | 
  */
 export async function forwardGeocode(
   query: string,
+  token?: string,
   limit: number = 7
 ): Promise<GeocodingResult[]> {
   const trimmed = query.trim();
@@ -137,7 +130,7 @@ export async function forwardGeocode(
     ];
   }
 
-  const token = getToken();
+  if (!token) return [];
   const bbox = `${NEPAL_BOUNDS[0][0]},${NEPAL_BOUNDS[0][1]},${NEPAL_BOUNDS[1][0]},${NEPAL_BOUNDS[1][1]}`;
 
   const url = new URL(`${MAPBOX_GEOCODING_URL}/${encodeURIComponent(trimmed)}.json`);
@@ -181,9 +174,10 @@ export async function forwardGeocode(
  */
 export async function reverseGeocode(
   lng: number,
-  lat: number
+  lat: number,
+  token?: string
 ): Promise<GeocodingResult | null> {
-  const token = getToken();
+  if (!token) return null;
 
   const url = new URL(`${MAPBOX_GEOCODING_URL}/${lng},${lat}.json`);
   url.searchParams.set('access_token', token);

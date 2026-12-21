@@ -12,7 +12,7 @@ const questions = [
   { title: 'How do I find places in a district?', answer: <>Open <Link href="/explore">Explore</Link> and choose a district. Use the category filters or <Link href="/explore?view=map#explore-results">switch to the map</Link> to see where places are.</> },
   { title: 'Can I save places for a trip?', answer: <>Yes. <Link href="/login">Log in</Link>, open a place, and select Save. Your saved places appear on <Link href="/profile">your profile</Link>.</> },
   { title: 'How do I share a place?', answer: <>Use <Link href="/submit">Share a Place</Link> to add its name, district, photos, and any practical details. Drop a map pin if you know the exact location.</> },
-  { title: 'When will my submission appear?', answer: <>Submissions go through review before they appear among approved places. You can follow progress in the submissions section of <Link href="/profile">your profile</Link>.</> },
+  { title: 'When will my submission appear?', answer: <>A preview appears in <Link href="/explore?status=pending">Verification pending</Link>. Once verified, your place will have a full listing with photos, directions, and ratings. Follow your submission in <Link href="/profile">your profile</Link>.</> },
   { title: 'What if the directions or details are out of date?', answer: <>Email <a href={contact.mailto}>{contact.email}</a> with a link to the page and the details that need updating.</> },
 ]
 

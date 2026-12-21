@@ -10,10 +10,12 @@ import {
   Check,
   Layers,
   Satellite,
+  Moon,
   Map as MapIcon,
   Compass,
 } from 'lucide-react';
-import { MAP_CONFIG, setupEnhancedMap } from '@/lib/constants/maps';
+import { createMapboxMap, watchMapLoad, type MapLoadStatus } from '@/lib/maps/browser';
+import { MAP_LAYERS, useMapLayers } from '@/lib/maps/layers';
 import {
   buildGoogleMapsDirectionsUrl,
   buildGoogleMapsPinUrl,
@@ -23,6 +25,7 @@ import { GoogleMapsIcon } from '@/components/places/GoogleMapsIcon';
 import { useActionFeedback } from '@/components/layout/action-feedback';
 
 interface PlaceLocationMapProps {
+  mapboxToken?: string;
   placeName: string;
   placeSlug: string;
   latitude: number | null;
@@ -32,6 +35,7 @@ interface PlaceLocationMapProps {
 }
 
 export function PlaceLocationMap({
+  mapboxToken,
   placeName,
   placeSlug,
   latitude,
@@ -41,7 +45,8 @@ export function PlaceLocationMap({
 }: PlaceLocationMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
-  const [activeLayer, setActiveLayer] = useState<'satellite' | 'outdoors'>('outdoors');
+  const { activeLayer, requestedLayer, message: layerMessage, selectLayer, bindLayers } = useMapLayers(mapRef);
+  const [mapStatus, setMapStatus] = useState<MapLoadStatus>(mapboxToken ? 'loading' : 'unavailable');
   const [copiedCoords, setCopiedCoords] = useState(false);
   const report = useActionFeedback();
 
@@ -52,29 +57,29 @@ export function PlaceLocationMap({
     Number.isFinite(longitude);
 
   useEffect(() => {
-    if (!hasValidCoords || !mapContainerRef.current) return;
-    const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-    if (!token) return;
+    if (!hasValidCoords || !mapContainerRef.current || !mapboxToken) return;
 
-    mapboxgl.accessToken = token;
-
-    const map = new mapboxgl.Map({
+    const map = createMapboxMap({
+      accessToken: mapboxToken,
       container: mapContainerRef.current,
-      style: MAP_CONFIG.outdoorsStyle,
+      style: MAP_LAYERS[requestedLayer.current].style,
       center: [longitude, latitude],
       zoom: 13.8,
       pitch: 42,
       bearing: -10,
     });
+    if (!map) {
+      const frame = window.requestAnimationFrame(() => setMapStatus('unavailable'));
+      return () => window.cancelAnimationFrame(frame);
+    }
+    const stopWatching = watchMapLoad(map, setMapStatus);
 
     map.addControl(
       new mapboxgl.NavigationControl({ showCompass: true, visualizePitch: true }),
       'top-right'
     );
 
-    map.on('style.load', () => {
-      setupEnhancedMap(map);
-    });
+    const stopLayers = bindLayers(map);
 
     const el = document.createElement('div');
     el.innerHTML = `
@@ -95,19 +100,13 @@ export function PlaceLocationMap({
     mapRef.current = map;
 
     return () => {
+      stopWatching();
+      stopLayers();
       marker.remove();
       map.remove();
       mapRef.current = null;
     };
-  }, [hasValidCoords, latitude, longitude, placeName]);
-
-  const handleToggleLayer = (layer: 'satellite' | 'outdoors') => {
-    if (!mapRef.current || layer === activeLayer) return;
-    setActiveLayer(layer);
-    mapRef.current.setStyle(
-      layer === 'satellite' ? MAP_CONFIG.satelliteStyle : MAP_CONFIG.outdoorsStyle
-    );
-  };
+  }, [hasValidCoords, latitude, longitude, placeName, mapboxToken, bindLayers, requestedLayer]);
 
   const handleCopyCoords = async () => {
     if (!hasValidCoords) return;
@@ -159,35 +158,28 @@ export function PlaceLocationMap({
       {/* Live Mapbox Preview */}
       {hasValidCoords ? (
         <div className="relative h-[300px] sm:h-[340px] w-full overflow-hidden rounded-2xl border border-border bg-muted/30">
-          <div ref={mapContainerRef} className="h-full w-full" />
+          <div ref={mapContainerRef} inert={mapStatus !== 'ready'} className="h-full w-full" />
+          {mapStatus !== 'ready' && (
+            <div className="absolute inset-0 grid place-items-center bg-muted p-6 text-center text-sm text-muted-foreground" role="status">
+              {mapStatus === 'loading' ? 'Loading terrain map…' : 'The map is unavailable. Use the coordinates or directions below.'}
+            </div>
+          )}
 
           {/* Layer Switcher */}
-          <div className="absolute bottom-3 left-3 z-20 flex items-center rounded-xl border border-border/80 bg-background/95 p-1 shadow-md backdrop-blur-md">
-            <button
-              type="button"
-              onClick={() => handleToggleLayer('satellite')}
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                activeLayer === 'satellite'
-                  ? 'bg-foreground text-background'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Satellite className="h-3.5 w-3.5" />
-              <span>Satellite</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleToggleLayer('outdoors')}
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                activeLayer === 'outdoors'
-                  ? 'bg-foreground text-background'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Layers className="h-3.5 w-3.5" />
-              <span>Terrain</span>
-            </button>
-          </div>
+          {mapStatus === 'ready' && (
+            <>
+              {layerMessage && <p role="status" className="absolute bottom-15 left-3 right-12 z-20 w-fit max-w-[calc(100%-3.75rem)] rounded-lg border bg-card px-3 py-2 text-xs">{layerMessage}</p>}
+              <div role="group" aria-label="Map layers" className="absolute bottom-3 left-3 z-20 flex items-center rounded-xl border border-border/80 bg-background/95 p-1 shadow-md backdrop-blur-md">
+                {([['outdoors', Layers], ['satellite', Satellite], ['dark', Moon]] as const).map(([layer, Icon]) => (
+                  <button key={layer} type="button" onClick={() => selectLayer(layer)} aria-pressed={activeLayer === layer}
+                    className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${activeLayer === layer ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'}`}>
+                    <Icon aria-hidden="true" className="size-3.5" />
+                    <span>{MAP_LAYERS[layer].label}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       ) : (
         <div className="flex min-h-40 items-center justify-center rounded-2xl border bg-muted/40 p-6">

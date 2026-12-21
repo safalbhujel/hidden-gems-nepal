@@ -66,15 +66,28 @@ export const MAP_CONFIG = {
   },
 } as const;
 
-// Terrain source configuration
+const TERRAIN_TILESET = 'mapbox.mapbox-terrain-dem-v1';
+const unavailableElevation = new WeakSet<mapboxgl.Map>();
+
 export const TERRAIN_SOURCES = {
   'mapbox-dem': {
     type: 'raster-dem' as const,
-    url: 'mapbox://mapbox.terrain-rgb',
+    url: `mapbox://${TERRAIN_TILESET}`,
     tileSize: 512,
-    maxzoom: 15,
+    maxzoom: 14,
   },
 } as const;
+
+export function recoverFromElevationError(map: mapboxgl.Map, url: string, status: number) {
+  const unavailable = [401, 403, 404, 429].includes(status) || status >= 500;
+  if (!unavailable || !url.includes(TERRAIN_TILESET)) return false;
+  if (!unavailableElevation.has(map)) {
+    unavailableElevation.add(map);
+    if (map.getTerrain()?.source === MAP_CONFIG.terrain.source) map.setTerrain(null);
+    if (map.getSource(MAP_CONFIG.terrain.source)) map.removeSource(MAP_CONFIG.terrain.source);
+  }
+  return true;
+}
 
 // Helper to check if coordinates are within Nepal
 export function isWithinNepal(lng: number, lat: number): boolean {
@@ -112,16 +125,14 @@ export const CAMERA_PRESETS = {
  * Injects 3D terrain, atmospheric depth, lighting, and Nepal sovereign boundary
  */
 export function setupEnhancedMap(map: mapboxgl.Map) {
-  // 1. Add Digital Elevation Model source
-  if (!map.getSource('mapbox-dem')) {
-    map.addSource('mapbox-dem', TERRAIN_SOURCES['mapbox-dem']);
-  }
-
-  // 2. Enable 3D Terrain
-  try {
-    map.setTerrain({ source: 'mapbox-dem', exaggeration: MAP_CONFIG.terrain.exaggeration });
-  } catch (e) {
-    console.warn('[Mapbox] Terrain setup note:', e);
+  if (!unavailableElevation.has(map)) {
+    const { source, exaggeration } = MAP_CONFIG.terrain;
+    if (!map.getSource(source)) map.addSource(source, TERRAIN_SOURCES[source]);
+    try {
+      map.setTerrain({ source, exaggeration });
+    } catch (e) {
+      console.warn('[Mapbox] Terrain setup note:', e);
+    }
   }
 
   // 3. Set atmospheric depth fog

@@ -1,0 +1,35 @@
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { getEnhancedHeroPhoto, HERO_DEMO_PHOTOS, type HeroSlide } from '@/lib/utils/hero-photo'
+import { placeMediaUrl } from '@/lib/utils/place-media'
+
+const PHOTO_CANDIDATES = 24
+const MAX_HERO_SLIDES = 12
+
+export async function getHeroSlides(signal?: AbortSignal): Promise<HeroSlide[]> {
+  const query = createSupabaseAdminClient()
+    .from('places')
+    .select('id, name, slug, districts(name), place_images(image_url, sort_order)')
+    .eq('status', 'APPROVED')
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(PHOTO_CANDIDATES)
+
+  const { data, error } = await (signal ? query.abortSignal(signal) : query)
+  if (error) throw new Error('Could not load featured destination photos', { cause: error })
+
+  const seen = new Set(HERO_DEMO_PHOTOS.map(({ src }) => src))
+  const slides: HeroSlide[] = []
+  for (const place of data ?? []) {
+    const src = place.place_images
+      ?.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+      .map(({ image_url }) => image_url?.trim())
+      .find((url) => url && !seen.has(url) && (/^https?:\/\//i.test(url) || /^\/(?![\/\\])/.test(url)))
+    if (!src) continue
+
+    const district = Array.isArray(place.districts) ? place.districts[0] : place.districts
+    slides.push({ src: placeMediaUrl(place.id, src), enhancedSrc: getEnhancedHeroPhoto(src), name: place.name, district: district?.name, slug: place.slug })
+    seen.add(src)
+    if (slides.length === MAX_HERO_SLIDES) break
+  }
+  return slides
+}

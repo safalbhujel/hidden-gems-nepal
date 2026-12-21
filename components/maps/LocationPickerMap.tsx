@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { useActionFeedback } from '@/components/layout/action-feedback';
+import { createMapboxMap, watchMapLoad, type MapLoadStatus } from '@/lib/maps/browser';
+import { MAP_LAYERS, useMapLayers } from '@/lib/maps/layers';
 import {
   Search,
   Navigation,
@@ -34,7 +36,6 @@ import {
   NEPAL_CENTER,
   MAP_CONFIG,
   isWithinNepal,
-  setupEnhancedMap,
 } from '@/lib/constants/maps';
 import {
   forwardGeocode,
@@ -55,20 +56,12 @@ export interface LocationDetails {
 }
 
 interface LocationPickerMapProps {
+  mapboxToken?: string;
   value?: Coordinates;
   onChange?: (coords: Coordinates | undefined) => void;
   onLocationDetails?: (details: LocationDetails) => void;
   className?: string;
 }
-
-const MAP_LAYER_STYLES = {
-  outdoors: MAP_CONFIG.outdoorsStyle,
-  satellite: MAP_CONFIG.satelliteStyle,
-  dark: MAP_CONFIG.darkStyle,
-};
-
-type MapLayer = keyof typeof MAP_LAYER_STYLES;
-const DEFAULT_MAP_LAYER: MapLayer = 'outdoors';
 
 const POPULAR_REGIONS = [
   { name: 'Kathmandu', coordinates: [85.32486, 27.712728] as [number, number] },
@@ -82,6 +75,7 @@ const POPULAR_REGIONS = [
 ];
 
 export function LocationPickerMap({
+  mapboxToken,
   value,
   onChange,
   onLocationDetails,
@@ -116,7 +110,8 @@ export function LocationPickerMap({
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
-  const [activeLayer, setActiveLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
+  const { activeLayer, requestedLayer, message: layerMessage, selectLayer, bindLayers } = useMapLayers(mapRef);
+  const [mapStatus, setMapStatus] = useState<MapLoadStatus>(mapboxToken ? 'loading' : 'unavailable');
 
   const [isLocating, setIsLocating] = useState(false);
   const [locationStatus, setLocationStatus] = useState<string | null>(null);
@@ -134,7 +129,7 @@ export function LocationPickerMap({
   const handleReverseGeocode = useCallback(async (lng: number, lat: number) => {
     const revision = ++reverseGeocodeRevision.current;
     try {
-      const result = await reverseGeocode(lng, lat);
+      const result = await reverseGeocode(lng, lat, mapboxToken);
       if (result && revision === reverseGeocodeRevision.current) {
         setCurrentAddress(result.placeName);
         onLocationDetailsRef.current?.({
@@ -146,7 +141,7 @@ export function LocationPickerMap({
     } catch (e) {
       console.error('[LocationPicker] Reverse geocode error:', e);
     }
-  }, []);
+  }, [mapboxToken]);
 
   const invalidateReverseGeocode = useCallback(() => {
     reverseGeocodeRevision.current++;
@@ -208,21 +203,17 @@ export function LocationPickerMap({
 
   // Initialize Mapbox instance
   useEffect(() => {
-    if (!mapContainerRef.current) return;
-
-    const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-    if (!token) return;
-
-    mapboxgl.accessToken = token;
+    if (!mapContainerRef.current || !mapboxToken) return;
 
     // Kathmandu coordinates matching design reference
     const initialPosition = positionRef.current;
     const initialLng = initialPosition?.lng ?? 85.32486;
     const initialLat = initialPosition?.lat ?? 27.712728;
 
-    const map = new mapboxgl.Map({
+    const map = createMapboxMap({
+      accessToken: mapboxToken,
       container: mapContainerRef.current,
-      style: MAP_LAYER_STYLES[DEFAULT_MAP_LAYER],
+      style: MAP_LAYERS[requestedLayer.current].style,
       center: [initialLng, initialLat],
       zoom: initialPosition ? 13.5 : 12,
       minZoom: MAP_CONFIG.minZoom,
@@ -232,12 +223,15 @@ export function LocationPickerMap({
       bearing: MAP_CONFIG.camera.bearing,
       attributionControl: false,
     });
+    if (!map) {
+      const frame = window.requestAnimationFrame(() => setMapStatus('unavailable'));
+      return () => window.cancelAnimationFrame(frame);
+    }
 
     map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right');
+    const stopWatching = watchMapLoad(map, setMapStatus);
 
-    map.on('style.load', () => {
-      setupEnhancedMap(map);
-    });
+    const stopLayers = bindLayers(map);
 
     map.on('load', () => {
       mapRef.current = map;
@@ -339,13 +333,15 @@ export function LocationPickerMap({
     });
 
     return () => {
+      stopWatching();
+      stopLayers();
       invalidateReverseGeocode();
       markerRef.current?.remove();
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
     };
-  }, [setPosition, handleReverseGeocode, invalidateReverseGeocode]);
+  }, [setPosition, handleReverseGeocode, invalidateReverseGeocode, mapboxToken, bindLayers, requestedLayer]);
 
   // Sync external value changes
   useEffect(() => {
@@ -473,7 +469,7 @@ export function LocationPickerMap({
     let current = true;
     const timer = setTimeout(async () => {
       setIsSearching(true);
-      const results = await forwardGeocode(trimmed, 7);
+      const results = await forwardGeocode(trimmed, mapboxToken);
       if (!current) return;
       setSearchResults(results);
       setIsSearching(false);
@@ -483,7 +479,7 @@ export function LocationPickerMap({
       current = false;
       clearTimeout(timer);
     };
-  }, [searchQuery]);
+  }, [searchQuery, mapboxToken]);
 
   // Select popular region chip
   const handleSelectPopularRegion = (region: (typeof POPULAR_REGIONS)[number]) => {
@@ -529,12 +525,6 @@ export function LocationPickerMap({
         maximumAge: 0,
       }
     );
-  };
-
-  const handleToggleLayer = (layer: MapLayer) => {
-    if (!mapRef.current || layer === activeLayer) return;
-    setActiveLayer(layer);
-    mapRef.current.setStyle(MAP_LAYER_STYLES[layer]);
   };
 
   // Copy coordinates helper
@@ -1044,7 +1034,12 @@ export function LocationPickerMap({
         </div>
 
         {/* Map Canvas */}
-        <div ref={mapContainerRef} className="h-full w-full" />
+        <div ref={mapContainerRef} inert={mapStatus !== 'ready'} className="h-full w-full" />
+        {mapStatus !== 'ready' && (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center p-8 text-center text-sm text-zinc-200" role="status">
+            {mapStatus === 'loading' ? 'Loading terrain map…' : 'The map is unavailable. Paste latitude and longitude in the search box to pin your spot.'}
+          </div>
+        )}
 
         {/* Status Alert if any */}
         {locationStatus && (
@@ -1067,12 +1062,13 @@ export function LocationPickerMap({
       </div>
 
         {/* Map styles and location actions */}
+        {layerMessage && mapStatus === 'ready' && <p role="status" className="text-xs text-zinc-300">{layerMessage}</p>}
         <div className="flex flex-wrap items-center gap-2">
           {/* Segmented Map Styles Pill */}
-          <div className="flex items-center h-10 rounded-full border border-zinc-700/70 bg-zinc-950/85 backdrop-blur-xl p-1 shadow-lg shrink-0">
+          <div role="group" aria-label="Map layers" className="flex items-center h-10 rounded-full border border-zinc-700/70 bg-zinc-950/85 backdrop-blur-xl p-1 shadow-lg shrink-0">
             <button
               type="button"
-              onClick={() => handleToggleLayer('outdoors')}
+              onClick={() => selectLayer('outdoors')}
               aria-pressed={activeLayer === 'outdoors'}
               title="Topographic Terrain"
               className={`flex items-center gap-1.5 rounded-full h-8 px-3 text-xs font-semibold transition-all cursor-pointer ${
@@ -1086,7 +1082,7 @@ export function LocationPickerMap({
             </button>
             <button
               type="button"
-              onClick={() => handleToggleLayer('satellite')}
+              onClick={() => selectLayer('satellite')}
               aria-pressed={activeLayer === 'satellite'}
               title="Satellite Imagery"
               className={`flex items-center gap-1.5 rounded-full h-8 px-3 text-xs font-semibold transition-all cursor-pointer ${
@@ -1100,7 +1096,7 @@ export function LocationPickerMap({
             </button>
             <button
               type="button"
-              onClick={() => handleToggleLayer('dark')}
+              onClick={() => selectLayer('dark')}
               aria-pressed={activeLayer === 'dark'}
               title="Dark Navigation Map"
               className={`flex items-center gap-1.5 rounded-full h-8 px-3 text-xs font-semibold transition-all cursor-pointer ${
@@ -1110,7 +1106,7 @@ export function LocationPickerMap({
               }`}
             >
               <Map className="h-3.5 w-3.5" />
-              <span>Map</span>
+              <span>Dark map</span>
             </button>
           </div>
 
