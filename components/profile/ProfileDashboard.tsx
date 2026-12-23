@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useActionFeedback } from '@/components/layout/action-feedback';
+import { PlaceCardLocation } from '@/components/places/PlaceCardFrame';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { UserAvatar } from '@/components/ui/user-avatar';
@@ -473,7 +474,7 @@ export function ProfileDashboard({
                     key={place.id}
                     className="profile-place-card group"
                   >
-                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-muted">
+                    <div className="gem-card-media">
                       <ProfilePlacePhoto photos={photos} name={place.name} />
                       <div className="absolute top-3 start-3 z-10">
                         {isApproved ? (
@@ -493,18 +494,13 @@ export function ProfileDashboard({
                     </div>
 
                     <div className="profile-place-body">
-                      {districtName && (
-                        <p className="profile-place-location">
-                          <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-primary-ink" />
-                          <span>{districtName}</span>
-                        </p>
-                      )}
-                      <h3>{place.name}</h3>
-                      {place.description && <p className="line-clamp-2 text-sm text-muted-foreground">{place.description}</p>}
+                      <div className="gem-card-location"><PlaceCardLocation district={districtName} /></div>
+                      <h3 className="gem-card-title line-clamp-2">{place.name}</h3>
+                      <p className="gem-card-summary line-clamp-2">{place.description}</p>
 
-                      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                      <div className="mt-auto flex items-center justify-between gap-2 border-t pt-3">
                         <span className="text-xs text-muted-foreground">Score {place.hidden_score}</span>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-2">
                           {(isApproved || isUnderReview) && (
                             <Link
                               href={`/places/${place.slug}`}
@@ -582,7 +578,7 @@ export function ProfileDashboard({
                     href={`/places/${place.slug}`}
                     className="profile-place-card group"
                   >
-                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-muted">
+                    <div className="gem-card-media">
                       <ProfilePlacePhoto photos={photos} name={place.name} />
                       {Boolean(place.average_rating && place.average_rating > 0) && (
                         <span className="profile-photo-label absolute top-3 end-3 z-10">
@@ -593,14 +589,9 @@ export function ProfileDashboard({
                     </div>
 
                     <div className="profile-place-body">
-                      {districtName && (
-                        <p className="profile-place-location">
-                          <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-primary-ink" />
-                          <span>{districtName}</span>
-                        </p>
-                      )}
-                      <h3 className="transition-colors group-hover:text-primary-ink">{place.name}</h3>
-                      {place.description && <p className="line-clamp-2 text-sm text-muted-foreground">{place.description}</p>}
+                      <div className="gem-card-location"><PlaceCardLocation district={districtName} /></div>
+                      <h3 className="gem-card-title line-clamp-2 transition-colors group-hover:text-primary-ink">{place.name}</h3>
+                      <p className="gem-card-summary line-clamp-2">{place.description}</p>
                     </div>
                   </Link>
                 );

@@ -11,6 +11,7 @@ import {
 import { buttonVariants } from '@/components/ui/button'
 import { SmartSearchBar } from '@/components/search/SmartSearchBar'
 import { FeaturedGemsClient } from '@/components/places/FeaturedGemsClient'
+import { PlaceCardSkeleton } from '@/components/places/PlaceCard'
 import { getPlacesForCards, getCategories, getDistricts, getPendingPlacePreviews } from '@/lib/queries/places'
 import { getSafeServerUser, getServerUserProfile } from '@/lib/supabase/server'
 import { CategoryIcon } from '@/components/icons/CategoryIcon'
@@ -83,7 +84,7 @@ export default async function HomePage({ searchParams }: HomePageProps = {}) {
             <div className="home-hero-search">
               <SmartSearchBar />
               <div className="home-hero-links">
-                <Link href="/explore" className="home-map-link">
+                <Link href="/explore" className={buttonVariants({ className: 'min-h-11 gap-2 px-4' })}>
                   <Compass aria-hidden="true" className="size-4" /> Browse places
                 </Link>
                 <Link className="home-map-link" href="/explore?view=map#explore-results">
@@ -107,16 +108,22 @@ export default async function HomePage({ searchParams }: HomePageProps = {}) {
       <section className="site-shell scroll-mt-24 py-12 sm:py-16" id="trip-ideas" aria-labelledby="trip-ideas-heading">
         <h2 id="trip-ideas-heading" className="trail-heading">Where to go next</h2>
         <p className="mt-2 max-w-xl text-muted-foreground">Start with a landscape you love and see what locals have shared nearby.</p>
-        <ul className="mt-6 grid gap-4 sm:grid-cols-3">
-          {TRIP_IDEAS.map(({ title, subject, district, description, image }) => (
-            <li key={district}>
-              <Link href={`/explore?district=${district}`} className="group relative flex min-h-76 flex-col justify-end overflow-hidden rounded-2xl bg-[#29231b] p-5 text-white sm:min-h-84">
-                <Image src={image} alt="" fill sizes="(max-width: 639px) 94vw, 33vw" className="object-cover transition-transform duration-500 motion-safe:group-hover:scale-105" />
+        <ul className="home-trip-grid mt-6">
+          {TRIP_IDEAS.map(({ title, subject, district, description, image }, index) => (
+            <li key={district} className={index === 0 ? 'home-trip-feature' : undefined}>
+              <Link href={`/explore?district=${district}`} className="home-trip-link group">
+                <Image
+                  src={image}
+                  alt=""
+                  fill
+                  sizes={index === 0 ? '(max-width: 767px) 94vw, (max-width: 1280px) 54vw, 690px' : '(max-width: 639px) 94vw, (max-width: 1280px) 45vw, 525px'}
+                  className="object-cover"
+                />
                 <span className="absolute inset-0 bg-linear-to-t from-black/95 via-black/40 to-transparent" />
                 <span className="relative flex items-end justify-between gap-2">
                   <span>
                     <span className="block text-xs font-medium text-white/85">{subject}</span>
-                    <span className="mt-1 block text-xl font-semibold tracking-tight">{title}</span>
+                    <span className="home-trip-title mt-1 block font-semibold tracking-tight">{title}</span>
                     <span className="mt-1 block text-sm text-white/90">{description}</span>
                   </span>
                   <ArrowRight aria-hidden="true" className="motion-arrow size-5 shrink-0" />
@@ -200,9 +207,15 @@ async function HomeWelcome({ welcome }: { welcome: boolean }) {
 
 function HomeDiscoveryFallback() {
   return (
-    <div className="site-shell flex min-h-55 items-center justify-center border-y text-sm text-muted-foreground" role="status">
-      Loading places…
-    </div>
+    <section className="site-shell home-featured" aria-busy="true" aria-labelledby="home-featured-loading">
+      <h2 id="home-featured-loading" className="trail-heading">Community discoveries</h2>
+      <p className="sr-only" role="status">Loading places…</p>
+      <div className="gem-card-grid mt-6">
+        <PlaceCardSkeleton />
+        <div className="hidden sm:block"><PlaceCardSkeleton /></div>
+        <div className="hidden lg:block"><PlaceCardSkeleton /></div>
+      </div>
+    </section>
   )
 }
 

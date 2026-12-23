@@ -250,6 +250,15 @@
   animation: ring-burst 420ms var(--ease-ui-out) forwards;
 }
 
+@keyframes action-confirm-pulse {
+  0%, 100% { scale: 1; }
+  42% { scale: 1.08; }
+}
+
+.action-confirm-pulse {
+  animation: action-confirm-pulse 260ms var(--ease-ui-out);
+}
+
 /* Card quick details use grid rows to collapse content of variable height. */
 .gem-expand-grid {
   display: grid;

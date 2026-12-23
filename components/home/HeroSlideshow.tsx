@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } fr
 import { usePrefersReducedMotion, useSitePreference } from '@/lib/site-preferences'
 import Image, { getImageProps } from 'next/image'
 import Link from 'next/link'
-import { ArrowUpRight, MapPin } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, MapPin, Pause, Play } from 'lucide-react'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
 import { PerspectiveCard } from '@/components/ui/perspective-card'
 import { HERO_DEMO_PHOTOS, PHOTO_LICENSES, shuffleHeroSlides, type HeroFrame, type HeroSlide } from '@/lib/utils/hero-photo'
@@ -41,7 +41,7 @@ const PHOTO_MOTION: Variants = {
     opacity: 1,
     transform: REST,
     zIndex: 1,
-    transition: { duration: direction ? 0.42 : 0, ease: [0.23, 1, 0.32, 1] },
+    transition: { duration: direction ? 0.28 : 0, ease: [0.23, 1, 0.32, 1] },
   }),
   exit: (direction: Direction) => ({
     opacity: 0,
@@ -241,7 +241,12 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
     const x = event.clientX - start.x
     const y = event.clientY - start.y
     if (Math.abs(x) < SWIPE_DISTANCE || Math.abs(x) <= Math.abs(y) * 1.25) return
-    void advance(x < 0 ? 1 : -1, !reducedMotion)
+    browse(x < 0 ? 1 : -1, !reducedMotion)
+  }
+
+  function browse(direction: -1 | 1, animate: boolean) {
+    setPaused(true)
+    void advance(direction, animate)
   }
 
   return (
@@ -260,8 +265,7 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
         } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()
           if (event.target !== event.currentTarget) event.currentTarget.focus({ preventScroll: true })
-          setPaused(true)
-          void advance(event.key === 'ArrowLeft' ? -1 : 1, false)
+          browse(event.key === 'ArrowLeft' ? -1 : 1, false)
         }
       }}
     >
@@ -335,10 +339,21 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
           )}
         </div>
         {multiple && (
-          <p className="home-photo-gesture" aria-hidden="true">
-            <span className="home-photo-swipe-hint">Swipe to browse</span>
-            <span className="home-photo-drag-hint">Drag to browse</span>
-          </p>
+          <div className="home-photo-controls" role="group" aria-label="Featured photo controls">
+            <button type="button" aria-label="Previous featured photo" onClick={(event) => browse(-1, event.detail > 0 && !reducedMotion)}>
+              <ChevronLeft aria-hidden="true" className="size-5" />
+            </button>
+            {!reducedMotion && autoplay === 'on' && (
+              <button type="button" aria-label={paused ? 'Play featured photos' : 'Pause featured photos'} onClick={() => setPaused((value) => !value)}>
+                <span className="site-icon-switch" data-switched={!paused} aria-hidden="true">
+                  <Play className="size-4" /><Pause className="size-4" />
+                </span>
+              </button>
+            )}
+            <button type="button" aria-label="Next featured photo" onClick={(event) => browse(1, event.detail > 0 && !reducedMotion)}>
+              <ChevronRight aria-hidden="true" className="size-5" />
+            </button>
+          </div>
         )}
       </div>
     </div>

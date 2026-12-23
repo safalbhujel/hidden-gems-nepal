@@ -125,4 +125,17 @@ Tactile and clear. Controls should feel physical enough to tap easily on a trail
 
 ## Motion
 
-The homepage opens with a photographic camera settle and a stagger from the heading to search. The recent places marquee scrolls gently and pauses for interaction. Its cards can also be browsed manually with reduced motion enabled. Galleries keep the current frame visible while the next image loads. Drawers and controls use short transitions for changes in position and state.
+The homepage heading and description enter through a staggered mask reveal. The featured photos have visible browse and playback controls, and place galleries keep the current frame visible while the next image loads. Photo cards use gentle resistance at the ends of the touch scroll. Search expands from its button on pointer activation. Keyboard shortcuts and reduced-motion preferences keep search immediate.
+
+### Guidelines for new interactions
+
+1. **Pulse to confirm success.** Pair a subtle scale pulse (`[1, 1.08, 1]`) with a color change or checkmark so users can see that an action succeeded.
+2. **Expand the same element.** When a trigger opens a card or drawer, let it grow into the new surface so users can follow the transition. Motion's `layoutId` can connect the two states.
+3. **Crossfade icons with a blur.** For toggles such as Menu and Close, crossfade the icons with up to `blur(4px)` and a small scale change from `0.8` to `1`.
+4. **Rubber band at scroll boundaries.** Use gentle elastic resistance or a damped spring where it helps users feel the end of a scrollable area.
+5. **Reveal with masks.** Use `clip-path` or an `overflow: hidden` mask to wipe text or cards into view when direction helps establish hierarchy.
+6. **Stage the focus.** Dim and, where appropriate, slightly blur the background when a modal, dropdown, or command menu needs the user's attention.
+7. **Match motion to frequency of use.** Keep feedback for frequent interactions such as tab switching or archiving near-instant, around 100–150 ms when animated. Save expressive motion for occasional moments such as onboarding or empty states.
+8. **Apply Fitts’ Law.** Place primary actions and mobile navigation within easy thumb reach and give touch targets at least 44 × 44 CSS px.
+9. **Apply Hick’s Law.** Keep primary choices visible and group secondary actions in a disclosure or overflow menu.
+10. **Acknowledge input within 400 ms.** When a request takes longer, show an immediate pressed or pending state, a loading skeleton, or an optimistic update when the action supports it.

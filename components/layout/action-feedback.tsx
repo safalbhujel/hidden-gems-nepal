@@ -24,10 +24,12 @@ export function ActionFeedbackProvider({ children }: { children: ReactNode }) {
     if (feedback?.tone !== tone) return null
     const Icon = tone === 'error' ? AlertCircle : CheckCircle2
     return (
-      <div className="pointer-events-auto flex w-fit max-w-96 items-center gap-3 rounded-xl border bg-popover p-3 text-sm text-popover-foreground shadow-lg">
-        <Icon aria-hidden="true" className={tone === 'error' ? 'size-5 shrink-0 text-destructive' : 'size-5 shrink-0 text-emerald-600 dark:text-emerald-400'} />
+      <div className="pointer-events-auto flex w-fit max-w-96 items-center gap-2 rounded-xl border bg-popover py-1.5 pr-1.5 pl-3 text-sm text-popover-foreground shadow-lg">
+        <span className={tone === 'error' ? 'grid size-8 shrink-0 place-items-center rounded-full bg-destructive/10 text-destructive' : 'grid size-8 shrink-0 place-items-center rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'}>
+          <Icon aria-hidden="true" className="size-5" />
+        </span>
         <p className="min-w-0 wrap-anywhere">{feedback.message}</p>
-        <button type="button" aria-label="Dismiss message" onClick={() => setFeedback(null)} className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted">
+        <button type="button" aria-label="Dismiss message" onClick={() => setFeedback(null)} className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted">
           <X aria-hidden="true" className="size-4" />
         </button>
       </div>

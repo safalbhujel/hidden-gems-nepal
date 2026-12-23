@@ -2,15 +2,14 @@ import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import Form from 'next/form'
 import Link from 'next/link'
-import { Search, SlidersHorizontal, X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { getPlacesForCards, getPlacesForMap, getCategories, getDistricts, getPendingPlacePreviews } from '@/lib/queries/places'
 import { getSafeServerUser } from '@/lib/supabase/server'
 import { PlaceCardSkeleton } from '@/components/places/PlaceCard'
 import { ExploreViewSwitcher } from '@/components/places/ExploreViewSwitcher'
 import { VerificationFilters } from '@/components/places/PlaceVerification'
 import { getMapboxPublicToken } from '@/lib/maps/server'
-import { CategoryIcon } from '@/components/icons/CategoryIcon'
-import { buttonVariants } from '@/components/ui/button'
+import { ExploreFilterSubmit, ExploreViewNavigation } from '@/components/places/ExploreControls'
 import type { SortOption, Category, District, VerificationFilter } from '@/lib/types/places'
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<ExploreParams> }): Promise<Metadata> {
@@ -56,7 +55,7 @@ function exploreHref(params: URLSearchParams, updates: Record<string, string | u
 
 function PlacesGridSkeleton() {
   return (
-    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading places" role="status">
+    <div className="gem-card-grid" aria-label="Loading places" role="status">
       {Array.from({ length: 6 }, (_, index) => <PlaceCardSkeleton key={index} />)}
     </div>
   )
@@ -71,7 +70,6 @@ async function PlacesResults({
   categories,
   districts,
   viewMode,
-  gridHref,
   mapHref,
   clearHref,
   selectedSlug,
@@ -84,7 +82,6 @@ async function PlacesResults({
   categories: Category[]
   districts: District[]
   viewMode: 'grid' | 'map'
-  gridHref: string
   mapHref: string
   clearHref?: string
   selectedSlug?: string
@@ -114,7 +111,6 @@ async function PlacesResults({
       categories={categories}
       districts={districts}
       viewMode={viewMode}
-      gridHref={gridHref}
       mapHref={mapHref}
       clearHref={clearHref}
       initialSelectedSlug={selectedSlug}
@@ -219,9 +215,7 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
               {SORT_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
-          <button type="submit" className={buttonVariants({ className: 'h-11 min-w-0 gap-2 px-2 md:px-5' })}>
-            <SlidersHorizontal aria-hidden="true" className="hidden size-4 sm:block" /> Apply filters
-          </button>
+          <ExploreFilterSubmit />
         </div>
       </Form>
 
@@ -242,33 +236,17 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
         </nav>
       )}
 
-      {categories.length > 0 && !categorySlug && (
-        <div className="flex flex-wrap gap-2 px-1 pt-1 pb-2">
-          {categories.map((category) => (
-            <Link
-              key={category.id}
-              href={exploreHref(urlParams, { category: category.slug, place: undefined })}
-              scroll={false}
-              prefetch={false}
-              className="inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border bg-card px-3 text-sm font-medium transition-colors hover:border-primary hover:text-primary-ink"
-            >
-              <CategoryIcon slug={category.slug} name={category.name} className="size-4 text-primary" />
-              {category.name}
-            </Link>
-          ))}
-        </div>
-      )}
-
       <div id="explore-results" className="scroll-mt-24">
-        {viewMode === 'grid' && (
-          <div className="mb-5">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          {viewMode === 'grid' && (
             <VerificationFilters value={verification} links={{
               all: exploreHref(urlParams, { status: undefined }),
               verified: exploreHref(urlParams, { status: 'verified' }),
               pending: exploreHref(urlParams, { status: 'pending' }),
             }} />
-          </div>
-        )}
+          )}
+          <div className="ml-auto"><ExploreViewNavigation viewMode={viewMode} gridHref={gridHref} mapHref={mapHref} /></div>
+        </div>
         <Suspense key={"results-" + urlParams.toString()} fallback={<PlacesGridSkeleton />}>
           <PlacesResults
             search={search}
@@ -279,7 +257,6 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
             categories={categories}
             districts={districts}
             viewMode={viewMode}
-            gridHref={gridHref}
             mapHref={mapHref}
             clearHref={hasActiveFilters ? clearHref : undefined}
             selectedSlug={selectedSlug}

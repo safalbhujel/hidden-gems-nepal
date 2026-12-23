@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type Ref } from 'react'
+import { useEffect, useId, useRef, useState, useTransition, type Ref } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowUpRight, LoaderCircle, MapPin, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -64,6 +64,7 @@ export function SmartSearchBar({ placeholder = 'Search places…', className, in
   const [result, setResult] = useState<SearchResult | null>(null)
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
+  const [navigating, startNavigation] = useTransition()
   const listRef = useRef<HTMLUListElement>(null)
   const keyboardNavigation = useRef(false)
   const term = query.trim()
@@ -99,7 +100,7 @@ export function SmartSearchBar({ placeholder = 'Search places…', className, in
         href: '/places/' + encodeURIComponent(slug),
         context: [district, category].filter(Boolean).join(' · '),
       }))]
-    : includeSitePages ? pageOptions : POPULAR_SEARCHES.map(({ name, term }) => ({ name, href: searchHref(term), context: '' }))
+    : includeSitePages ? pageOptions.slice(0, 3) : POPULAR_SEARCHES.map(({ name, term }) => ({ name, href: searchHref(term), context: '' }))
   const options = term && matches.length > 0
     ? [...matches, { name: `Search all places for “${term}”`, href: searchHref(term), context: '' }]
     : matches
@@ -118,8 +119,10 @@ export function SmartSearchBar({ placeholder = 'Search places…', className, in
   function navigate(href: string) {
     setOpen(false)
     setActiveIndex(-1)
-    onNavigate?.()
-    router.push(href)
+    startNavigation(() => {
+      router.push(href)
+      onNavigate?.()
+    })
   }
 
   return (
@@ -171,6 +174,7 @@ export function SmartSearchBar({ placeholder = 'Search places…', className, in
             if (event.nativeEvent.isComposing) return
             if (event.key === 'Escape' && open) {
               event.preventDefault()
+              event.stopPropagation()
               setOpen(false)
               setActiveIndex(-1)
             }
@@ -190,13 +194,14 @@ export function SmartSearchBar({ placeholder = 'Search places…', className, in
         />
         <button
           type="submit"
-          className="absolute top-1/2 right-1.5 inline-flex h-11 -translate-y-1/2 items-center justify-center rounded-lg bg-primary px-3.5 text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98]"
+          aria-busy={navigating}
+          className="absolute top-1/2 right-1.5 inline-flex h-11 w-[4.65rem] -translate-y-1/2 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-120 hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98]"
         >
-          Search
+          {navigating ? <LoaderCircle aria-label="Searching" className="size-5 motion-safe:animate-spin" /> : 'Search'}
         </button>
       </div>
 
-      <span className="sr-only" role="status">{pending ? 'Finding places…' : expanded && term ? `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}.` : ''}</span>
+      <span className="sr-only" role="status">{navigating ? 'Opening results…' : pending ? 'Finding places…' : expanded && term ? `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}.` : ''}</span>
       {open && term.length >= 2 && result?.term === term && options.length === 0 && (
         <p role="status" className="mt-2 rounded-lg border bg-popover px-3 py-2 text-sm text-muted-foreground">
           {result.failed ? 'Suggestions are unavailable. Press Search to try the full results.' : 'No suggestions found. Try a different name or search the full catalog.'}

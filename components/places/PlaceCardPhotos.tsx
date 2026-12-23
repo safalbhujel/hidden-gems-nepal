@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type TouchEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, ImageOff, Pause, Play } from 'lucide-react';
+import { animate, motion, useMotionValue } from 'motion/react';
 import { canOptimizePlaceImage } from '@/lib/utils/media';
 
 const ROTATION_DELAY = 5500;
@@ -21,6 +22,9 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
   const trackId = useId();
   const trackRef = useRef<HTMLDivElement>(null);
   const directionRef = useRef(1);
+  const swipeStart = useRef<{ x: number; y: number; scrollLeft: number } | null>(null);
+  const dragged = useRef(false);
+  const edgeOffset = useMotionValue(0);
   const [index, setIndex] = useState(0);
   const [visible, setVisible] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -28,11 +32,11 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
   const lastIndex = photos.length - 1;
   const multiple = lastIndex > 0;
 
-  const showPhoto = useCallback((next: number) => {
+  const showPhoto = useCallback((next: number, instant = false) => {
     const track = trackRef.current;
     if (!track) return;
     const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY).matches;
-    track.scrollTo({ left: next * track.clientWidth, behavior: reducedMotion ? 'instant' : 'smooth' });
+    track.scrollTo({ left: next * track.clientWidth, behavior: instant || reducedMotion ? 'instant' : 'smooth' });
   }, []);
 
   useEffect(() => {
@@ -70,14 +74,48 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
     };
   }, [hovered, index, lastIndex, multiple, paused, showPhoto, visible]);
 
-  function move(direction: -1 | 1) {
+  function move(direction: -1 | 1, instant = false) {
     setPaused(true);
-    showPhoto(Math.min(lastIndex, Math.max(0, index + direction)));
+    showPhoto(Math.min(lastIndex, Math.max(0, index + direction)), instant);
+  }
+
+  function releaseEdge() {
+    swipeStart.current = null;
+    if (edgeOffset.get() !== 0) animate(edgeOffset, 0, { type: 'spring', stiffness: 420, damping: 33 });
+  }
+
+  function startTouch(event: TouchEvent<HTMLDivElement>) {
+    if (!multiple || event.touches.length !== 1 || window.matchMedia(REDUCED_MOTION_QUERY).matches) {
+      releaseEdge();
+      return;
+    }
+
+    const { clientX: x, clientY: y } = event.touches[0];
+    edgeOffset.stop();
+    swipeStart.current = { x: x - edgeOffset.get(), y, scrollLeft: event.currentTarget.scrollLeft };
+  }
+
+  function stretchEdge(event: TouchEvent<HTMLDivElement>) {
+    const start = swipeStart.current;
+    if (!start || event.touches.length !== 1) return;
+
+    const { clientX, clientY } = event.touches[0];
+    const dx = clientX - start.x;
+    if (Math.abs(dx) < Math.abs(clientY - start.y) * 1.25) {
+      releaseEdge();
+      return;
+    }
+
+    const { scrollLeft, scrollWidth, clientWidth } = event.currentTarget;
+    const travel = dx + scrollLeft - start.scrollLeft;
+    const stretch = (scrollLeft <= 1 && travel > 0) || (scrollLeft >= scrollWidth - clientWidth - 1 && travel < 0);
+    if (Math.abs(dx) > 12) dragged.current = true;
+    edgeOffset.set(stretch ? 26 * travel / (65 + Math.abs(travel)) : 0);
   }
 
   return (
     <div
-      className="gem-photos"
+      className="gem-photos absolute inset-0"
       role={multiple ? 'group' : undefined}
       aria-label={multiple ? `Photos of ${placeName}` : undefined}
       onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true); }}
@@ -86,15 +124,29 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
       onKeyDown={(event) => {
         if (!multiple || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
         event.preventDefault();
-        move(event.key === 'ArrowLeft' ? -1 : 1);
+        move(event.key === 'ArrowLeft' ? -1 : 1, true);
       }}
     >
       {photos.length > 0 ? (
-        <div
+        <motion.div
           id={trackId}
           ref={trackRef}
           className="gem-photo-track"
-          onPointerDown={() => setPaused(true)}
+          style={{ x: edgeOffset }}
+          onPointerDown={() => {
+            dragged.current = false;
+            setPaused(true);
+          }}
+          onClickCapture={(event) => {
+            if (!dragged.current || event.detail === 0) return;
+            dragged.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onTouchStart={startTouch}
+          onTouchMove={stretchEdge}
+          onTouchEnd={releaseEdge}
+          onTouchCancel={releaseEdge}
           onScroll={(event) => {
             const track = event.currentTarget;
             if (track.clientWidth > 0) setIndex(Math.max(0, Math.min(lastIndex, Math.round(track.scrollLeft / track.clientWidth))));
@@ -124,7 +176,7 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
               />
             </Link>
           ))}
-        </div>
+        </motion.div>
       ) : (
         <Link href={href} className="gem-photo-slide" aria-label={`View ${placeName}`}>
           <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -145,7 +197,9 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
             onClick={() => setPaused((value) => !value)}
             className="gem-photo-button absolute right-2 top-2 motion-reduce:hidden"
           >
-            {paused ? <Play aria-hidden="true" className="size-4" /> : <Pause aria-hidden="true" className="size-4" />}
+            <span className="site-icon-switch" data-switched={!paused} aria-hidden="true">
+              <Play className="size-4" /><Pause className="size-4" />
+            </span>
           </button>
           <div className="gem-photo-navigation" role="group" aria-label="Photo navigation">
             <button type="button" aria-controls={trackId} aria-label="Previous photo" disabled={index === 0} onClick={() => move(-1)} className="gem-photo-button">

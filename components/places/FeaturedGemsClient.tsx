@@ -71,7 +71,7 @@ export function FeaturedGemsClient({
           type="button"
           aria-pressed={activeSort === tab.value}
           onClick={() => setActiveSort(tab.value)}
-          className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+          className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors duration-120 ${
             activeSort === tab.value
               ? 'bg-primary text-primary-foreground border-primary'
               : 'bg-background text-muted-foreground border-border hover:border-primary hover:text-primary-ink'
@@ -97,7 +97,7 @@ export function FeaturedGemsClient({
           <p>{failed ? 'Try reloading the page.' : activeSort === 'highest_rated' && filter !== 'pending' ? 'No rated places yet.' : 'No places in this list yet.'}</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6 items-start">
+        <div className="gem-card-grid">
           {cards}
         </div>
       )}

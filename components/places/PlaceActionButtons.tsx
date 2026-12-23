@@ -86,7 +86,7 @@ export function HeartReactButton({
       aria-label={liked ? 'Remove heart reaction' : 'React with heart'}
       title={userId ? (liked ? 'Liked' : 'Love this spot') : 'Sign in to react'}
       className={cn(
-        'relative inline-flex items-center justify-center gap-1.5 rounded-full border font-semibold transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.95] cursor-pointer select-none',
+        'relative inline-flex items-center justify-center gap-1.5 rounded-full border font-semibold transition-[scale,background-color,border-color,color] duration-150 motion-safe:active:scale-[0.98] cursor-pointer select-none',
         size === 'sm' ? 'h-11 min-w-12 px-2.5 text-xs' : 'h-11 px-4 text-sm',
         liked
           ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
@@ -144,6 +144,7 @@ export function SaveBookmarkButton({
   const router = useRouter();
   const report = useActionFeedback();
   const [saved, setSaved] = useState(initialSaved);
+  const [confirmed, setConfirmed] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const handleToggle = (e: React.MouseEvent) => {
@@ -157,6 +158,7 @@ export function SaveBookmarkButton({
     }
 
     const nextSaved = !saved;
+    setConfirmed(false);
     setSaved(nextSaved);
     onChange?.(nextSaved);
 
@@ -173,6 +175,7 @@ export function SaveBookmarkButton({
         }
       } else if (typeof res.saved === 'boolean') {
         setSaved(res.saved);
+        setConfirmed(res.saved);
         onChange?.(res.saved);
         report('success', res.saved ? 'Added to your saved places.' : 'Removed from your saved places.');
       }
@@ -184,11 +187,12 @@ export function SaveBookmarkButton({
       type="button"
       onClick={handleToggle}
       disabled={isPending}
+      aria-busy={isPending}
       aria-pressed={saved}
       aria-label={saved ? `Remove ${placeName} from saved places` : `Save ${placeName}`}
       title={userId ? (saved ? 'Saved in your list' : 'Save spot for later') : 'Sign in to save'}
       className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-xl border font-semibold transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] cursor-pointer select-none',
+        'inline-flex items-center justify-center gap-1.5 rounded-xl border font-semibold transition-[scale,background-color,border-color,color] duration-150 motion-safe:active:scale-[0.98] cursor-pointer select-none',
         size === 'sm' && 'h-11 px-2.5 text-xs',
         size === 'md' && 'h-11 px-4 text-sm',
         size === 'full' && 'h-11 w-full px-4 text-sm',
@@ -203,7 +207,8 @@ export function SaveBookmarkButton({
         aria-hidden="true"
         className={cn(
           'size-[1.15rem]',
-          saved && 'fill-current animate-heart-pop'
+          saved && 'fill-current',
+          confirmed && 'action-confirm-pulse'
         )}
         strokeWidth={1.9}
       />

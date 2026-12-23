@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { LayoutGrid, Map as MapIcon } from 'lucide-react';
+import { Map as MapIcon } from 'lucide-react';
 import type { PlaceCardData, PlaceMapPin, Category, District, PendingPlacePreview } from '@/lib/types/places';
 import { PlaceCard } from '@/components/places/PlaceCard';
 import { PendingPlaceCard } from '@/components/places/PlaceVerification';
@@ -26,7 +26,6 @@ interface ExploreViewSwitcherProps {
   categories?: Category[];
   districts?: District[];
   viewMode: 'grid' | 'map';
-  gridHref: string;
   mapHref: string;
   clearHref?: string;
   initialSelectedSlug?: string;
@@ -43,7 +42,6 @@ export function ExploreViewSwitcher({
   categories = [],
   districts = [],
   viewMode,
-  gridHref,
   mapHref,
   clearHref,
   initialSelectedSlug,
@@ -54,44 +52,9 @@ export function ExploreViewSwitcher({
 
   return (
     <div className="space-y-6">
-      {/* ── View Toggle Bar ────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <p role="status" className="text-sm font-medium text-muted-foreground">
-          {failed ? 'Places unavailable' : <>Showing <span className="font-bold text-foreground">{count}</span> {viewMode === 'map' ? 'verified ' : ''}{count === 1 ? 'place' : 'places'}</>}
-        </p>
-
-        <nav aria-label="Explore view" className="flex items-center rounded-xl border border-border bg-muted/40 p-1 self-start sm:self-auto">
-          <Link
-            href={gridHref}
-            scroll={false}
-            prefetch={false}
-            aria-current={viewMode === 'grid' ? 'page' : undefined}
-            className={`flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors ${viewMode === 'grid'
-              ? 'bg-background text-foreground'
-              : 'text-muted-foreground hover:text-foreground'
-              }`}
-          >
-            <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5" />
-            <span>Grid</span>
-          </Link>
-
-          <Link
-            href={mapHref}
-            scroll={false}
-            prefetch={false}
-            aria-current={viewMode === 'map' ? 'page' : undefined}
-            className={`flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors ${viewMode === 'map'
-              ? 'bg-background text-foreground'
-              : 'text-muted-foreground hover:text-foreground'
-              }`}
-          >
-            <MapIcon aria-hidden="true" className="h-3.5 w-3.5 text-primary" />
-            <span>Interactive Map</span>
-          </Link>
-        </nav>
-      </div>
-
-      {/* ── View Content ───────────────────────────────────────────────────── */}
+      <p role="status" className="text-sm font-medium text-muted-foreground">
+        {failed ? 'Places unavailable' : <>Showing <span className="font-bold text-foreground">{count}</span> {viewMode === 'map' ? 'verified ' : ''}{count === 1 ? 'place' : 'places'}</>}
+      </p>
       {(failed || partialFailure) && (
         <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">
           {failed ? 'Places couldn’t load right now.' : 'Some places couldn’t load right now.'}{' '}
@@ -113,7 +76,7 @@ export function ExploreViewSwitcher({
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
+          <div className="gem-card-grid">
             {places.map((place, index) => (
               <PlaceCard
                 key={place.slug}

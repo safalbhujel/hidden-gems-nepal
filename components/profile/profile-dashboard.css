@@ -111,7 +111,6 @@
   .profile-place-card:hover { border-color: hsl(var(--primary) / 0.45); }
   .profile-place-body { display: flex; flex: 1; flex-direction: column; gap: 0.55rem; padding: 0.9rem 1rem; }
   .profile-place-body h3 { font-size: 1.1rem; font-weight: 630; line-height: 1.25; letter-spacing: -0.018em; overflow-wrap: anywhere; }
-  .profile-place-location { display: flex; align-items: center; gap: 0.3rem; color: hsl(var(--muted-foreground)); font-size: 0.8rem; }
 
   .profile-photo-label {
     display: inline-flex;

@@ -86,9 +86,9 @@ export function CookiePreferences({ sendAnalytics }: { sendAnalytics: boolean })
             <h2 className="text-sm font-semibold">Cookie preferences</h2>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Essential cookies support sign-in and remember your choices. Optional analytics measures visits from shared links.</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => choose('necessary')}>Necessary only</Button>
-              <Button type="button" size="sm" onClick={() => choose('analytics')}>Allow analytics</Button>
-              {settingsOpen && choice && <Button type="button" variant="ghost" size="sm" onClick={() => setSettingsOpen(false)}>Close</Button>}
+              <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => choose('necessary')}>Necessary only</Button>
+              <Button type="button" size="sm" className="min-h-11" onClick={() => choose('analytics')}>Allow analytics</Button>
+              {settingsOpen && choice && <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={() => setSettingsOpen(false)}>Close</Button>}
             </div>
           </div>
         </aside>
