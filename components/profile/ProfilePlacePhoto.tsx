@@ -32,6 +32,8 @@ export function ProfilePlacePhoto({ photos, name }: { photos: string[]; name: st
     <Image
       key={`${src}:${optimized}`}
       src={src}
+      loading="lazy"
+      decoding="async"
       alt={name}
       fill
       unoptimized={!optimized}

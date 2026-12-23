@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Heart, Bookmark } from 'lucide-react';
-import { togglePlaceHeartAction, togglePlaceSaveAction } from '@/app/places/actions';
+import { setPlaceSaveAction, togglePlaceHeartAction } from '@/app/places/actions';
 import { cn } from '@/lib/utils';
 import { useActionFeedback } from '@/components/layout/action-feedback';
 
@@ -40,6 +40,7 @@ export function HeartReactButton({
   const handleToggle = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (isPending) return;
 
     if (!userId) {
       const dest = placeSlug ? `/places/${placeSlug}` : '/explore';
@@ -150,6 +151,7 @@ export function SaveBookmarkButton({
   const handleToggle = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (isPending) return;
 
     if (!userId) {
       const dest = placeSlug ? `/places/${placeSlug}` : '/explore';
@@ -163,7 +165,7 @@ export function SaveBookmarkButton({
     onChange?.(nextSaved);
 
     startTransition(async () => {
-      const res = await togglePlaceSaveAction(placeId, placeSlug).catch(() => null);
+      const res = await setPlaceSaveAction(placeId, nextSaved, placeSlug).catch(() => null);
       if (!res?.success) {
         setSaved(saved);
         onChange?.(saved);

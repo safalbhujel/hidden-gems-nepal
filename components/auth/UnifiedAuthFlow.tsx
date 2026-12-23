@@ -522,7 +522,8 @@ export function UnifiedAuthFlow({
                 alt="HiddenGems Nepal"
                 width={160}
                 height={120}
-                priority
+                loading="lazy"
+                decoding="async"
                 className="h-14 w-auto object-contain drop-shadow-xs dark:hidden"
               />
               <Image
@@ -530,7 +531,8 @@ export function UnifiedAuthFlow({
                 alt="HiddenGems Nepal"
                 width={160}
                 height={120}
-                priority
+                loading="lazy"
+                decoding="async"
                 className="hidden h-14 w-auto object-contain drop-shadow-xs dark:block"
               />
             </Link>
@@ -711,7 +713,8 @@ export function UnifiedAuthFlow({
                 alt="HiddenGems Nepal"
                 width={160}
                 height={120}
-                priority
+                loading="lazy"
+                decoding="async"
                 className="h-14 w-auto object-contain drop-shadow-xs dark:hidden"
               />
               <Image
@@ -719,7 +722,8 @@ export function UnifiedAuthFlow({
                 alt="HiddenGems Nepal"
                 width={160}
                 height={120}
-                priority
+                loading="lazy"
+                decoding="async"
                 className="hidden h-14 w-auto object-contain drop-shadow-xs dark:block"
               />
             </Link>
@@ -969,7 +973,8 @@ export function UnifiedAuthFlow({
                 alt="HiddenGems Nepal"
                 width={150}
                 height={110}
-                priority
+                loading="lazy"
+                decoding="async"
                 className="h-12 w-auto object-contain drop-shadow-xs dark:hidden"
               />
               <Image
@@ -977,7 +982,8 @@ export function UnifiedAuthFlow({
                 alt="HiddenGems Nepal"
                 width={150}
                 height={110}
-                priority
+                loading="lazy"
+                decoding="async"
                 className="hidden h-12 w-auto object-contain drop-shadow-xs dark:block"
               />
             </Link>

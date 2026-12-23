@@ -5,7 +5,7 @@ export async function GET(request: Request) {
   const limited = await limitPublicRequest('featured-photos', request)
   if (limited) return limited
   try {
-    const slides = await getHeroSlides(request.signal)
+    const slides = await getHeroSlides()
     return Response.json(slides, { headers: { 'Cache-Control': 'no-store' } })
   } catch {
     return Response.json({ error: 'Featured destination photos are unavailable.' }, { status: 503 })

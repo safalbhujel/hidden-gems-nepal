@@ -5,6 +5,8 @@ import { z } from 'zod'
 import { encodePhoto, maxUploadBytes, videoExtension } from '@/lib/security/upload'
 import { requireAdmin } from '@/lib/operations/access'
 import { getView, isSection, statuses } from '@/lib/operations/catalog'
+import { STAFF_REFERENCE_TAG } from '@/lib/operations/reference-options'
+import { HERO_SLIDES_TAG } from '@/lib/queries/hero-slides'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getExtraCommentsForPlace } from '@/lib/supabase/interactions'
 
@@ -85,7 +87,7 @@ export async function operate(_previous: MutationState, form: FormData): Promise
         return { error: 'The upload could not be attached. Check the destination and storage before retrying.' }
       }
       const receipt = await service.rpc('ops_finish_external', { p_request: audit.data, p_success: true })
-      revalidateContent()
+      revalidateContent(photo ? 'place_images' : 'places')
       if (receipt.error) return { error: 'The file was attached. Its storage outcome could not be added to the audit log.' }
       return { success: photo ? 'Photo added to the gallery.' : 'Destination video replaced.' }
     }
@@ -124,7 +126,7 @@ export async function operate(_previous: MutationState, form: FormData): Promise
       if (!comments.some(({ id }) => id === ids[0])) return { error: 'The comment is no longer available.' }
       const result = await supabase.rpc('ops_remove_comment', { p_place: placeId.data, p_comment: ids[0] })
       if (result.error) return { error: 'The comment could not be removed.' }
-      revalidateContent()
+      revalidateContent('comments')
       return { success: 'Comment removed.' }
     }
 
@@ -184,16 +186,18 @@ export async function operate(_previous: MutationState, form: FormData): Promise
       if (error.code === '23505') return { error: 'A record with these details already exists.' }
       return { error: 'The change was rejected.' }
     }
-    revalidateContent()
+    revalidateContent(resource)
     return { success: data ? 'Change saved.' : 'No records needed updating.' }
   } catch {
     return { error: 'Staff access or the requested operation is unavailable.' }
   }
 }
 
-function revalidateContent() {
-  updateTag('categories')
-  updateTag('districts')
+function revalidateContent(resource: string) {
+  if (resource === 'categories') updateTag('categories')
+  if (resource === 'districts' || resource === 'provinces') updateTag('districts')
+  if (['categories', 'districts', 'provinces', 'tags'].includes(resource)) updateTag(STAFF_REFERENCE_TAG)
+  if (['places', 'place_images', 'districts', 'provinces'].includes(resource)) updateTag(HERO_SLIDES_TAG)
   revalidatePath('/admin', 'layout')
   revalidatePath('/')
   revalidatePath('/explore')

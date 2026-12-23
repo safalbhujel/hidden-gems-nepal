@@ -1,3 +1,5 @@
+import 'server-only'
+import { unstable_cache } from 'next/cache'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getEnhancedHeroPhoto, HERO_DEMO_PHOTOS, type HeroSlide } from '@/lib/utils/hero-photo'
 import { placeMediaUrl } from '@/lib/utils/place-media'
@@ -5,8 +7,10 @@ import { placeMediaUrl } from '@/lib/utils/place-media'
 const PHOTO_CANDIDATES = 24
 const MAX_HERO_SLIDES = 12
 
-export async function getHeroSlides(signal?: AbortSignal): Promise<HeroSlide[]> {
-  const query = createSupabaseAdminClient()
+export const HERO_SLIDES_TAG = 'hero-slides'
+
+export const getHeroSlides = unstable_cache(async (): Promise<HeroSlide[]> => {
+  const { data, error } = await createSupabaseAdminClient()
     .from('places')
     .select('id, name, slug, districts(name), place_images(image_url, sort_order)')
     .eq('status', 'APPROVED')
@@ -14,7 +18,6 @@ export async function getHeroSlides(signal?: AbortSignal): Promise<HeroSlide[]> 
     .order('id', { ascending: false })
     .limit(PHOTO_CANDIDATES)
 
-  const { data, error } = await (signal ? query.abortSignal(signal) : query)
   if (error) throw new Error('Could not load featured destination photos', { cause: error })
 
   const seen = new Set(HERO_DEMO_PHOTOS.map(({ src }) => src))
@@ -32,4 +35,4 @@ export async function getHeroSlides(signal?: AbortSignal): Promise<HeroSlide[]> 
     if (slides.length === MAX_HERO_SLIDES) break
   }
   return slides
-}
+}, ['hgn-hero-slides'], { revalidate: 300, tags: [HERO_SLIDES_TAG] })

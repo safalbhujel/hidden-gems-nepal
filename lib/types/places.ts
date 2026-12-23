@@ -166,6 +166,7 @@ export interface Place {
   reviews: Review[]
   heart_count?: number
   is_hearted?: boolean
+  is_saved?: boolean
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -13,7 +13,6 @@ interface LogoProps {
    * 'auto' - Dual logo rendering (shows orange in light mode, crisp white in dark mode)
    */
   variant?: 'orange' | 'white' | 'auto'
-  priority?: boolean
   onNavigate?: () => void
 }
 
@@ -26,7 +25,6 @@ export function Logo({
   showWordmark = true,
   className = '',
   variant = 'auto',
-  priority = false,
   onNavigate,
 }: LogoProps) {
   // SVG viewBox is 4:3 (e.g. 27780x20834 or 6667x5000)
@@ -45,7 +43,8 @@ export function Logo({
           alt="HiddenGems Nepal"
           width={width}
           height={height}
-          priority={priority}
+          loading="lazy"
+          decoding="async"
           className="object-contain"
           style={{ height: `${height}px`, width: 'auto' }}
         />
@@ -57,7 +56,8 @@ export function Logo({
           alt="HiddenGems Nepal"
           width={width}
           height={height}
-          priority={priority}
+          loading="lazy"
+          decoding="async"
           className="object-contain"
           style={{ height: `${height}px`, width: 'auto' }}
         />
@@ -71,7 +71,8 @@ export function Logo({
             alt="HiddenGems Nepal"
             width={width}
             height={height}
-            priority={priority}
+            loading="lazy"
+            decoding="async"
             className="object-contain dark:hidden"
             style={{ height: `${height}px`, width: 'auto' }}
           />
@@ -81,7 +82,8 @@ export function Logo({
             alt="HiddenGems Nepal"
             width={width}
             height={height}
-            priority={priority}
+            loading="lazy"
+            decoding="async"
             className="hidden object-contain dark:block"
             style={{ height: `${height}px`, width: 'auto' }}
           />

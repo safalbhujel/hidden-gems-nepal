@@ -69,6 +69,8 @@ function PlaceThumbnail({ place, size }: { place: PlaceMapPin; size: number }) {
         <Image
           key={src}
           src={src}
+          loading="lazy"
+          decoding="async"
           alt=""
           fill
           unoptimized={!canOptimizePlaceImage(src)}

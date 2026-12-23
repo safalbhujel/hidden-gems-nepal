@@ -129,6 +129,7 @@ export function PlaceSocialMediaSources({ sources, placeName }: PlaceSocialMedia
                 <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black/80 border border-border/60">
                   <iframe
                     src={ytEmbed}
+                    loading="lazy"
                     title={source.title || placeName}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen
@@ -140,7 +141,7 @@ export function PlaceSocialMediaSources({ sources, placeName }: PlaceSocialMedia
                   <video
                     src={source.url}
                     controls
-                    preload="metadata"
+                    preload="none"
                     className="h-full w-full object-cover"
                   />
                 </div>

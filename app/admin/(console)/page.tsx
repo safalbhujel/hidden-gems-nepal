@@ -25,7 +25,7 @@ export default async function ConsoleOverview() {
 
   return <>
     <header className="ops-hero">
-      <Image src={landscape.src} fill sizes="(max-width: 800px) 100vw, 75vw" alt="" loading="eager" fetchPriority="high" className="ops-hero-image" />
+      <Image src={landscape.src} fill sizes="(max-width: 800px) 100vw, 75vw" alt="" loading="eager" decoding="async" fetchPriority="high" className="ops-hero-image" />
       <div className="ops-hero-content">
         <h1>Overview</h1>
         <p>Review community submissions and manage the places travelers discover across Nepal.</p>

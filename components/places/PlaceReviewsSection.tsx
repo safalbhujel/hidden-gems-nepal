@@ -12,6 +12,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { useActionFeedback } from '@/components/layout/action-feedback';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { SocialContactLinks } from '@/components/profile/SocialContactLinks';
 import {
@@ -55,6 +56,12 @@ function formatDate(iso: string) {
   });
 }
 
+function ratingPreview(average: number, count: number, previous: number, next: number) {
+  const reviewCount = Math.max(0, count + Number(next > 0) - Number(previous > 0));
+  const sum = average * count - previous + next;
+  return { reviewCount, averageRating: reviewCount ? Math.max(1, Math.min(5, sum / reviewCount)) : 0 };
+}
+
 export function PlaceReviewsSection({
   placeId,
   placeSlug,
@@ -77,17 +84,44 @@ export function PlaceReviewsSection({
   const [hoveredRating, setHoveredRating] = useState<number | null>(null);
   const [commentText, setCommentText] = useState('');
   const [reviewToDelete, setReviewToDelete] = useState<Review | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null
-  );
+  const report = useActionFeedback();
   const [isPending, startTransition] = useTransition();
 
   const activeStar = hoveredRating ?? selectedRating;
 
+  const showStats = (average: number, count: number, commentDelta = 0) => {
+    setAvgRating(average);
+    setReviewCount(count);
+    onStatsChange?.(average, count, commentDelta);
+  };
+
+  const restore = (commentDelta: number) => {
+    setReviews(reviews);
+    setOwnRating(ownRating);
+    setSelectedRating(selectedRating);
+    showStats(avgRating, reviewCount, -commentDelta);
+  };
+
   const handleSubmit = (e: React.FormEvent, type: 'rating' | 'comment') => {
     e.preventDefault();
     if (!currentUserId || isPending || (type === 'rating' ? selectedRating === 0 : !commentText.trim())) return;
-    setFeedback(null);
+    const isRating = type === 'rating';
+    const commentDelta = isRating ? 0 : 1;
+    const preview = isRating ? ratingPreview(avgRating, reviewCount, ownRating, selectedRating) : { averageRating: avgRating, reviewCount };
+    const currentEntry = isRating ? reviews.find((review) => review.user_id === currentUserId && review.source !== 'comment') : undefined;
+    const entry: Review = currentEntry ? { ...currentEntry, rating: selectedRating } : {
+      id: crypto.randomUUID(),
+      place_id: placeId,
+      user_id: currentUserId,
+      created_at: new Date().toISOString(),
+      rating: isRating ? selectedRating : 0,
+      comment: isRating ? null : commentText.trim(),
+      source: isRating ? 'review' : 'comment',
+      profiles: { full_name: 'You', avatar_url: null },
+    };
+    setReviews(currentEntry ? reviews.map((item) => item === currentEntry ? entry : item) : [entry, ...reviews]);
+    if (isRating) setOwnRating(selectedRating);
+    showStats(preview.averageRating, preview.reviewCount, commentDelta);
 
     startTransition(async () => {
       const target = { placeId, slug: placeSlug };
@@ -96,10 +130,8 @@ export function PlaceReviewsSection({
         : { ...target, type, comment: commentText }).catch(() => null);
 
       if (!res?.success || !res.review) {
-        setFeedback({
-          type: 'error',
-          text: res?.error ?? 'Could not save your feedback. Please try again.',
-        });
+        restore(commentDelta);
+        report('error', res?.error ?? 'Could not save your feedback. Please try again.');
         return;
       }
 
@@ -114,25 +146,26 @@ export function PlaceReviewsSection({
         nextReviews = [newEntry, ...reviews];
       }
 
-      const nextAvg = res.average_rating ?? avgRating;
-      const nextRevCount = res.review_count ?? reviewCount;
       setReviews(nextReviews);
-      setAvgRating(nextAvg);
-      setReviewCount(nextRevCount);
+      showStats(res.average_rating ?? preview.averageRating, res.review_count ?? preview.reviewCount);
       if (type === 'rating') setOwnRating(newEntry.rating);
       else setCommentText('');
-      setFeedback({
-        type: 'success',
-        text: type === 'rating' ? 'Your rating was saved.' : 'Your comment was posted.',
-      });
-      onStatsChange?.(nextAvg, nextRevCount, type === 'comment' ? 1 : 0);
+      report('success', isRating ? 'Your rating was saved.' : 'Your comment was posted.');
     });
   };
 
   const handleDelete = (item: Review) => {
     if (isPending) return;
     setReviewToDelete(null);
-    setFeedback(null);
+    const isRating = item.source !== 'comment';
+    const commentDelta = item.comment ? -1 : 0;
+    const preview = isRating ? ratingPreview(avgRating, reviewCount, ownRating, 0) : { averageRating: avgRating, reviewCount };
+    setReviews(reviews.filter((review) => review.id !== item.id || review.source !== item.source));
+    if (isRating) {
+      setOwnRating(0);
+      setSelectedRating(0);
+    }
+    showStats(preview.averageRating, preview.reviewCount, commentDelta);
     startTransition(async () => {
       const res = await deletePlaceCommentAction({
         placeId,
@@ -142,20 +175,11 @@ export function PlaceReviewsSection({
       }).catch(() => null);
 
       if (res?.success) {
-        const nextReviews = reviews.filter((r) => r.id !== item.id);
-        const nextAvg = res.average_rating ?? avgRating;
-        const nextRevCount = res.review_count ?? reviewCount;
-        setReviews(nextReviews);
-        setAvgRating(nextAvg);
-        setReviewCount(nextRevCount);
-        if (item.source !== 'comment') {
-          setOwnRating(0);
-          setSelectedRating(0);
-        }
-        onStatsChange?.(nextAvg, nextRevCount, item.comment ? -1 : 0);
-        setFeedback({ type: 'success', text: item.source === 'comment' ? 'Comment removed.' : 'Rating removed.' });
+        showStats(res.average_rating ?? preview.averageRating, res.review_count ?? preview.reviewCount);
+        report('success', isRating ? 'Rating removed.' : 'Comment removed.');
       } else {
-        setFeedback({ type: 'error', text: res?.error || 'The comment could not be removed. Please try again.' });
+        restore(commentDelta);
+        report('error', res?.error || 'Could not remove your feedback. Please try again.');
       }
     });
   };
@@ -221,6 +245,7 @@ export function PlaceReviewsSection({
               Share a comment
               <textarea
                 value={commentText}
+                disabled={isPending}
                 onChange={(event) => setCommentText(event.target.value)}
                 rows={compact ? 2 : 3}
                 maxLength={4000}
@@ -260,11 +285,7 @@ export function PlaceReviewsSection({
         </div>
       )}
 
-      {feedback && (
-        <p role={feedback.type === 'error' ? 'alert' : 'status'} className={cn('text-sm font-medium', feedback.type === 'error' ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-400')}>
-          {feedback.text}
-        </p>
-      )}
+      {isPending && <p role="status" className="text-sm text-muted-foreground">Saving your feedback…</p>}
 
       {/* Comments Feed */}
       {!compact && (
@@ -290,7 +311,7 @@ export function PlaceReviewsSection({
 
                 return (
                   <article
-                    key={review.id}
+                    key={`${review.source ?? 'review'}-${review.id}`}
                     className="p-4 sm:p-5 rounded-2xl border border-border bg-card space-y-2.5 animate-in fade-in-0 duration-200"
                   >
                     <div className="flex items-start justify-between gap-3">

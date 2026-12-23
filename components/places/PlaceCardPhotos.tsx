@@ -26,18 +26,24 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
   const dragged = useRef(false);
   const edgeOffset = useMotionValue(0);
   const [index, setIndex] = useState(0);
+  const [revealedPhotos, setRevealedPhotos] = useState(() => new Set([0]));
   const [visible, setVisible] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [paused, setPaused] = useState(true);
   const lastIndex = photos.length - 1;
   const multiple = lastIndex > 0;
 
+  const revealPhoto = useCallback((next: number) => {
+    setRevealedPhotos((loaded) => loaded.has(next) ? loaded : new Set([...loaded, next]));
+  }, []);
+
   const showPhoto = useCallback((next: number, instant = false) => {
     const track = trackRef.current;
     if (!track) return;
+    revealPhoto(next);
     const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY).matches;
     track.scrollTo({ left: next * track.clientWidth, behavior: instant || reducedMotion ? 'instant' : 'smooth' });
-  }, []);
+  }, [revealPhoto]);
 
   useEffect(() => {
     const track = trackRef.current;
@@ -149,7 +155,10 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
           onTouchCancel={releaseEdge}
           onScroll={(event) => {
             const track = event.currentTarget;
-            if (track.clientWidth > 0) setIndex(Math.max(0, Math.min(lastIndex, Math.round(track.scrollLeft / track.clientWidth))));
+            if (track.clientWidth === 0) return;
+            const next = Math.max(0, Math.min(lastIndex, Math.round(track.scrollLeft / track.clientWidth)));
+            revealPhoto(next);
+            setIndex(next);
           }}
         >
           {photos.map((photo, photoIndex) => (
@@ -163,17 +172,20 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
               aria-label={`View ${placeName}`}
             >
               <ImageOff aria-hidden="true" className="size-7 text-muted-foreground" />
-              <Image
-                src={photo}
-                alt={photoIndex === index ? `${placeName}, photo ${photoIndex + 1}` : ''}
-                fill
-                unoptimized={!canOptimizePlaceImage(photo)}
-                loading={prioritizeImage && photoIndex === 0 ? 'eager' : 'lazy'}
-                fetchPriority={prioritizeImage && photoIndex === 0 ? 'high' : undefined}
-                sizes="(max-width: 640px) 90vw, (max-width: 1024px) 48vw, 420px"
-                className="gem-photo-image object-cover"
-                onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }}
-              />
+              {revealedPhotos.has(photoIndex) && (
+                <Image
+                  src={photo}
+                  alt={photoIndex === index ? `${placeName}, photo ${photoIndex + 1}` : ''}
+                  fill
+                  unoptimized={!canOptimizePlaceImage(photo)}
+                  loading={prioritizeImage && photoIndex === 0 ? 'eager' : 'lazy'}
+                  decoding="async"
+                  fetchPriority={prioritizeImage && photoIndex === 0 ? 'high' : undefined}
+                  sizes="(max-width: 640px) 90vw, (max-width: 1024px) 48vw, 420px"
+                  className="gem-photo-image object-cover"
+                  onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }}
+                />
+              )}
             </Link>
           ))}
         </motion.div>

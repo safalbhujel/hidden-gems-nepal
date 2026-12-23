@@ -88,7 +88,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
 
     supabase
       .from('reviews')
-      .select('id')
+      .select('id', { count: 'exact', head: true })
       .eq('user_id', user.id),
     getCategories(),
     getDistricts(),
@@ -123,7 +123,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           }))}
           submittedPlacesFailed={Boolean(placesRes.error)}
           savedPlacesFailed={Boolean(savedRes.error)}
-          reviewsCount={reviewsRes.data?.length || 0}
+          reviewsCount={reviewsRes.count ?? 0}
           categories={categories}
           districts={districts}
         />

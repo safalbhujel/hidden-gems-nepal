@@ -6,6 +6,7 @@ import { OperationForm } from '@/components/operations/OperationForm'
 import { ManagementDrawer } from '@/components/operations/ManagementDrawer'
 import { requireAdminPage } from '@/lib/operations/access'
 import { getView, isSection, statuses, type Section } from '@/lib/operations/catalog'
+import { getStaffReferenceOptions } from '@/lib/operations/reference-options'
 import { getExtraCommentsForPlace } from '@/lib/supabase/interactions'
 import { parsePostgisPoint } from '@/lib/utils/geo'
 import { parseMediaSources } from '@/lib/utils/media'
@@ -124,10 +125,9 @@ export default async function ResourcePage({ params, searchParams }: {
   const options: Options = {}
   const requested = new Set(view.fields?.map((field) => field.name))
   if (section === 'places') requested.add('tag_id')
-  const optionTables = { category_id: 'categories', district_id: 'districts', province_id: 'provinces', tag_id: 'tags', place_id: 'places' }
+  const optionTables = { category_id: 'categories', district_id: 'districts', province_id: 'provinces', tag_id: 'tags' } as const
   await Promise.all(Object.entries(optionTables).filter(([key]) => requested.has(key)).map(async ([key, table]) => {
-    if (table === 'places') return
-    const { data } = await supabase.from(table).select('id,name').order('name').limit(500)
+    const data = await getStaffReferenceOptions(table).catch(() => null)
     if (data) options[key] = data
   }))
 

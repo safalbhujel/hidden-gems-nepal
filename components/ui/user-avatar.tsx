@@ -17,7 +17,7 @@ export function UserAvatar({ src, label, className }: {
       aria-hidden={label ? undefined : true}
       className={cn('overflow-hidden', className)}
     >
-      {src && <AvatarImage src={src} alt="" />}
+      {src && <AvatarImage src={src} alt="" keepMounted loading="lazy" decoding="async" className="absolute inset-0 data-loading:opacity-0 data-error:opacity-0" />}
       <AvatarFallback className="rounded-none bg-muted text-muted-foreground">
         <UserRound aria-hidden="true" className="size-1/2" />
       </AvatarFallback>

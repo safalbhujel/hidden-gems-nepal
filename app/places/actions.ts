@@ -4,7 +4,8 @@ import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server
 import { allowUserWrite } from '@/lib/security/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { z } from 'zod';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
+import { HERO_SLIDES_TAG } from '@/lib/queries/hero-slides';
 import {
   toggleHeartInStore,
   getPlaceReviewMetrics,
@@ -127,6 +128,7 @@ export async function updatePlaceAction(formData: FormData): Promise<UpdatePlace
     return { success: false, error: 'Your destination could not be updated.' };
   }
 
+  updateTag(HERO_SLIDES_TAG);
   revalidatePath('/explore');
   revalidatePath(`/places/${updated.slug}`);
   revalidatePath('/');
@@ -175,67 +177,34 @@ export async function togglePlaceHeartAction(
   };
 }
 
-/**
- * Toggle saved bookmark for the signed-in user in `saved_places`.
- */
-export async function togglePlaceSaveAction(
+export async function setPlaceSaveAction(
   placeId: string,
-  slug?: string
+  saved: boolean,
+  slug?: string,
 ): Promise<SaveActionResult> {
-  if (!z.uuid().safeParse(placeId).success) {
-    return { success: false, error: 'Missing place ID.' };
+  if (!z.uuid().safeParse(placeId).success || typeof saved !== 'boolean') {
+    return { success: false, error: 'Missing bookmark details.' };
   }
 
   const supabase = await createSupabaseServerClient();
   const user = await getActiveUser(supabase);
-
-  if (!user) {
-    return { success: false, requiresAuth: true, error: 'Sign in to save places.' };
-  }
+  if (!user) return { success: false, requiresAuth: true, error: 'Sign in to save places.' };
   if (!await allowUserWrite('place-write', user.id)) return writeLimit;
 
-  const dbClient = createSupabaseAdminClient();
-  const { data: existing } = await dbClient
-    .from('saved_places')
-    .select('place_id')
-    .eq('place_id', placeId)
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  if (existing) {
-    const { error } = await dbClient
-      .from('saved_places')
-      .delete()
-      .eq('place_id', placeId)
-      .eq('user_id', user.id);
-
-    if (error) {
-      console.error('[togglePlaceSaveAction] delete error:', error.message);
-      return { success: false, error: 'Could not remove saved spot.' };
-    }
-
-    revalidatePath('/');
-    revalidatePath('/explore');
-    revalidatePath('/profile');
-    if (placeSlug.safeParse(slug).success) revalidatePath(`/places/${slug}`);
-    return { success: true, saved: false };
-  }
-
-  if (!await isPublishedPlace(supabase, placeId)) return { success: false, error: 'This destination is unavailable.' };
-  const { error } = await dbClient
-    .from('saved_places')
-    .insert({ place_id: placeId, user_id: user.id });
+  const { data, error } = await createSupabaseAdminClient().rpc('set_place_bookmark', {
+    p_place: placeId,
+    p_user: user.id,
+    p_saved: saved,
+  });
 
   if (error) {
-    console.error('[togglePlaceSaveAction] insert error:', error.message);
-    return { success: false, error: 'Could not save spot right now.' };
+    console.error('[setPlaceSaveAction] Supabase error:', error.message);
+    return { success: false, error: 'Could not update your saved places.' };
   }
+  if (data === null) return { success: false, error: 'This destination is unavailable.' };
 
-  revalidatePath('/');
-  revalidatePath('/explore');
-  revalidatePath('/profile');
-  if (placeSlug.safeParse(slug).success) revalidatePath(`/places/${slug}`);
-  return { success: true, saved: true };
+  revalidatePlaceFeedback(slug);
+  return { success: true, saved: data };
 }
 
 const feedbackTarget = z.object({ placeId: z.uuid(), slug: placeSlug.optional() });

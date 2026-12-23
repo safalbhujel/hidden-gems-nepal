@@ -8,6 +8,8 @@ import { parsePostgisPoint } from '@/lib/utils/geo'
 import { placeMediaUrl } from '@/lib/utils/place-media'
 import { parseMediaSources } from '@/lib/utils/media'
 import { z } from 'zod'
+import type { QueryData } from '@supabase/supabase-js'
+import type { SocialContact } from '@/lib/profile-social-contact'
 import {
   getHeartIndex,
   getExtraCommentCounts,
@@ -25,21 +27,16 @@ import type {
   SortOption,
 } from '@/lib/types/places'
 
+type ContributorContact = SocialContact & { username: string | null; full_name: string | null }
+
 export async function getPlaceContributorContacts(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   contributorIds: string[],
-) {
-  const lookups = []
-  for (let offset = 0; offset < contributorIds.length; offset += 100) {
-    lookups.push(supabase
-      .from('profiles')
-      .select('id, username, full_name, instagram_username, facebook_url, whatsapp_number')
-      .in('id', contributorIds.slice(offset, offset + 100))
-      .or('instagram_username.not.is.null,facebook_url.not.is.null,whatsapp_number.not.is.null'))
-  }
-
-  const results = await Promise.all(lookups)
-  return Object.fromEntries(results.flatMap(({ data }) => (data ?? []).map((profile) => [profile.id, profile] as const)))
+): Promise<Record<string, ContributorContact>> {
+  if (!contributorIds.length) return {}
+  const { data, error } = await supabase.rpc('place_contributor_contacts', { p_ids: contributorIds })
+  if (error) return {}
+  return data ?? {}
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -71,62 +68,45 @@ export async function getPendingPlacePreviews({ categorySlug, districtSlug, sear
   }))
 }
 
-const getUserSavedPlaceIds = cache(async (userId: string): Promise<Set<string>> => {
-  const supabase = await createSupabaseServerClient()
-  const { data } = await supabase
-    .from('saved_places')
-    .select('place_id')
-    .eq('user_id', userId)
-  return new Set((data ?? []).map((row) => row.place_id))
-})
+const CARD_FIELDS = `
+  id, slug, name, status, submitted_by, created_at, hidden_score, average_rating, review_count,
+  description, why_special, category_id, district_id, budget, best_season, travel_tips, location, map_url,
+  categories ( id, name, icon, slug ),
+  districts ( id, name, slug ),
+  public_comments:reviews ( count ),
+  my_rating:reviews ( rating ),
+  place_images ( image_url, sort_order )` as const
 
-export async function getPlacesForCards(
-  options: GetPlacesOptions = {}
-): Promise<PlaceCardData[]> {
-  const {
-    categorySlug,
-    districtSlug,
-    search,
-    sort = 'newest',
-    limit = 20,
-    offset = 0,
-    userId = null,
-  } = options
+const MEMBER_CARD_FIELDS = `${CARD_FIELDS}, my_bookmark:saved_places ( place_id )` as const
+type ServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>
 
-  const supabase = createSupabaseAdminClient()
+function getCardInteractions() {
+  return Promise.all([getHeartIndex(), getExtraCommentCounts()])
+}
 
-  let query = supabase
-    .from('places')
-    .select(
-      `
-      id,
-      slug,
-      name,
-      status,
-      submitted_by,
-      hidden_score,
-      average_rating,
-      review_count,
-      description,
-      why_special,
-      category_id,
-      district_id,
-      budget,
-      best_season,
-      travel_tips,
-      location,
-      map_url,
-      categories ( id, name, icon, slug ),
-      districts ( id, name, slug ),
-      public_comments:reviews ( count ),
-      my_rating:reviews ( rating ),
-      place_images ( image_url, sort_order )
-    `
-    )
+function cardQuery(supabase: ServerClient, userId: string | null, home = false) {
+  const table = supabase.from(home ? 'home_place_feed' : 'places')
+  const query = (userId ? table.select(MEMBER_CARD_FIELDS) : table.select(CARD_FIELDS))
     .eq('status', 'APPROVED')
     .not('public_comments.comment', 'is', null)
     .eq('my_rating.user_id', userId ?? '00000000-0000-0000-0000-000000000000')
-    .range(offset, offset + limit - 1)
+
+  return userId ? query.eq('my_bookmark.user_id', userId) : query
+}
+
+type CardRows = QueryData<ReturnType<typeof cardQuery>>
+
+export async function getPlacesForCards({
+  categorySlug,
+  districtSlug,
+  search,
+  sort = 'newest',
+  limit = 20,
+  offset = 0,
+  userId = null,
+}: GetPlacesOptions = {}): Promise<PlaceCardData[]> {
+  const supabase = await createSupabaseServerClient()
+  let query = cardQuery(supabase, userId).range(offset, offset + limit - 1)
 
   if (categorySlug) query = query.filter('categories.slug', 'eq', categorySlug).filter('categories', 'not.is', null)
   if (districtSlug) query = query.filter('districts.slug', 'eq', districtSlug).filter('districts', 'not.is', null)
@@ -143,21 +123,44 @@ export async function getPlacesForCards(
   }
 
   const { column, ascending } = sortMap[sort]
-  query = query.order(column, { ascending })
+  query = query.order(column, { ascending }).order('id', { ascending })
 
-  const [placesRes, heartsIndex, extraCommentCounts, savedSet] = await Promise.all([
+  const [{ data, error }, interactions] = await Promise.all([
     query,
-    getHeartIndex(),
-    getExtraCommentCounts(),
-    userId ? getUserSavedPlaceIds(userId) : Promise.resolve(new Set<string>()),
+    getCardInteractions(),
   ])
+  if (error) throw new Error('Could not load place cards', { cause: error })
+  return enrichPlaceCards(data ?? [], userId, interactions)
+}
 
-  if (placesRes.error) {
-    throw new Error('Could not load place cards', { cause: placesRes.error })
+export async function getHomePlaceGroups(userId: string | null) {
+  const supabase = await createSupabaseServerClient()
+  const [{ data, error }, interactions] = await Promise.all([
+    cardQuery(supabase, userId, true),
+    getCardInteractions(),
+  ])
+  if (error) throw new Error('Could not load home destinations', { cause: error })
+
+  const rows = data ?? []
+  const cards = new Map(enrichPlaceCards(rows, userId, interactions).map((card) => [card.id, card]))
+  const ranked = (value: (row: CardRows[number]) => number | string | null, limit: number) =>
+    [...rows].sort((a, b) => {
+      const left = value(a)
+      const right = value(b)
+      if (left === right) return b.id.localeCompare(a.id)
+      if (left === null) return -1
+      if (right === null) return 1
+      return left > right ? -1 : 1
+    }).slice(0, limit).map((row) => cards.get(row.id)!)
+
+  return {
+    recent: ranked((row) => row.created_at, 24),
+    topRated: ranked((row) => row.average_rating === null ? null : Number(row.average_rating), 6),
+    mostHidden: ranked((row) => row.hidden_score === null ? null : Number(row.hidden_score), 6),
   }
+}
 
-  const rows = placesRes.data ?? []
-
+function enrichPlaceCards(rows: CardRows, userId: string | null, [heartsIndex, extraCommentCounts]: Awaited<ReturnType<typeof getCardInteractions>>): PlaceCardData[] {
   return rows.map((row) => {
     const sortedImages = [...(row.place_images ?? [])].sort(
       (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
@@ -183,7 +186,7 @@ export async function getPlacesForCards(
       my_rating: row.my_rating?.[0]?.rating,
       heart_count: heartUsers.length,
       is_hearted: userId ? heartUsers.includes(userId) : false,
-      is_saved: savedSet.has(row.id),
+      is_saved: 'my_bookmark' in row && Array.isArray(row.my_bookmark) && row.my_bookmark.length > 0,
       description: row.description ?? null,
       why_special: row.why_special ?? null,
       category_id: row.category_id ?? null,
@@ -210,16 +213,10 @@ export async function getPlacesForCards(
 // Fetches a single place with ALL related data for the details page.
 // Decodes PostGIS `location`, includes reviews + follow-up comments & hearts.
 // ─────────────────────────────────────────────────────────────────────────────
-export async function getPlaceBySlug(
-  slug: string,
-  userId?: string | null
-): Promise<Place | null> {
-  const supabase = await createSupabaseServerClient()
-
-  const query = supabase
-    .from('places')
-    .select(
-      `
+export const getPlaceBySlug = cache(async (slug: string, userId: string | null): Promise<Place | null> => {
+  const { supabase } = await getSafeServerUser()
+  const owner = z.uuid().safeParse(userId)
+  const fields = `
       id,
       name,
       slug,
@@ -254,15 +251,11 @@ export async function getPlaceBySlug(
         comment,
         created_at,
         profiles ( username, full_name, avatar_url )
-      )
-    `
-    )
-    .eq('slug', slug)
-
-  const owner = z.uuid().safeParse(userId)
+      )` as const
   const { data, error } = await (owner.success
-    ? query.or(`status.eq.APPROVED,submitted_by.eq.${owner.data}`)
-    : query.eq('status', 'APPROVED')).single()
+    ? supabase.from('places').select(`${fields}, my_bookmark:saved_places ( place_id )`)
+      .eq('slug', slug).eq('my_bookmark.user_id', owner.data).or(`status.eq.APPROVED,submitted_by.eq.${owner.data}`)
+    : supabase.from('places').select(fields).eq('slug', slug).eq('status', 'APPROVED')).single()
 
   if (error) {
     if (error.code === 'PGRST116') {
@@ -331,8 +324,9 @@ export async function getPlaceBySlug(
     reviews: mergedReviews,
     heart_count: heartUsers.length,
     is_hearted: userId ? heartUsers.includes(userId) : false,
+    is_saved: 'my_bookmark' in data && Array.isArray(data.my_bookmark) && data.my_bookmark.length > 0,
   } as unknown as Place
-}
+})
 
 // ─────────────────────────────────────────────────────────────────────────────
 // getPlacesForMap
@@ -411,7 +405,7 @@ export async function getPlacesForMap(
 
 // ─────────────────────────────────────────────────────────────────────────────
 // getCategories
-// Fetches all active categories (cached 5m; errors throw so `[]` isn't pinned).
+// Cache public categories until a staff edit or the one-hour fallback expiry.
 // ─────────────────────────────────────────────────────────────────────────────
 const fetchCategoriesCached = unstable_cache(
   async (): Promise<Category[]> => {
@@ -429,7 +423,7 @@ const fetchCategoriesCached = unstable_cache(
     return (data ?? []) as Category[]
   },
   ['hgn-categories'],
-  { revalidate: 300, tags: ['categories'] }
+  { revalidate: 3600, tags: ['categories'] }
 )
 
 export const getCategories = cache(async (): Promise<Category[]> => {
@@ -443,7 +437,7 @@ export const getCategories = cache(async (): Promise<Category[]> => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // getDistricts
-// Fetches all districts with their province names (cached 5m; errors throw so `[]` isn't pinned).
+// Province edits invalidate this list because it embeds the province names.
 // ─────────────────────────────────────────────────────────────────────────────
 const fetchDistrictsCached = unstable_cache(
   async (): Promise<District[]> => {
@@ -460,7 +454,7 @@ const fetchDistrictsCached = unstable_cache(
     return (data ?? []) as unknown as District[]
   },
   ['hgn-districts'],
-  { revalidate: 300, tags: ['districts'] }
+  { revalidate: 3600, tags: ['districts'] }
 )
 
 export const getDistricts = cache(async (): Promise<District[]> => {

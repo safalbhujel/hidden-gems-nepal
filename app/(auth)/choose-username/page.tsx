@@ -125,7 +125,8 @@ function ChooseUsernameForm() {
             alt="HiddenGems Nepal"
             width={180}
             height={135}
-            priority
+            loading="lazy"
+            decoding="async"
             className="h-14 w-auto object-contain drop-shadow-xs dark:hidden"
           />
           <Image
@@ -133,7 +134,8 @@ function ChooseUsernameForm() {
             alt="HiddenGems Nepal"
             width={180}
             height={135}
-            priority
+            loading="lazy"
+            decoding="async"
             className="hidden h-14 w-auto object-contain drop-shadow-xs dark:block"
           />
         </Link>

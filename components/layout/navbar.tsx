@@ -249,7 +249,7 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab 
       <header className="site-header sticky top-0 z-50">
         <div className="site-shell site-navbar">
           <div className="site-navbar-leading flex shrink-0 items-center gap-1 lg:gap-4">
-            <Logo height={60} priority className="site-navbar-brand shrink-0" />
+            <Logo height={60} className="site-navbar-brand shrink-0" />
             <SiteSearch />
           </div>
 

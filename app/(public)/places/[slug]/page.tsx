@@ -37,9 +37,10 @@ interface PlaceDetailsPageProps {
 
 export async function generateMetadata({ params }: PlaceDetailsPageProps): Promise<Metadata> {
   const { slug } = await params
-  const place = await getPlaceBySlug(slug)
+  const { user } = await getSafeServerUser()
+  const place = await getPlaceBySlug(slug, user?.id ?? null)
 
-  if (!place) {
+  if (!place || place.status !== 'APPROVED') {
     return {
       title: 'Place not found',
       description: 'Browse HiddenGems Nepal to find local places, viewpoints, and trails.',
@@ -108,15 +109,13 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
   if (place.submitted_by) contributorIds.add(place.submitted_by)
   if (user) contributorIds.add(user.id)
 
-  const [categories, districts, saved, contacts] = await Promise.all([
+  const [categories, districts, contacts] = await Promise.all([
     canEdit ? getCategories() : [],
     canEdit ? getDistricts() : [],
-    user ? supabase.from('saved_places')
-      .select('place_id').eq('place_id', place.id).eq('user_id', user.id).maybeSingle() : null,
     user && isApproved ? getPlaceContributorContacts(supabase, [...contributorIds]) : null,
   ])
 
-  const initialSaved = Boolean(saved?.data)
+  const initialSaved = Boolean(place.is_saved)
   const submitter = place.submitted_by ? contacts?.[place.submitted_by] : undefined
   const submitterName = submitter?.username ? `@${submitter.username}` : submitter?.full_name || 'Traveler'
 

@@ -566,6 +566,8 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
                 >
                   <Image
                     src={item.previewUrl}
+                    loading="lazy"
+                    decoding="async"
                     alt={`Preview ${index + 1}`}
                     fill
                     unoptimized

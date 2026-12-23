@@ -12,7 +12,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { SmartSearchBar } from '@/components/search/SmartSearchBar'
 import { FeaturedGemsClient } from '@/components/places/FeaturedGemsClient'
 import { PlaceCardSkeleton } from '@/components/places/PlaceCard'
-import { getPlacesForCards, getCategories, getDistricts, getPendingPlacePreviews } from '@/lib/queries/places'
+import { getHomePlaceGroups, getCategories, getDistricts, getPendingPlacePreviews } from '@/lib/queries/places'
 import { getSafeServerUser, getServerUserProfile } from '@/lib/supabase/server'
 import { CategoryIcon } from '@/components/icons/CategoryIcon'
 import { HeroSlideshow } from '@/components/home/HeroSlideshow'
@@ -33,7 +33,6 @@ const DISTRICTS = [
   'Solukhumbu', 'Banke', 'Palpa', 'Ilam', 'Dolpa', 'Humla',
 ]
 
-const RECENT_PLACE_POOL = 24
 const RECENT_PLACE_LIMIT = 10
 
 const TRIP_IDEAS = [
@@ -64,7 +63,7 @@ interface HomePageProps {
 export default async function HomePage({ searchParams }: HomePageProps = {}) {
   const resolvedParams = searchParams ? await searchParams : undefined
   const userId = getSafeServerUser().then(({ user }) => user?.id ?? null)
-  const newestPlaces = userId.then((id) => getPlacesForCards({ sort: 'newest', limit: RECENT_PLACE_POOL, userId: id })).catch(() => null)
+  const placeGroups = userId.then(getHomePlaceGroups).catch(() => null)
 
   return (
     <>
@@ -102,7 +101,7 @@ export default async function HomePage({ searchParams }: HomePageProps = {}) {
       </section>
 
       <Suspense fallback={<HomeDiscoveryFallback />}>
-        <HomeDiscovery userId={userId} newestPlaces={newestPlaces} />
+        <HomeDiscovery userId={userId} placeGroups={placeGroups} />
       </Suspense>
 
       <section className="site-shell scroll-mt-24 py-12 sm:py-16" id="trip-ideas" aria-labelledby="trip-ideas-heading">
@@ -114,6 +113,8 @@ export default async function HomePage({ searchParams }: HomePageProps = {}) {
               <Link href={`/explore?district=${district}`} className="home-trip-link group">
                 <Image
                   src={image}
+                  loading="lazy"
+                  decoding="async"
                   alt=""
                   fill
                   sizes={index === 0 ? '(max-width: 767px) 94vw, (max-width: 1280px) 54vw, 690px' : '(max-width: 639px) 94vw, (max-width: 1280px) 45vw, 525px'}
@@ -219,17 +220,15 @@ function HomeDiscoveryFallback() {
   )
 }
 
-async function HomeDiscovery({ userId, newestPlaces: newestPlacesPromise }: {
+async function HomeDiscovery({ userId, placeGroups }: {
   userId: Promise<string | null>
-  newestPlaces: Promise<PlaceCardData[] | null>
+  placeGroups: Promise<Awaited<ReturnType<typeof getHomePlaceGroups>> | null>
 }) {
-  const [categories, districts, newestPlaces, pendingPlaces, topRatedPlaces, mostHiddenPlaces, currentUserId] = await Promise.all([
+  const [categories, districts, groups, pendingPlaces, currentUserId] = await Promise.all([
     getCategories(),
     getDistricts(),
-    newestPlacesPromise,
+    placeGroups,
     getPendingPlacePreviews({ limit: 6 }).catch(() => null),
-    userId.then((id) => getPlacesForCards({ sort: 'highest_rated', limit: 6, userId: id })).catch(() => null),
-    userId.then((id) => getPlacesForCards({ sort: 'most_hidden', limit: 6, userId: id })).catch(() => null),
     userId,
   ])
 
@@ -266,10 +265,10 @@ async function HomeDiscovery({ userId, newestPlaces: newestPlacesPromise }: {
         </div>
 
         <FeaturedGemsClient
-          recentPlaces={selectRecentPlaces(newestPlaces)}
+          recentPlaces={selectRecentPlaces(groups?.recent ?? null)}
           pendingPlaces={pendingPlaces}
-          sortedTopRated={topRatedPlaces}
-          sortedMostHidden={mostHiddenPlaces}
+          sortedTopRated={groups?.topRated ?? null}
+          sortedMostHidden={groups?.mostHidden ?? null}
           currentUserId={currentUserId}
           categories={categories}
           districts={districts}

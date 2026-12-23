@@ -303,6 +303,7 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
                 unoptimized={active.photo.unoptimized}
                 draggable={false}
                 loading="eager"
+                decoding="async"
                 fetchPriority={activeSlide.src === LEAD_PHOTO.src ? 'high' : undefined}
                 className="home-hero-image"
               />

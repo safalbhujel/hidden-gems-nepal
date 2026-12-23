@@ -81,6 +81,7 @@ export function PlaceGallery({ images, placeName }: PlaceGalleryProps) {
               unoptimized={!canOptimizePlaceImage(photo.image_url)}
               fetchPriority={activeIndex === 0 && showing ? 'high' : undefined}
               loading="eager"
+              decoding="async"
               className={cn('gallery-photo object-cover', showing && 'gallery-photo-active', waiting && 'gallery-photo-pending')}
               onLoad={() => {
                 loadedPhotos.current.add(photo.image_url)
@@ -126,6 +127,8 @@ export function PlaceGallery({ images, placeName }: PlaceGalleryProps) {
               <Image
                 src={photo.image_url}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 fill
                 sizes="96px"
                 unoptimized={!canOptimizePlaceImage(photo.image_url)}

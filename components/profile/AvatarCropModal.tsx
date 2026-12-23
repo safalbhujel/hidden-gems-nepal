@@ -207,6 +207,7 @@ function AvatarCropDialogInner({
               <img
                 ref={imgRef}
                 src={imageSrc}
+                decoding="async"
                 alt="Crop preview"
                 draggable={false}
                 onLoad={() => setImageState('ready')}
