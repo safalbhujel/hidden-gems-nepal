@@ -12,8 +12,9 @@ export const HERO_SLIDES_TAG = 'hero-slides'
 export const getHeroSlides = unstable_cache(async (): Promise<HeroSlide[]> => {
   const { data, error } = await createSupabaseAdminClient()
     .from('places')
-    .select('id, name, slug, districts(name), place_images(image_url, sort_order)')
-    .eq('status', 'APPROVED')
+    .select('id, name, slug, status, districts(name), place_images!inner(image_url, sort_order)')
+    .in('status', ['APPROVED', 'PENDING'])
+    .or('status.eq.APPROVED,show_pending_details.eq.true')
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .limit(PHOTO_CANDIDATES)
@@ -30,7 +31,7 @@ export const getHeroSlides = unstable_cache(async (): Promise<HeroSlide[]> => {
     if (!src) continue
 
     const district = Array.isArray(place.districts) ? place.districts[0] : place.districts
-    slides.push({ src: placeMediaUrl(place.id, src), enhancedSrc: getEnhancedHeroPhoto(src), name: place.name, district: district?.name, slug: place.slug })
+    slides.push({ src: placeMediaUrl(place.id, src), enhancedSrc: getEnhancedHeroPhoto(src), name: place.name, district: district?.name, slug: place.slug, pending: place.status === 'PENDING' })
     seen.add(src)
     if (slides.length === MAX_HERO_SLIDES) break
   }

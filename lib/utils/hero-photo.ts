@@ -9,6 +9,7 @@ export interface HeroFrame {
   name: string
   district?: string
   slug?: string
+  pending?: boolean
   credit?: {
     author: string
     source: string

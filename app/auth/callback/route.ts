@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { getGoogleAvatar } from '@/lib/constants/avatars';
+import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
 import { authDestination, localPath } from '@/lib/security/redirect';
 
 export async function GET(request: Request) {
@@ -23,8 +23,10 @@ export async function GET(request: Request) {
     const { data: profile } = await supabase.from('profiles')
       .select('username, avatar_url').eq('id', user.id).maybeSingle();
     const googlePhoto = getGoogleAvatar(user);
-    if (!profile?.avatar_url && googlePhoto) {
-      await supabase.from('profiles').update({ avatar_url: googlePhoto }).eq('id', user.id).is('avatar_url', null);
+    const storedAvatar = profile?.avatar_url ?? null;
+    if (profile && googlePhoto && googlePhoto !== storedAvatar && resolveUserAvatar(storedAvatar).isAutomatic) {
+      const update = supabase.from('profiles').update({ avatar_url: googlePhoto }).eq('id', user.id);
+      await (storedAvatar === null ? update.is('avatar_url', null) : update.eq('avatar_url', storedAvatar));
     }
     if (!profile?.username) return redirect(`/choose-username?next=${encodeURIComponent(localPath(destination))}`);
     destination.searchParams.set('welcome', '1');

@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
-import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import Link from 'next/link';
 import {
-  Sparkles,
   CheckCircle2,
   AlertCircle,
-  Loader2,
+  ArrowUpRight,
+  Send,
   UploadCloud,
   Link2,
   Plus,
@@ -15,15 +15,17 @@ import {
   Star,
   Film,
   ExternalLink,
-  Globe,
   Video,
 } from 'lucide-react';
+import { SocialPlatformIcon } from '@/components/ui/social-platform-icon';
 import type { Category, District, PlaceCardData } from '@/lib/types/places';
 import { LocationPickerMap, type Coordinates, type LocationDetails } from '@/components/maps/LocationPickerMap';
 import { submitPlace } from '@/app/submit/actions';
 import { PlaceCard } from '@/components/places/PlaceCard';
+import { VerificationBadge } from '@/components/places/PlaceVerification';
 import { HiddenScoreField, VisitSeasonField } from '@/components/places/PlaceVisitFields';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { useActionFeedback } from '@/components/layout/action-feedback';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { preparePlacePhotos } from '@/lib/utils/prepare-place-photos';
@@ -38,6 +40,13 @@ interface SubmitGemFormProps {
   categories: Category[];
   districts: District[];
 }
+
+const submissionLabels = {
+  idle: 'Submit place',
+  preparing: 'Preparing photos…',
+  sending: 'Submitting place…',
+  saved: 'Place submitted',
+};
 
 interface ImageItem {
   id: string;
@@ -55,52 +64,15 @@ interface MediaSourceItem {
   file?: File;
 }
 
-function SocialPlatformBadgeIcon({ platform }: { platform: SocialPlatform }) {
-  switch (platform) {
-    case 'instagram':
-      return (
-        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
-        </svg>
-      );
-    case 'tiktok':
-      return (
-        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.97v7.54c-.01 2.22-.72 4.44-2.07 6.17-1.35 1.74-3.32 2.94-5.5 3.32-2.18.39-4.5-.04-6.38-1.18-1.88-1.14-3.27-2.98-3.83-5.11-.56-2.13-.26-4.46.82-6.37 1.09-1.91 2.89-3.35 5.01-3.97.74-.22 1.52-.33 2.3-.33.2 0 .4 0 .6.03v4.1c-.56-.12-1.15-.14-1.72-.03-1.14.22-2.13.88-2.73 1.84-.6 1-.74 2.21-.38 3.32.36 1.11 1.18 2.01 2.25 2.47 1.07.46 2.32.46 3.39 0 1.07-.46 1.89-1.36 2.25-2.47.16-.5.23-1.03.23-1.57V.02h.67z" />
-        </svg>
-      );
-    case 'youtube':
-      return (
-        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
-        </svg>
-      );
-    case 'facebook':
-      return (
-        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-        </svg>
-      );
-    case 'twitter':
-      return (
-        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-        </svg>
-      );
-    case 'video':
-      return <Video className="h-3.5 w-3.5" />;
-    default:
-      return <Globe className="h-3.5 w-3.5" />;
-  }
-}
-
 export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemFormProps) {
-  const router = useRouter();
+  const report = useActionFeedback();
 
   const [coords, setCoords] = useState<Coordinates>();
   const [address, setAddress] = useState('');
   const [selectedDistrictId, setSelectedDistrictId] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitStage, setSubmitStage] = useState<keyof typeof submissionLabels>('idle');
+  const submissionLocked = useRef(false);
+  const isSubmitting = submitStage !== 'idle';
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [submittedPlace, setSubmittedPlace] = useState<PlaceCardData | null>(null);
@@ -250,8 +222,8 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
   // ── Form Submit Handler ───────────────────────────────────────────────────
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isSubmitting) return;
-    setIsSubmitting(true);
+    if (submissionLocked.current) return;
+    submissionLocked.current = true;
     setErrorMessage(null);
 
     const formData = new FormData(e.currentTarget);
@@ -260,6 +232,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
       formData.set('longitude', String(coords.lng));
     }
     formData.set('address', address);
+    setSubmitStage(images.some((image) => image.file) ? 'preparing' : 'sending');
 
     try {
       const videoBytes = mediaSources.reduce((total, source) => total + (source.file?.size ?? 0), 0);
@@ -281,6 +254,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
       }
       formData.set('media_sources_json', JSON.stringify(linkSources));
 
+      setSubmitStage('sending');
       const res = await submitPlace(formData);
       if (res.error) {
         setErrorMessage(res.error);
@@ -291,64 +265,71 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
         for (const source of mediaSources) if (source.file) URL.revokeObjectURL(source.url);
         setImages([]);
         setMediaSources([]);
+        setSubmitStage('saved');
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          await new Promise<void>((resolve) => window.setTimeout(resolve, 240));
+        }
         setIsSuccess(true);
+        report('success', 'Thanks for sharing a place!');
       }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'The submission could not be sent. Please try again.');
     } finally {
-      setIsSubmitting(false);
+      submissionLocked.current = false;
+      setSubmitStage('idle');
     }
   };
 
   if (isSuccess) {
     return (
-      <div className="space-y-8 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 duration-240 ease-ui-out">
-        <div className="flex flex-col items-center justify-center rounded-xl border bg-card p-6 text-center sm:p-10">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary mb-4">
-            <CheckCircle2 className="h-8 w-8" />
+      <div className="space-y-8">
+        <section aria-labelledby="submission-thanks" className="submission-receipt rounded-3xl border border-primary/25 bg-linear-to-br from-primary/12 via-card to-card px-5 py-8 text-center sm:px-10 sm:py-12">
+          <div className="mx-auto mb-5 grid size-16 place-items-center rounded-2xl bg-primary/14 text-primary-ink ring-1 ring-primary/25">
+            <CheckCircle2 aria-hidden="true" className="size-9" />
           </div>
-          <h2 ref={resultRef} tabIndex={-1} className="scroll-mt-24 text-2xl font-extrabold tracking-tight text-foreground">
-            Place submitted
+          <h2 id="submission-thanks" ref={resultRef} tabIndex={-1} className="scroll-mt-24 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+            Thanks for sharing a place!
           </h2>
-          <p className="mt-2 max-w-md text-sm text-muted-foreground leading-relaxed">
-            Travelers can see a preview under Verification pending. Photos and directions become public once the team verifies the place.
+          <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
+            {submittedPlace ? <><strong className="font-semibold text-foreground">{submittedPlace.name}</strong> is now in the homepage feed and Explore.</> : 'Your place is now in the homepage feed and Explore.'}
+            {' '}Travelers can see the details while our team checks them.
           </p>
+          <div className="mt-4"><VerificationBadge pending /></div>
+          {submittedPlace?.cover_image_url && <p className="mt-3 text-sm text-muted-foreground">Your cover photo can also appear in the homepage rotation.</p>}
           {uploadWarning && <p role="status" className="mt-3 text-sm font-medium text-primary-ink">{uploadWarning}</p>}
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             {submittedPlace && (
-              <Button
-                onClick={() => router.push(`/places/${submittedPlace.slug}`)}
-                variant="default"
-                className="font-semibold"
-              >
-                Preview your submission
-              </Button>
+              <Link href={`/places/${encodeURIComponent(submittedPlace.slug)}`} className={buttonVariants({ className: 'min-h-11 gap-2 px-4 font-semibold' })}>
+                View your place <ArrowUpRight aria-hidden="true" />
+              </Link>
             )}
-            <Button onClick={() => router.push('/explore?status=pending')} variant="outline">
-              Browse pending places
-            </Button>
+            <Link href="/profile" className={buttonVariants({ variant: 'outline', className: 'min-h-11 px-4' })}>
+              Track in My places
+            </Link>
             <Button
+              type="button"
               onClick={() => {
+                setCoords(undefined);
+                setAddress('');
+                setSelectedDistrictId('');
+                setPastedImageUrl('');
+                setSocialLinkInput('');
+                setSocialTitleInput('');
+                setSocialAuthorInput('');
                 setIsSuccess(false);
                 setSubmittedPlace(null);
               }}
               variant="ghost"
+              className="min-h-11"
             >
-              Share Another Place
+              Share another place
             </Button>
           </div>
-        </div>
+        </section>
 
         {submittedPlace && (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
-                Live Display Card Preview
-              </h3>
-              <span className="text-xs text-muted-foreground">
-                Try Quick Peek, View on Map, or Google Maps Directions below
-              </span>
-            </div>
+            <h3 className="text-sm font-semibold">Place preview</h3>
             <div className="max-w-md mx-auto">
               <PlaceCard
                 place={submittedPlace}
@@ -365,16 +346,16 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
   }
 
   return (
-    <form onSubmit={handleSubmit} aria-busy={isSubmitting} className="space-y-8">
+    <form onSubmit={handleSubmit} data-submitting={isSubmitting} className="space-y-8 data-[submitting=true]:cursor-progress">
       {errorMessage && (
-        <div className="flex items-center gap-2 rounded-xl border border-destructive/20 bg-destructive/10 p-4 text-sm text-destructive">
-          <AlertCircle className="h-5 w-5 shrink-0" />
-          <span role="alert" className="min-w-0 wrap-anywhere">{errorMessage}</span>
+        <div role="alert" className="flex items-center gap-2 rounded-xl border border-destructive/20 bg-destructive/10 p-4 text-sm text-destructive">
+          <AlertCircle aria-hidden="true" className="h-5 w-5 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{errorMessage}</span>
         </div>
       )}
 
       {/* ── Section 1: Location Identity ─────────────────────────────────── */}
-      <div className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
+      <div inert={isSubmitting} className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
         <h3 className="text-lg font-bold flex items-center gap-2 text-foreground">
           <span>1. Place Details</span>
         </h3>
@@ -430,18 +411,20 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
       </div>
 
       {/* ── Section 2: Interactive Location Picker ──────────────────────────── */}
-      <LocationPickerMap
-        mapboxToken={mapboxToken}
-        value={coords}
-        onChange={(pin) => {
-          setCoords(pin);
-          if (!pin) setAddress('');
-        }}
-        onLocationDetails={handleLocationDetails}
-      />
+      <div inert={isSubmitting}>
+        <LocationPickerMap
+          mapboxToken={mapboxToken}
+          value={coords}
+          onChange={(pin) => {
+            setCoords(pin);
+            if (!pin) setAddress('');
+          }}
+          onLocationDetails={handleLocationDetails}
+        />
+      </div>
 
       {/* Detected Address & District Selection Card */}
-      <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs">
+      <div inert={isSubmitting} className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label htmlFor="address">Detected Address / Landmark</Label>
@@ -476,7 +459,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
       </div>
 
       {/* ── Section 3: Visual Documentation & Media Sources ─────────────── */}
-      <div className="rounded-xl border bg-card p-4 sm:p-6 space-y-6">
+      <div inert={isSubmitting} className="rounded-xl border bg-card p-4 sm:p-6 space-y-6">
         <div>
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
@@ -588,7 +571,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
                   </div>
 
                   {/* Actions overlay */}
-                  <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 z-20">
+                  <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 transition-opacity flex items-center justify-center gap-1.5 z-20">
                     {index !== 0 && (
                       <button
                         type="button"
@@ -637,7 +620,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
                 </Label>
                 {socialLinkInput && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
-                    <SocialPlatformBadgeIcon platform={detectedInputPlatform} />
+                    <SocialPlatformIcon platform={detectedInputPlatform} />
                     <span>{getPlatformLabel(detectedInputPlatform)}</span>
                   </span>
                 )}
@@ -726,7 +709,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                        <SocialPlatformBadgeIcon platform={item.platform} />
+                        <SocialPlatformIcon platform={item.platform} />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
@@ -771,7 +754,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
       </div>
 
       {/* ── Section 4: Travel Tips & Costs ─────────────────────────── */}
-      <div className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
+      <div inert={isSubmitting} className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
         <h3 className="text-lg font-bold text-foreground">4. Travel Tips & Costs</h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -795,22 +778,18 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
         <HiddenScoreField />
       </div>
 
-      {/* Submit Button */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-lg text-sm text-muted-foreground">Your place name, category, and district appear in the feed while the listing is being verified.</p>
-        <Button type="submit" size="lg" disabled={isSubmitting} className="gap-2 px-8">
-          {isSubmitting ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Submitting place…</span>
-            </>
-          ) : (
-            <>
-              <Sparkles className="h-4 w-4" />
-              <span>Submit Place</span>
-            </>
-          )}
-        </Button>
+        <p className="max-w-lg text-sm text-muted-foreground">Your place details, photos, and directions are public as soon as you submit. The place is marked Pending verification while we review it.</p>
+        <div data-stage={submitStage} className="place-submit-action w-full sm:w-auto">
+          <Button type="submit" size="lg" disabled={isSubmitting} className="relative min-h-12 w-full min-w-44 gap-2 overflow-hidden px-6 shadow-sm disabled:opacity-100">
+            <span aria-hidden="true" className="place-submit-fill" />
+            <span className="relative inline-flex items-center justify-center gap-2">
+              {submitStage === 'saved' ? <CheckCircle2 aria-hidden="true" /> : <Send aria-hidden="true" />}
+              {submissionLabels[submitStage]}
+            </span>
+          </Button>
+        </div>
+        <span role="status" className="sr-only">{isSubmitting ? submissionLabels[submitStage] : ''}</span>
       </div>
     </form>
   );

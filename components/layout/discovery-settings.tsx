@@ -1,12 +1,9 @@
 'use client'
 
 import { Film, Type } from 'lucide-react'
-import { VERIFICATION_FILTERS } from '@/components/places/PlaceVerification'
 import { useSitePreference } from '@/lib/site-preferences'
-import type { VerificationFilter } from '@/lib/types/places'
 
 export function DiscoverySettings() {
-  const [feed, setFeed] = useSitePreference('feed')
   const [photos, setPhotos] = useSitePreference('photos')
   const [headline, setHeadline] = useSitePreference('headline')
   const toggles = [
@@ -18,12 +15,6 @@ export function DiscoverySettings() {
     <section aria-labelledby="site-discovery" className="mt-5 rounded-2xl border bg-card p-5 sm:p-7">
       <h2 id="site-discovery" className="text-xl font-semibold tracking-tight">Discovery</h2>
       <p className="mt-1 mb-4 text-sm text-muted-foreground">Preferences are saved in this browser.</p>
-      <label className="flex flex-wrap items-center justify-between gap-3 border-t py-4 text-sm font-semibold">
-        Default homepage feed
-        <select className="min-h-11 rounded-lg border bg-background px-3 font-normal" value={feed} onChange={(event) => setFeed(event.target.value as VerificationFilter)}>
-          {VERIFICATION_FILTERS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
       {toggles.map(({ icon: Icon, label, detail, checked, change }) => (
         <label key={label} className="flex cursor-pointer items-center gap-3 border-t py-4 last:pb-0">
           <Icon aria-hidden="true" className="size-5 shrink-0 text-primary-ink" />

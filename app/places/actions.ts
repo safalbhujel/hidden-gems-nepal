@@ -208,6 +208,29 @@ export async function setPlaceSaveAction(
 }
 
 const feedbackTarget = z.object({ placeId: z.uuid(), slug: placeSlug.optional() });
+
+export async function sharePendingPlaceAction(placeId: string, slug: string) {
+  const target = feedbackTarget.safeParse({ placeId, slug });
+  if (!target.success) return { error: 'This place could not be identified.' };
+
+  const supabase = await createSupabaseServerClient();
+  const user = await getActiveUser(supabase);
+  if (!user) return { error: 'Sign in to share your place.' };
+  if (!await allowUserWrite('place-write', user.id)) return writeLimit;
+
+  const { data, error } = await createSupabaseAdminClient().from('places')
+    .update({ show_pending_details: true })
+    .eq('id', target.data.placeId).eq('slug', slug).eq('submitted_by', user.id).eq('status', 'PENDING')
+    .select('id').maybeSingle();
+
+  if (error || !data) return { error: 'Only the author can share a place that is pending verification.' };
+
+  updateTag(HERO_SLIDES_TAG);
+  revalidatePlaceFeedback(slug);
+  revalidatePath(`/explorers/${user.id}`);
+  return { success: true };
+}
+
 const placeFeedback = z.discriminatedUnion('type', [
   feedbackTarget.extend({ type: z.literal('rating'), rating: z.number().int().min(1).max(5) }),
   feedbackTarget.extend({ type: z.literal('comment'), comment: z.string().trim().min(1).max(4000) }),

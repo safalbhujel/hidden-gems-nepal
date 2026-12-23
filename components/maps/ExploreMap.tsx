@@ -571,10 +571,7 @@ export function ExploreMap({
                   {/* Quick Query Pills when search input is empty */}
                   {!searchQuery.trim() ? (
                     <div className="p-3.5 space-y-3.5">
-                      <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                        <span>Local Spot</span>
-                        <span className="text-[10px] font-normal lowercase">{places.length} gems mapped</span>
-                      </div>
+                      <p className="text-xs text-muted-foreground">{places.length} {places.length === 1 ? 'place' : 'places'} on the map</p>
 
                       {/* Filter chips */}
                       <div className="flex flex-wrap gap-1.5">
@@ -596,8 +593,8 @@ export function ExploreMap({
                       {/* Highest Rated Highlights */}
                       {topRatedPlaces.length > 0 && (
                         <div className="space-y-1.5 pt-2 border-t border-border/60">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                            Top Rated Across Nepal
+                          <p className="text-xs font-semibold text-muted-foreground">
+                            Top-rated places
                           </p>
                           <div className="space-y-1">
                             {topRatedPlaces.map((place, idx) => (
@@ -902,9 +899,12 @@ export function ExploreMap({
 
             {/* Info */}
             <div className="min-w-0 pr-6">
-              <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+              <h4 className="line-clamp-2 text-sm font-bold text-foreground tracking-tight">
+                {activePlace.name}
+              </h4>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 {activePlace.district && (
-                  <span className="text-[10px] font-bold text-[#FF8500] uppercase tracking-wider">
+                  <span className="text-xs text-muted-foreground">
                     {activePlace.district.name}
                   </span>
                 )}
@@ -923,9 +923,6 @@ export function ExploreMap({
                   <span className="text-[10px] text-muted-foreground">• {activePlace.category.name}</span>
                 )}
               </div>
-              <h4 className="line-clamp-2 text-sm font-bold text-foreground tracking-tight">
-                {activePlace.name}
-              </h4>
             </div>
 
             <div className="col-span-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-border/60 pt-2 sm:col-span-1">

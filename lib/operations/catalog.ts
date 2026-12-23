@@ -25,7 +25,7 @@ export const views = {
   media: {
     title: 'Photos & video', description: 'Manage photo records and the display order of destination galleries.', table: 'place_images',
     key: 'image_url', columns: ['image_url', 'place_id', 'sort_order', 'created_at'], create: true,
-    fields: [{ name: 'place_id', label: 'Destination', required: true }, { name: 'image_url', label: 'Photo URL', type: 'url', required: true }, { name: 'sort_order', label: 'Display order', type: 'number', required: true }],
+    fields: [{ name: 'place_id', label: 'Destination ID', required: true }, { name: 'image_url', label: 'Photo URL', required: true }, { name: 'sort_order', label: 'Display order', type: 'number', required: true }],
   },
   storage: { title: 'Storage', description: 'Find uploaded originals, check their references, and remove unused files.', table: 'storage', key: 'name', searchable: 'name', columns: ['name', 'created_at', 'referenced'] },
   categories: {
@@ -51,7 +51,7 @@ export const views = {
   profiles: {
     title: 'Profiles', description: 'Moderate public names, bios, and avatars.', table: 'profiles', key: 'username', searchable: 'username',
     columns: ['username', 'full_name', 'bio', 'created_at'],
-    fields: [{ name: 'username', label: 'Username', required: true }, { name: 'full_name', label: 'Display name' }, { name: 'bio', label: 'Bio', type: 'area' }, { name: 'avatar_url', label: 'Avatar URL', type: 'url' }],
+    fields: [{ name: 'username', label: 'Username', required: true }, { name: 'full_name', label: 'Display name' }, { name: 'bio', label: 'Bio', type: 'area' }, { name: 'avatar_url', label: 'Avatar URL or preset' }],
   },
   audit: {
     title: 'Audit log', description: 'Inspect the recorded history of staff changes.', table: 'admin_audit_logs', key: 'action',

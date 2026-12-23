@@ -1,158 +1,87 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
+import { notFound, redirect } from 'next/navigation'
+import { ArrowRight, ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react'
 import { z } from 'zod'
+import { AdminPhoto, type AdminGalleryPhoto } from '@/components/operations/AdminPhoto'
 import { OperationForm } from '@/components/operations/OperationForm'
-import { ManagementDrawer } from '@/components/operations/ManagementDrawer'
 import { requireAdminPage } from '@/lib/operations/access'
 import { getView, isSection, statuses, type Section } from '@/lib/operations/catalog'
+import { assetBuckets, recordHref, recordLabel, recordValue, reviewRevision, type AdminRecord } from '@/lib/operations/records'
 import { getStaffReferenceOptions } from '@/lib/operations/reference-options'
 import { getExtraCommentsForPlace } from '@/lib/supabase/interactions'
-import { parsePostgisPoint } from '@/lib/utils/geo'
-import { parseMediaSources } from '@/lib/utils/media'
-import { placeMediaUrl } from '@/lib/utils/place-media'
+import { placeSearchFilter } from '@/lib/utils/place-search'
 
-type Row = Record<string, unknown> & { id: string }
-type Option = { id: string; name: string }
-type Options = Record<string, Option[]>
 const PAGE_SIZE = 25
-const buckets = { 'place-images': 'Place photos', 'place-videos': 'Place videos', 'profile-avatars': 'Profile photos' } as const
+const sortOptions = { updated: 'Last updated', newest: 'Newest first', name: 'Name A–Z', rating: 'Highest rating' } as const
+const sortColumns = { updated: 'updated_at', newest: 'created_at', name: 'name', rating: 'average_rating' } as const
 const querySchema = z.object({
-  q: z.string().trim().max(100).catch(''),
-  status: z.enum(statuses).optional().catch(undefined),
-  id: z.uuid().optional().catch(undefined),
-  place: z.uuid().optional().catch(undefined),
-  bucket: z.enum(['place-images', 'place-videos', 'profile-avatars']).catch('place-images'),
-  page: z.coerce.number().int().min(1).max(2000).catch(1),
+  q: z.string().trim().max(100).catch(''), id: z.uuid().optional().catch(undefined),
+  place: z.uuid().optional().catch(undefined), district: z.uuid().optional().catch(undefined),
+  status: z.enum(statuses).optional().catch(undefined), bucket: z.enum(Object.keys(assetBuckets) as Array<keyof typeof assetBuckets>).catch('place-images'),
+  sort: z.enum(['updated', 'newest', 'name', 'rating']).catch('updated'), page: z.coerce.number().int().min(1).max(2000).catch(1),
 })
-const labels: Record<string, string> = { place_id: 'Destination ID', province_id: 'Province ID', average_rating: 'Rating', review_count: 'Reviews', admin: 'Site owner', fields: 'Changed fields', changed_fields: 'Changed fields', sort_order: 'Order', banned_until: 'Suspended until', is_active: 'Active', image_url: 'Photo', created_at: 'Created', updated_at: 'Updated', actor_id: 'Staff ID' }
 
-function display(value: unknown) {
-  if (value == null || value === '') return '—'
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
-  if (Array.isArray(value)) return value.length ? value.join(', ') : '—'
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
-    return new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kathmandu' })
+type PlaceSummary = AdminRecord & {
+  name: string; description?: string; districts?: { name: string }; categories?: { name: string };
+  publisher?: { username?: string; full_name?: string }; place_images?: AdminGalleryPhoto[]; photo_count?: { count: number }[];
+}
+
+function Cell({ section, column, row, href }: { section: Section; column: string; row: AdminRecord; href: string }) {
+  if (column === 'name' && section === 'places') {
+    const place = row as PlaceSummary
+    return <Link href={href} prefetch={false} className="ops-place-summary">
+      <span className="ops-place-thumbnail"><AdminPhoto placeId={row.id} photos={place.place_images ?? []} name={place.name} sizes="96px" /></span>
+      <span className="ops-place-summary-copy">
+        <strong>{place.name}</strong>
+        <span>{[place.districts?.name, place.categories?.name, `${place.photo_count?.[0]?.count ?? 0} photos`].filter(Boolean).join(' · ')}</span>
+        {place.publisher && <span>Shared by {place.publisher.full_name || place.publisher.username}</span>}
+        {place.description && <span className="line-clamp-1">{place.description}</span>}
+      </span>
+    </Link>
   }
-  return String(value)
-}
-
-function reviewRevision(row: Row) {
-  return `${row.id}|${row.updated_at ?? row.created_at ?? '1970-01-01T00:00:00Z'}`
-}
-
-function Editor({ section, row, options }: { section: Section; row?: Row; options: Options }) {
-  const view = getView(section)
-  const coords = row?.location ? parsePostgisPoint(row.location) : null
-  return <OperationForm section={section} operation={row ? 'update' : 'create'} id={row?.id} label={row ? 'Save changes' : 'Create record'}>
-    <div className="ops-fields">{view.fields?.map((field) => {
-      const value = field.name === 'latitude' ? coords?.lat : field.name === 'longitude' ? coords?.lng : row?.[field.name]
-      const initial = value === null || value === undefined ? '' : String(value)
-      const choices = options[field.name]
-      if (field.type === 'checkbox') return <label key={field.name} className="ops-check"><input name={field.name} type="checkbox" defaultChecked={row ? value === true : true} /> {field.label}</label>
-      return <label key={field.name} className={field.type === 'area' ? 'ops-wide' : undefined}>{field.label}
-        {field.type === 'area' ? <textarea name={field.name} defaultValue={initial} required={field.required} maxLength={6000} rows={3} /> :
-          choices ? <select name={field.name} required={field.required} defaultValue={initial}><option value="">Select {field.label.toLowerCase()}</option>
-            {initial && !choices.some(({ id }) => id === initial) && <option value={initial}>{initial}</option>}
-            {choices.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select> :
-          <input name={field.name} type={field.type ?? 'text'} step={field.type === 'number' ? 'any' : undefined} defaultValue={initial} maxLength={2048} required={field.required} />}
-      </label>
-    })}</div>
-  </OperationForm>
-}
-
-function RowTools({ section, row, options, currentUser, commentPlace }: { section: Section; row: Row; options: Options; currentUser: string; commentPlace?: string }) {
-  const view = getView(section)
-  const removable = ['places', 'reviews', 'comments', 'media', 'categories', 'tags', 'districts', 'provinces'].includes(section)
-  if (section === 'audit' || (section === 'users' && (row.id === currentUser || row.admin))) return null
-  if (section === 'storage' && !row.removable) return <span>{row.referenced ? 'In use' : 'Recent upload'}</span>
-  const title = section === 'media' ? 'Gallery photo' : String(row[view.key] ?? row.id).slice(0, 110)
-  return <ManagementDrawer title={title}>
-    <div className="ops-row-content">
-      {section === 'places' && <>
-        <Link className="ops-link" href={`/admin/comments?place=${row.id}`}>Moderate comments</Link>
-        <h3>Publication &amp; tags</h3>
-        <div className="ops-row-forms">
-          <OperationForm section={section} id={row.id} label="Set status" operation="moderate">
-            <input type="hidden" name="revision" value={reviewRevision(row)} />
-            <label>Publication status<select name="status" defaultValue={String(row.status)}>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label>
-          </OperationForm>
-          <OperationForm section={section} id={row.id} label="Update tags">
-            <label>Tag<select name="tag_id" required><option value="">Select a tag</option>{options.tag_id?.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select></label>
-            <label>Change<select name="operation"><option value="attach">Attach</option><option value="detach">Remove</option></select></label>
-          </OperationForm>
-        </div>
-      </>}
-      {view.fields && <>
-        <h3>Details</h3>
-        <Editor section={section} row={row} options={options} />
-      </>}
-      {section === 'places' && <>
-        <h3>Photos &amp; video</h3>
-        <div className="ops-row-forms">
-          <OperationForm section={section} id={row.id} label="Save video" operation="video">
-            {parseMediaSources(String(row.video_url ?? '')).map(({ url }, index) => <Link href={placeMediaUrl(row.id, url)} className="ops-link" key={url}>Preview video {index + 1}</Link>)}
-            <label>Replacement video URL<input name="video_url" type="url" maxLength={2048} placeholder="Leave empty to clear" /></label>
-          </OperationForm>
-          <OperationForm section={section} id={row.id} label="Upload photo" operation="upload-photo">
-            <label>Gallery photo up to 3.5 MB<input name="upload" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
-          </OperationForm>
-          <OperationForm section={section} id={row.id} label="Replace with upload" operation="upload-video">
-            <label>MP4 or WebM up to 3.5 MB<input name="upload" type="file" accept="video/mp4,video/webm" required /></label>
-          </OperationForm>
-        </div>
-      </>}
-      {section === 'users' && <OperationForm section={section} id={row.id}
-        operation={row.banned_until && new Date(String(row.banned_until)) > new Date() ? 'restore' : 'suspend'}
-        label={row.banned_until && new Date(String(row.banned_until)) > new Date() ? 'Restore account' : 'Suspend account'} confirm />}
-      {removable && <OperationForm section={section} id={row.id} operation="delete" label={section === 'media' ? 'Remove gallery reference' : 'Delete record'} confirm>
-        {commentPlace && <input type="hidden" name="place_id" value={commentPlace} />}
-      </OperationForm>}
-      {section === 'storage' && <OperationForm section={section} id={row.id} operation="delete" label="Delete unused file" confirm />}
-    </div>
-  </ManagementDrawer>
+  if (column === 'status') return <span className={`ops-status ${String(row.status).toLowerCase()}`}>{recordValue(row.status)}</span>
+  if (column === 'place_id' && typeof row.place_id === 'string') {
+    const place = row.places as { name?: string } | null
+    return <Link className="ops-link" href={recordHref('places', row.place_id)} prefetch={false}>{place?.name ?? row.place_id}</Link>
+  }
+  if (column === 'image_url' && typeof row.image_url === 'string' && typeof row.place_id === 'string') {
+    return <Link href={href} prefetch={false} aria-label="Open photo details" className="ops-place-thumbnail">
+      <AdminPhoto placeId={row.place_id} photos={[{ id: row.id, image_url: row.image_url, sort_order: 0 }]} name="Gallery photo" sizes="96px" />
+    </Link>
+  }
+  if (getView(section).key === column) return <Link className="ops-link ops-record-name line-clamp-2" href={href} prefetch={false}>
+    {row[column] ? recordValue(row[column]) : 'Open record'}
+  </Link>
+  return <span className={column === 'bio' ? 'line-clamp-2' : undefined}>{recordValue(row[column])}</span>
 }
 
 export default async function ResourcePage({ params, searchParams }: {
   params: Promise<{ section: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const { supabase, userId } = await requireAdminPage()
+  const { supabase } = await requireAdminPage()
   const { section } = await params
   if (!isSection(section)) notFound()
   const view = getView(section)
-  const query = querySchema.parse({ page: 1, q: '', bucket: 'place-images', ...await searchParams })
+  const query = querySchema.parse(await searchParams)
+  if (section === 'places' && query.id) redirect(recordHref('places', query.id))
   const offset = (query.page - 1) * PAGE_SIZE
-  const options: Options = {}
-  const requested = new Set(view.fields?.map((field) => field.name))
-  if (section === 'places') requested.add('tag_id')
-  const optionTables = { category_id: 'categories', district_id: 'districts', province_id: 'provinces', tag_id: 'tags' } as const
-  await Promise.all(Object.entries(optionTables).filter(([key]) => requested.has(key)).map(async ([key, table]) => {
-    const data = await getStaffReferenceOptions(table).catch(() => null)
-    if (data) options[key] = data
-  }))
-
-  const search = new URLSearchParams()
+  const filters = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
-    if (key !== 'page' && (key !== 'bucket' || section === 'storage') && value) search.set(key, String(value))
+    if (key !== 'page' && (key !== 'bucket' || section === 'storage') && (key !== 'sort' || section === 'places') && value) filters.set(key, String(value))
   }
-  const href = (page: number) => {
-    const next = new URLSearchParams(search)
+  const pageHref = (page: number) => {
+    const next = new URLSearchParams(filters)
     next.set('page', String(page))
     return `/admin/${section}?${next}`
   }
+  const districtOptions = section === 'places' ? getStaffReferenceOptions('districts').catch(() => []) : Promise.resolve([])
 
   let data: unknown[] | null = null
   let loadFailed = false
-  if (section === 'users') {
-    const result = await supabase.rpc('ops_user_directory', { p_search: query.q, p_offset: offset })
-    data = result.data
-    loadFailed = Boolean(result.error)
-  } else if (section === 'profiles') {
-    const result = await supabase.rpc('ops_profile_directory', { p_search: query.q, p_offset: offset, p_id: query.id ?? null })
-    data = result.data
-    loadFailed = Boolean(result.error)
-  } else if (section === 'storage') {
-    const result = await supabase.rpc('ops_storage_directory', { p_bucket: query.bucket, p_search: query.q, p_offset: offset })
+  if (section === 'users' || section === 'profiles' || section === 'storage') {
+    const result = section === 'users' ? await supabase.rpc('ops_user_directory', { p_search: query.q, p_offset: offset }) :
+      section === 'profiles' ? await supabase.rpc('ops_profile_directory', { p_search: query.q, p_offset: offset, p_id: query.id ?? null }) :
+      await supabase.rpc('ops_storage_directory', { p_bucket: query.bucket, p_search: query.q, p_offset: offset })
     data = result.data
     loadFailed = Boolean(result.error)
   } else if (section === 'comments') {
@@ -162,65 +91,75 @@ export default async function ResourcePage({ params, searchParams }: {
       else loadFailed = true
     } else data = []
   } else {
-    const fields = new Set(['id', ...view.columns, ...(view.fields?.map(({ name }) => name) ?? [])])
-    if (section === 'places') {
-      fields.delete('latitude')
-      fields.delete('longitude')
-      fields.add('location')
-      fields.add('video_url')
-      fields.add('submitted_by')
-      fields.add('created_at')
-    }
-    let request = supabase.from(view.table).select([...fields].join(','))
+    const fields = ['id', ...view.columns]
+    if (section === 'places') fields.push('created_at', 'description', 'districts(name)', 'categories(name)', 'publisher:profiles!places_submitted_by_fkey(username,full_name)', 'place_images(id,image_url,sort_order)', 'photo_count:place_images(count)')
+    if (section === 'media' || section === 'reviews') fields.push('places(name)')
+    let request = supabase.from(view.table).select(fields.join(','))
     if (query.id) request = request.eq('id', query.id)
-    if (section === 'places' && query.status) request = request.eq('status', query.status)
-    if (view.searchable && query.q) {
+    if ((section === 'media' || section === 'reviews') && query.place) request = request.eq('place_id', query.place)
+    if (section === 'places') {
+      if (query.status) request = request.eq('status', query.status)
+      if (query.district) request = request.eq('district_id', query.district)
+      if (query.q) request = request.or(placeSearchFilter(query.q))
+      request = request.order(sortColumns[query.sort], { ascending: query.sort === 'name', nullsFirst: false })
+        .order('sort_order', { referencedTable: 'place_images', ascending: true, nullsFirst: true })
+        .order('id', { referencedTable: 'place_images', ascending: true })
+        .limit(1, { referencedTable: 'place_images' })
+    } else if (view.searchable && query.q) {
       const pattern = query.q.replace(/[\\%_*]/g, ' ').trim()
       if (pattern) request = request.ilike(view.searchable, `%${pattern}%`)
     }
-    if (section === 'places') request = request.order('updated_at', { ascending: false, nullsFirst: false })
     if (section === 'audit') request = request.order('created_at', { ascending: false })
     const result = await request.order('id').range(offset, offset + PAGE_SIZE)
     data = result.data
     loadFailed = Boolean(result.error)
   }
-  const rows = (data ?? []) as Row[]
-
+  const rows = (data ?? []) as AdminRecord[]
+  const visibleRows = rows.slice(0, PAGE_SIZE)
+  const districts = await districtOptions
+  const hasFilters = Boolean(view.searchable || section === 'users' || section === 'comments' || section === 'storage' || query.place || query.id)
+  const createLabel = section === 'places' ? 'Add place' : section === 'media' ? 'Link photo' : 'Add record'
   return <>
     <header className="ops-heading"><div><h1>{view.title}</h1><p>{view.description}</p></div></header>
-    <div className="ops-toolbar">
-      <form className="ops-filters" method="get">
-        {view.searchable || section === 'users' ? <label><span className="sr-only">Search {view.title}</span><Search size={16} aria-hidden="true" /><input name="q" defaultValue={query.q} placeholder={`Search ${view.title.toLowerCase()}`} maxLength={100} /></label> : null}
-        {section === 'places' && <select aria-label="Publication status" name="status" defaultValue={query.status ?? ''}><option value="">All statuses</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select>}
+    {(hasFilters || view.create) && <div className="ops-toolbar">
+      {hasFilters && <form className="ops-filters" method="get">
+        {view.searchable || section === 'users' ? <label><span className="sr-only">Search {view.title}</span><Search size={16} aria-hidden="true" /><input name="q" defaultValue={query.q} placeholder={section === 'places' ? 'Search name or description' : `Search ${view.title.toLowerCase()}`} maxLength={100} /></label> : null}
+        {section === 'places' && <>
+          <select aria-label="Publication status" name="status" defaultValue={query.status ?? ''}><option value="">All statuses</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select>
+          <select aria-label="District" name="district" defaultValue={query.district ?? ''}><option value="">All districts</option>{districts.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}</select>
+          <select aria-label="Sort places" name="sort" defaultValue={query.sort}>{Object.entries(sortOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        </>}
         {section === 'comments' && <input name="place" aria-label="Destination ID" placeholder="Destination ID" defaultValue={query.place} required />}
-        {section === 'storage' && <select aria-label="Storage bucket" name="bucket" defaultValue={query.bucket}>{Object.entries(buckets).map(([bucket, label]) => <option key={bucket} value={bucket}>{label}</option>)}</select>}
-        {view.searchable || ['users', 'places', 'comments'].includes(section) ? <button className="ops-button ops-secondary">Apply filters</button> : null}
-        {query.id && <Link href={`/admin/${section}`} className="ops-link">Show all</Link>}
-      </form>
-      {view.create && <ManagementDrawer title={`Add record to ${view.title.toLowerCase()}`} create><Editor section={section} options={options} /></ManagementDrawer>}
-    </div>
-    {section === 'places' && rows.length > 0 && <OperationForm section={section} operation="moderate" formId="place-batch" label="Update selected" className="ops-batch">
-      {rows.slice(0, PAGE_SIZE).map((row) => <input type="hidden" name="revision" value={reviewRevision(row)} key={row.id} />)}
-      <label className="sr-only" htmlFor="batch-status">New status</label><select id="batch-status" name="status">{statuses.map((status) => <option key={status}>{status}</option>)}</select>
+        {section === 'storage' && <select aria-label="Storage bucket" name="bucket" defaultValue={query.bucket}>{Object.entries(assetBuckets).map(([bucket, label]) => <option key={bucket} value={bucket}>{label}</option>)}</select>}
+        {(section === 'media' || section === 'reviews') && query.place && <input name="place" type="hidden" value={query.place} />}
+        {(view.searchable || ['users', 'comments', 'storage'].includes(section)) && <button className="ops-button ops-secondary">Apply filters</button>}
+        {query.place && <Link href={recordHref('places', query.place)} className="ops-link">Open place</Link>}
+        {(query.id || query.place || query.q || query.status || query.district || query.sort !== 'updated') && <Link href={`/admin/${section}`} className="ops-link">Clear filters</Link>}
+      </form>}
+      {view.create && <Link href={recordHref(section, 'new', section === 'media' && query.place ? { place: query.place } : undefined)} className="ops-button"><Plus size={16} aria-hidden="true" />{createLabel}</Link>}
+    </div>}
+    {section === 'places' && visibleRows.length > 0 && <OperationForm section={section} operation="moderate" formId="place-batch" label="Update selected" className="ops-batch">
+      {visibleRows.map((row) => <input type="hidden" name="revision" value={reviewRevision(row)} key={row.id} />)}
+      <label htmlFor="batch-status">Bulk status</label><select id="batch-status" name="status" required defaultValue=""><option value="" disabled>Choose status</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select>
     </OperationForm>}
-    {loadFailed ? <div className="ops-panel" role="alert">Could not load these records.</div> : !rows.length ? <div className="ops-panel">{section === 'comments' && !query.place ? 'Open a destination in Places to moderate its comments, or enter its ID.' : 'No records match these filters.'}</div> :
+    {loadFailed ? <div className="ops-panel" role="alert">Could not load these records.</div> : !rows.length ? <div className="ops-panel">{section === 'comments' && !query.place ? 'Open a place to moderate its comments, or enter its ID.' : 'No records match these filters.'}</div> :
       <div className="ops-records"><table className="ops-table"><thead><tr>
-        {section === 'places' && <th scope="col"><span className="sr-only">Select destination</span></th>}
-        {view.columns.map((column) => <th scope="col" key={column}>{labels[column] ?? column.replaceAll('_', ' ')}</th>)}
-        {section !== 'audit' && <th scope="col"><span className="sr-only">Manage</span></th>}
-      </tr></thead><tbody>{rows.slice(0, PAGE_SIZE).map((row) => <tr key={row.id}>
-        {section === 'places' && <td data-label="Select"><input type="checkbox" name="id" form="place-batch" value={row.id} aria-label={`Select ${row.name}`} /></td>}
-        {view.columns.map((column) => <td key={column} data-label={labels[column] ?? column.replaceAll('_', ' ')}>
-          {column === 'status' ? <span className={`ops-status ${String(row.status).toLowerCase()}`}>{display(row[column])}</span> :
-           column === 'image_url' && typeof row.image_url === 'string' && /^https?:\/\//i.test(row.image_url) ? <Link className="ops-link" href={placeMediaUrl(String(row.place_id), row.image_url)}>Preview</Link> :
-           display(row[column])}
-        </td>)}
-        {section !== 'audit' && <td><RowTools section={section} row={row} currentUser={userId} options={options} commentPlace={query.place} /></td>}
-      </tr>)}</tbody></table></div>}
+        {section === 'places' && <th scope="col"><span className="sr-only">Select place</span></th>}
+        {view.columns.map((column) => <th scope="col" key={column}>{recordLabel(column)}</th>)}
+        <th scope="col"><span className="sr-only">Open record</span></th>
+      </tr></thead><tbody>{visibleRows.map((row) => {
+        const context = section === 'comments' && query.place ? { place: query.place } : section === 'storage' && typeof row.name === 'string' ? { bucket: query.bucket, object: row.name } : undefined
+        const href = recordHref(section, row.id, context as Record<string, string> | undefined)
+        return <tr key={row.id}>
+          {section === 'places' && <td data-label="Select"><input type="checkbox" name="id" form="place-batch" value={row.id} aria-label={`Select ${row.name}`} /></td>}
+          {view.columns.map((column) => <td key={column} data-label={recordLabel(column)}><Cell section={section} column={column} row={row} href={href} /></td>)}
+          <td><Link href={href} prefetch={false} className="ops-button ops-secondary ops-manage">Open <ArrowRight size={14} aria-hidden="true" /></Link></td>
+        </tr>
+      })}</tbody></table></div>}
     {(query.page > 1 || rows.length > PAGE_SIZE) && <nav className="ops-pagination" aria-label="Records pages">
-      {query.page > 1 ? <Link href={href(query.page - 1)} className="ops-link"><ChevronLeft size={16} /> Previous</Link> : <span />}
+      {query.page > 1 ? <Link href={pageHref(query.page - 1)} className="ops-link"><ChevronLeft size={16} /> Previous</Link> : <span />}
       <span>Page {query.page}</span>
-      {rows.length > PAGE_SIZE && query.page < 2000 ? <Link href={href(query.page + 1)} className="ops-link">Next <ChevronRight size={16} /></Link> : <span />}
+      {rows.length > PAGE_SIZE && query.page < 2000 ? <Link href={pageHref(query.page + 1)} className="ops-link">Next <ChevronRight size={16} /></Link> : <span />}
     </nav>}
   </>
 }

@@ -11,11 +11,9 @@ import {
   Award,
   Settings,
   Star,
-  Mountain,
   Copy,
   Check,
   ArrowUpRight,
-  MapPin,
   Loader2,
   Clock,
   CheckCircle2,
@@ -46,11 +44,17 @@ import { passwordHint, validateNewPassword } from '@/lib/security/password';
 import { AvatarCropModal } from './AvatarCropModal';
 import { AccountSettings } from './AccountSettings';
 import { SocialContactFields } from './SocialContactFields';
-import { getProfilePlacePhotos, ProfilePlacePhoto } from './ProfilePlacePhoto';
+import { ProfilePlacePhoto } from './ProfilePlacePhoto';
+import { getProfilePlacePhotos } from '@/lib/utils/media';
 import { EditPlaceModal } from '@/components/places/EditPlaceModal';
 import type { Category, District, PlaceCardData } from '@/lib/types/places';
 import { parsePostgisPoint } from '@/lib/utils/geo';
 import type { SocialContact } from '@/lib/profile-social-contact';
+import { explorerHref } from '@/lib/profile-identity';
+import { getExplorerAchievements } from '@/lib/profile-achievements';
+import { getProfileBanner, type ProfileBannerId } from '@/lib/profile-banners';
+import { ProfileBanner } from './ProfileBanner';
+import { ProfileBannerPicker } from './ProfileBannerPicker';
 import './profile-dashboard.css';
 
 const profileTabs = [
@@ -59,8 +63,6 @@ const profileTabs = [
   { value: 'badges', label: 'Badges', icon: Award },
   { value: 'settings', label: 'Settings', icon: Settings },
 ] as const;
-
-const levelGoals = [50, 150, 300, 500];
 
 export interface SubmittedPlaceItem extends Pick<
   PlaceCardData,
@@ -118,7 +120,9 @@ interface ProfileDashboardProps {
     full_name: string | null;
     email: string | null;
     bio: string | null;
+    show_bio: boolean;
     avatar_url: string | null;
+    profile_banner: string | null;
     created_at: string;
   }) | null;
   googleAvatarUrl: string | null;
@@ -127,6 +131,7 @@ interface ProfileDashboardProps {
   submittedPlacesFailed: boolean;
   savedPlacesFailed: boolean;
   reviewsCount: number;
+  sharedPlacesCount: number;
   categories: Category[];
   districts: District[];
 }
@@ -143,6 +148,7 @@ export function ProfileDashboard({
   submittedPlacesFailed,
   savedPlacesFailed,
   reviewsCount,
+  sharedPlacesCount,
   categories,
   districts,
 }: ProfileDashboardProps) {
@@ -162,8 +168,11 @@ export function ProfileDashboard({
   const [usernameInput, setUsernameInput] = useState(profile?.username || user.email?.split('@')[0] || '');
   const [fullNameInput, setFullNameInput] = useState(profile?.full_name || '');
   const [bioInput, setBioInput] = useState(profile?.bio || '');
+  const [showBio, setShowBio] = useState(profile?.show_bio ?? false);
 
   const [avatarSelection, setAvatarSelection] = useState<string | null | undefined>();
+  const [bannerSelection, setBannerSelection] = useState<ProfileBannerId>();
+  const currentBanner = bannerSelection ?? getProfileBanner(profile?.profile_banner).id;
   const { avatarUrl: currentAvatarUrl, isAutomatic } = resolveUserAvatar(
     avatarSelection === undefined ? profile?.avatar_url : avatarSelection,
     googleAvatarUrl,
@@ -206,23 +215,19 @@ export function ProfileDashboard({
   const totalSubmissions = submittedPlaces.length;
   const approvedSubmissions = submittedPlaces.filter((p) => p.status === 'APPROVED').length;
   const totalSaved = savedPlaces.length;
-  const points = totalSubmissions * 50 + approvedSubmissions * 50 + totalSaved * 15 + reviewsCount * 25;
-  const level = 1 + levelGoals.filter((goal) => points >= goal).length;
-  const nextGoal = levelGoals[level - 1];
+  const { points, level, nextGoal, badges } = getExplorerAchievements({
+    shared: totalSubmissions,
+    approved: approvedSubmissions,
+    saved: totalSaved,
+    reviews: reviewsCount,
+  });
   const stats = [
-    { label: 'Shared', count: totalSubmissions },
+    { label: 'Shared', count: sharedPlacesCount },
     { label: 'On map', count: approvedSubmissions },
     { label: 'Saved', count: totalSaved },
     { label: 'Reviews', count: reviewsCount },
   ];
-  const badges = [
-    { name: 'First place', hint: 'Share a place.', earned: totalSubmissions >= 1, icon: Mountain },
-    { name: 'Trip list', hint: 'Save 3 places.', earned: totalSaved >= 3, icon: Bookmark },
-    { name: 'On the map', hint: 'Get a place approved.', earned: approvedSubmissions >= 1, icon: MapPin },
-    { name: 'First review', hint: 'Write a review.', earned: reviewsCount >= 1, icon: Star },
-    { name: 'Level 3', hint: 'Earn 150 points.', earned: level >= 3, icon: Compass },
-    { name: 'Level 5', hint: 'Earn 500 points.', earned: level >= 5, icon: Award },
-  ];
+  const publicProfile = explorerHref(profile?.id);
 
   // Copy handle action
   const report = useActionFeedback();
@@ -316,6 +321,7 @@ export function ProfileDashboard({
     formData.set('username', usernameInput);
     formData.set('fullName', fullNameInput);
     formData.set('bio', bioInput);
+    formData.set('showBio', String(showBio));
 
     startTransition(async () => {
       const res = await updateProfile(formData).catch(() => null);
@@ -392,10 +398,18 @@ export function ProfileDashboard({
   return (
     <div className="profile-dashboard">
       <header className="profile-header">
-        <div className="profile-cover" aria-hidden="true" />
+        <div className="relative">
+          <ProfileBanner banner={currentBanner} />
+          <Button type="button" variant="outline" className="absolute top-3 end-3 h-9 bg-card px-3 text-xs" onClick={() => {
+            setActiveTab('settings');
+            window.requestAnimationFrame(() => document.getElementById('profile-banner-settings')?.focus());
+          }}>
+            Change banner
+          </Button>
+        </div>
         <div className="profile-identity">
           <div className="relative shrink-0 self-start">
-            <UserAvatar src={currentAvatarUrl} label={`Profile photo for @${handle}`} className="size-20 rounded-2xl ring-4 ring-card sm:size-25" />
+            <UserAvatar src={currentAvatarUrl} label={`Profile photo for @${handle}`} loading="eager" className="size-20 rounded-2xl ring-4 ring-card sm:size-25" />
             <button
               type="button"
               onClick={() => setIsAvatarModalOpen(true)}
@@ -419,9 +433,14 @@ export function ProfileDashboard({
             </button>
             {profile?.bio && <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground wrap-anywhere sm:text-base">{profile.bio}</p>}
           </div>
-          <Button type="button" variant="outline" onClick={() => setActiveTab('settings')} className="profile-edit-button h-10">
-            <Pencil aria-hidden="true" /> Edit profile
-          </Button>
+          <div className="profile-edit-button flex flex-wrap gap-2">
+            {publicProfile && <Link href={publicProfile} prefetch={false} className={buttonVariants({ variant: 'outline', className: 'h-10' })}>
+              Public profile <ArrowUpRight aria-hidden="true" />
+            </Link>}
+            <Button type="button" variant="outline" onClick={() => setActiveTab('settings')} className="h-10">
+              <Pencil aria-hidden="true" /> Edit profile
+            </Button>
+          </div>
         </div>
         <dl className="profile-stats">
           {stats.map(({ label, count }) => (
@@ -625,6 +644,7 @@ export function ProfileDashboard({
 
         <Tabs.Panel value="settings" className="profile-panel">
           <div className="profile-section-heading"><h2>Settings</h2></div>
+          <ProfileBannerPicker current={currentBanner} sharedPlaces={sharedPlacesCount} onSave={setBannerSelection} />
           <div className="profile-settings">
             <form onSubmit={handleSaveSettings} className="profile-settings-card" aria-busy={isPending}>
               <h3>Profile</h3>
@@ -648,6 +668,10 @@ export function ProfileDashboard({
                 <Label htmlFor="bio">About you</Label>
                 <textarea id="bio" value={bioInput} onChange={(e) => setBioInput(e.target.value)} rows={3}
                   className="block w-full rounded-lg border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-sm" />
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <input type="checkbox" checked={showBio} onChange={(event) => setShowBio(event.target.checked)} disabled={isPending} className="size-4 accent-primary" />
+                  Show my bio on my public profile
+                </label>
               </div>
               <SocialContactFields idPrefix="profile" values={profile} disabled={isPending} />
               <Button type="submit" disabled={isPending} className="h-11 justify-self-start">

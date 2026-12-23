@@ -1,0 +1,78 @@
+@layer components {
+  .profile-banner {
+    --banner-base: hsl(var(--card));
+    --banner-edge: color-mix(in srgb, hsl(var(--primary)) 27%, hsl(var(--card)));
+    --banner-glow: hsl(var(--primary) / 0.26);
+    --banner-line: hsl(var(--primary-ink) / 0.24);
+    --banner-angle: -12deg;
+    position: relative;
+    height: clamp(5.75rem, 12vw, 9rem);
+    overflow: hidden;
+    border-bottom: 1px solid hsl(var(--border));
+    background:
+      radial-gradient(ellipse at 74% 35%, var(--banner-glow), transparent 58%),
+      linear-gradient(114deg, var(--banner-base) 8%, var(--banner-edge) 100%);
+  }
+
+  .profile-banner::before {
+    position: absolute;
+    inset: -45% -10% -75% 8%;
+    transform: rotate(var(--banner-angle));
+    background: radial-gradient(ellipse at 80% 54%, transparent 0 27%, var(--banner-glow) 27.4% 39%, transparent 39.5% 47%, var(--banner-glow) 47.5% 54%, transparent 54.5%);
+    content: '';
+  }
+
+  .profile-banner::after {
+    position: absolute;
+    inset: -80% -12% -70% 12%;
+    transform: rotate(var(--banner-angle));
+    background: repeating-radial-gradient(ellipse at 74% 52%, transparent 0 15px, var(--banner-line) 16px 17px, transparent 18px 27px);
+    mask-image: linear-gradient(95deg, transparent 2%, black 68%);
+    content: '';
+  }
+
+  .profile-banner[data-banner='cloudbank'] {
+    --banner-edge: color-mix(in srgb, #9aabcf 52%, hsl(var(--card)));
+    --banner-glow: #a9b9ec66;
+    --banner-line: color-mix(in srgb, #8484bc 63%, transparent);
+    --banner-angle: 7deg;
+  }
+
+  .profile-banner[data-banner='pine-lines'] {
+    --banner-edge: color-mix(in srgb, #63927e 65%, hsl(var(--card)));
+    --banner-glow: #bedf9e6e;
+    --banner-line: color-mix(in srgb, #466e59 68%, transparent);
+    --banner-angle: -7deg;
+  }
+
+  .profile-banner[data-banner='glacier'] {
+    --banner-base: #0e314f;
+    --banner-edge: #1e8090;
+    --banner-glow: #86e8ed85;
+    --banner-line: #b0f6f985;
+    --banner-angle: 5deg;
+  }
+
+  .profile-banner[data-banner='alpenglow'] {
+    --banner-base: #382441;
+    --banner-edge: #b55e62;
+    --banner-glow: #ffab7eb0;
+    --banner-line: #ffd3b677;
+    --banner-angle: -16deg;
+  }
+
+  .profile-banner[data-banner='summit-night'] {
+    --banner-base: #14182c;
+    --banner-edge: #41366b;
+    --banner-glow: #a18df86e;
+    --banner-line: #ffd38a99;
+    --banner-angle: -5deg;
+  }
+
+  .profile-banner-sample {
+    height: auto;
+    aspect-ratio: 3 / 1;
+    border: 0;
+    border-radius: 0.4rem;
+  }
+}

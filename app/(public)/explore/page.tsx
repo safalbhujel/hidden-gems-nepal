@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import Form from 'next/form'
 import Link from 'next/link'
 import { Search, X } from 'lucide-react'
-import { getPlacesForCards, getPlacesForMap, getCategories, getDistricts, getPendingPlacePreviews } from '@/lib/queries/places'
+import { getPlacesForCards, getPlacesForMap, getCategories, getDistricts } from '@/lib/queries/places'
 import { getSafeServerUser } from '@/lib/supabase/server'
 import { PlaceCardSkeleton } from '@/components/places/PlaceCard'
 import { ExploreViewSwitcher } from '@/components/places/ExploreViewSwitcher'
@@ -90,11 +90,11 @@ async function PlacesResults({
   const isMap = viewMode === 'map'
   const showVerified = !isMap && verification !== 'pending'
   const showPending = !isMap && verification !== 'verified'
-  const userPromise = showVerified ? getSafeServerUser().then(({ user }) => user) : Promise.resolve(null)
+  const userPromise = !isMap ? getSafeServerUser().then(({ user }) => user) : Promise.resolve(null)
   const [places, pending, mapPins, user] = await Promise.all([
     showVerified ? userPromise.then((user) => getPlacesForCards({ ...filters, sort, limit: 24, userId: user?.id ?? null })).catch(() => null) : [],
-    showPending ? getPendingPlacePreviews({ ...filters }).catch(() => null) : [],
-    isMap ? getPlacesForMap(filters).catch(() => null) : [],
+    showPending ? getPlacesForCards({ ...filters, sort, limit: 24 }, 'PENDING').catch(() => null) : [],
+    isMap ? getPlacesForMap(filters, verification).catch(() => null) : [],
     userPromise,
   ])
 
@@ -155,7 +155,7 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
   if (viewMode === 'map') urlParams.set('view', 'map')
   if (selectedSlug) urlParams.set('place', selectedSlug)
 
-  const hasActiveFilters = Boolean(search || categorySlug || districtSlug || sort !== 'newest' || (viewMode === 'grid' && verification !== 'all'))
+  const hasActiveFilters = Boolean(search || categorySlug || districtSlug || sort !== 'newest' || verification !== 'all')
   const activeFilters = [
     { key: 'search', label: search, name: 'search term' },
     { key: 'category', label: categories.find((category) => category.slug === categorySlug)?.name ?? categorySlug, name: 'category filter' },
@@ -238,13 +238,11 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
 
       <div id="explore-results" className="scroll-mt-24">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          {viewMode === 'grid' && (
-            <VerificationFilters value={verification} links={{
-              all: exploreHref(urlParams, { status: undefined }),
-              verified: exploreHref(urlParams, { status: 'verified' }),
-              pending: exploreHref(urlParams, { status: 'pending' }),
-            }} />
-          )}
+          <VerificationFilters value={verification} links={{
+            all: exploreHref(urlParams, { status: undefined }),
+            verified: exploreHref(urlParams, { status: 'verified' }),
+            pending: exploreHref(urlParams, { status: 'pending' }),
+          }} />
           <div className="ml-auto"><ExploreViewNavigation viewMode={viewMode} gridHref={gridHref} mapHref={mapHref} /></div>
         </div>
         <Suspense key={"results-" + urlParams.toString()} fallback={<PlacesGridSkeleton />}>

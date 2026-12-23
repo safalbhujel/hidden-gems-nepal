@@ -22,6 +22,9 @@ import { PlaceLocationMap } from '@/components/places/PlaceLocationMap'
 import { getMapboxPublicToken } from '@/lib/maps/server'
 import { PlaceReviewsSection } from '@/components/places/PlaceReviewsSection'
 import { SocialContactLinks } from '@/components/profile/SocialContactLinks'
+import { ExplorerLink } from '@/components/profile/ExplorerLink'
+import { SharePendingPlace } from '@/components/places/SharePendingPlace'
+import { explorerName } from '@/lib/profile-identity'
 import { VerificationBadge } from '@/components/places/PlaceVerification'
 import { HeartReactButton, SaveBookmarkButton } from '@/components/places/PlaceActionButtons'
 import { GoogleMapsIcon } from '@/components/places/GoogleMapsIcon'
@@ -40,7 +43,7 @@ export async function generateMetadata({ params }: PlaceDetailsPageProps): Promi
   const { user } = await getSafeServerUser()
   const place = await getPlaceBySlug(slug, user?.id ?? null)
 
-  if (!place || place.status !== 'APPROVED') {
+  if (!place || (place.status !== 'APPROVED' && !(place.status === 'PENDING' && place.show_pending_details))) {
     return {
       title: 'Place not found',
       description: 'Browse HiddenGems Nepal to find local places, viewpoints, and trails.',
@@ -54,6 +57,7 @@ export async function generateMetadata({ params }: PlaceDetailsPageProps): Promi
   return {
     title: place.name,
     description,
+    ...(place.status === 'PENDING' && { robots: { index: false } }),
     openGraph: {
       title: place.name,
       description,
@@ -117,7 +121,6 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
 
   const initialSaved = Boolean(place.is_saved)
   const submitter = place.submitted_by ? contacts?.[place.submitted_by] : undefined
-  const submitterName = submitter?.username ? `@${submitter.username}` : submitter?.full_name || 'Traveler'
 
   const hasRating = place.average_rating > 0
   const updated = new Date(place.updated_at || place.created_at)
@@ -180,18 +183,17 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                     </span>
                   </div>
                   <p className="text-muted-foreground leading-relaxed text-xs">
-                    A community member shared this spot. Our local team is checking the directions and info to make sure everything is accurate.
+                    The directions and details were shared by a community member and are awaiting verification.
                   </p>
+                  {isAuthor && !place.show_pending_details && <SharePendingPlace id={place.id} slug={place.slug} />}
                 </div>
               </div>
             )}
 
             {/* Title block */}
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {(isApproved || isPending) && <VerificationBadge pending={isPending} />}
-                </div>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <h1 className="trail-heading">{place.name}</h1>
 
                 {canEdit && (
                   <PlaceEditTrigger
@@ -217,7 +219,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                       />
                       <span>{place.categories.name}</span>
                     </Link>
-                    <span aria-hidden="true">·</span>
+                    {place.districts && <span aria-hidden="true">·</span>}
                   </>
                 )}
                 {place.districts && (
@@ -234,11 +236,14 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                     )}
                   </Link>
                 )}
+                {(isApproved || isPending) && <VerificationBadge pending={isPending} />}
               </div>
 
-              <h1 className="trail-heading">
-                {place.name}
-              </h1>
+              <div>
+                <ExplorerLink id={place.submitted_by} profile={place.publisher} prefix="Shared by" />
+                <SocialContactLinks contact={submitter} name={explorerName(place.publisher)} />
+              </div>
+
               {Number.isFinite(updated.getTime()) && (
                 <p className="text-xs text-muted-foreground">
                   Last updated <time dateTime={updated.toISOString()}>{new Intl.DateTimeFormat('en-NP', { dateStyle: 'medium', timeZone: 'Asia/Kathmandu' }).format(updated)}</time>
@@ -310,12 +315,6 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
               <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap">
                 {place.description}
               </p>
-              {submitter && (
-                <div>
-                  <p className="text-sm text-muted-foreground">Shared by <span className="font-medium text-foreground">{submitterName}</span></p>
-                  <SocialContactLinks contact={submitter} name={submitterName} />
-                </div>
-              )}
             </section>
 
             {/* Why Special */}
@@ -378,38 +377,32 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
           ═══════════════════════════════════════════════════════ */}
           <aside className="space-y-4 lg:sticky lg:top-28 lg:self-start" aria-label="Place actions">
             {/* React & Save Card */}
-            {isApproved && <div className="p-5 rounded-2xl border border-border bg-card space-y-3">
-              <h3 className="font-bold text-base">React &amp; Save</h3>
-              <div className="grid grid-cols-2 gap-2.5">
-                <HeartReactButton
-                  placeId={place.id}
-                  placeSlug={place.slug}
-                  initialCount={place.heart_count ?? 0}
-                  initialLiked={Boolean(place.is_hearted)}
-                  userId={user?.id ?? null}
-                  size="md"
-                  showLabel
-                  className="w-full rounded-xl"
-                />
-                <SaveBookmarkButton
-                  placeId={place.id}
-                  placeName={place.name}
-                  placeSlug={place.slug}
-                  initialSaved={initialSaved}
-                  userId={user?.id ?? null}
-                  size="md"
-                  showLabel
-                  className="w-full"
-                />
-              </div>
+            {isApproved && <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-border bg-card p-5">
+              <HeartReactButton
+                placeId={place.id}
+                placeSlug={place.slug}
+                initialCount={place.heart_count ?? 0}
+                initialLiked={Boolean(place.is_hearted)}
+                userId={user?.id ?? null}
+                size="md"
+                showLabel
+                className="w-full rounded-xl"
+              />
+              <SaveBookmarkButton
+                placeId={place.id}
+                placeName={place.name}
+                placeSlug={place.slug}
+                initialSaved={initialSaved}
+                userId={user?.id ?? null}
+                size="md"
+                showLabel
+                className="w-full"
+              />
             </div>}
 
             {/* Map & Directions Sidebar Card */}
             <div className="p-5 rounded-2xl border border-border bg-card space-y-3">
-              <h3 className="font-bold text-base">Get There</h3>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                Open the exact pinned spot on our interactive map or get turn-by-turn directions in Google Maps.
-              </p>
+              <h3 className="font-bold text-base">Getting there</h3>
               <div className="space-y-2">
                 <Link
                   href={`/explore?view=map&place=${encodeURIComponent(place.slug)}`}

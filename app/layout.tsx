@@ -14,6 +14,7 @@ import { headers } from "next/headers";
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://hidden-gems-nepal.vercel.app"),
   title: {
     default: "HiddenGems Nepal",
     template: "%s | HiddenGems Nepal",

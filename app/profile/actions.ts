@@ -6,10 +6,31 @@ import { encodePhoto } from '@/lib/security/upload';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { getGoogleAvatar, NEPAL_AVATAR_PRESETS } from '@/lib/constants/avatars';
+import { getProfileBanner, type ProfileBannerId } from '@/lib/profile-banners';
 import { parseSocialContact } from '@/lib/profile-social-contact';
 import { validateEmailDomain } from '@/lib/utils/block-burner-emails';
 
 type AvatarUpdate = { avatarUrl: string | null } | { error: string };
+
+export async function updateProfileBanner(selection: string): Promise<{ banner: ProfileBannerId } | { error: string }> {
+  const banner = getProfileBanner(selection);
+  if (banner.id !== selection) return { error: 'Choose an available profile banner.' };
+
+  const supabase = await createSupabaseServerClient();
+  const user = await getActiveUser(supabase);
+  if (!user) return { error: 'Sign in to change your banner.' };
+  if (!await allowUserWrite('profile-write', user.id)) return { error: 'Please wait before making more profile changes.' };
+
+  const { error, data } = await supabase.from('profiles')
+    .update({ profile_banner: banner.id, updated_at: new Date().toISOString() })
+    .eq('id', user.id).select('id').maybeSingle();
+  if (error?.code === '23514' && banner.sharedPlaces > 0) return { error: `Share ${banner.sharedPlaces} places to unlock ${banner.name}.` };
+  if (error || !data) return { error: 'Could not save your banner. Please try again.' };
+
+  revalidatePath('/profile');
+  revalidatePath(`/explorers/${user.id}`);
+  return { banner: banner.id };
+}
 
 async function saveAvatar(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
@@ -103,8 +124,10 @@ export async function updateProfile(formData: FormData): Promise<{ success?: boo
   if ('error' in socialContact) return socialContact;
   if (!await allowUserWrite('profile-write', user.id)) return { error: 'Please wait before making more profile changes.' };
   const { username: rawUsername, fullName, bio } = values.data;
+  const showBio = formData.get('showBio');
+  if (showBio !== null && showBio !== 'true' && showBio !== 'false') return { error: 'Choose a bio visibility setting.' };
 
-  const updates: Record<string, string | null> = {
+  const updates: Record<string, string | boolean | null> = {
     ...socialContact.values,
     updated_at: new Date().toISOString(),
   };
@@ -135,6 +158,7 @@ export async function updateProfile(formData: FormData): Promise<{ success?: boo
 
   if (fullName !== null) updates.full_name = fullName;
   if (bio !== null) updates.bio = bio;
+  if (showBio !== null) updates.show_bio = showBio === 'true';
 
   const { data: updated, error } = await supabase
     .from('profiles')

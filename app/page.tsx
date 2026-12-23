@@ -12,15 +12,14 @@ import { buttonVariants } from '@/components/ui/button'
 import { SmartSearchBar } from '@/components/search/SmartSearchBar'
 import { FeaturedGemsClient } from '@/components/places/FeaturedGemsClient'
 import { PlaceCardSkeleton } from '@/components/places/PlaceCard'
-import { getHomePlaceGroups, getCategories, getDistricts, getPendingPlacePreviews } from '@/lib/queries/places'
+import { getHomePlaceGroups, getCategories, getDistricts, getPlacesForCards } from '@/lib/queries/places'
 import { getSafeServerUser, getServerUserProfile } from '@/lib/supabase/server'
 import { CategoryIcon } from '@/components/icons/CategoryIcon'
 import { HeroSlideshow } from '@/components/home/HeroSlideshow'
 import { ContributeHeading } from '@/components/home/ContributeHeading'
 import { getHeroSlides } from '@/lib/queries/hero-slides'
 import { WelcomeBanner } from '@/components/home/WelcomeBanner'
-import type { PlaceCardData } from '@/lib/types/places'
-import { shuffleHeroSlides } from '@/lib/utils/hero-photo'
+import { HERO_DEMO_PHOTOS, shuffleHeroSlides } from '@/lib/utils/hero-photo'
 
 // SEO 
 export const metadata = {
@@ -33,35 +32,26 @@ const DISTRICTS = [
   'Solukhumbu', 'Banke', 'Palpa', 'Ilam', 'Dolpa', 'Humla',
 ]
 
-const RECENT_PLACE_LIMIT = 10
+const RECENT_PLACE_LIMIT = 12
 
 const TRIP_IDEAS = [
-  { title: 'High mountain trails', subject: 'Gokyo Lakes', district: 'solukhumbu', description: 'Glacial lakes and high paths in the Khumbu.', image: '/hero/gokyo-lakes.webp' },
-  { title: 'Heritage walks', subject: 'Patan Durbar Square', district: 'lalitpur', description: 'Courtyards, brick alleys, and Newar architecture.', image: '/hero/patan-durbar-square.webp' },
-  { title: 'Tea country', subject: 'Kanyam, Ilam', district: 'ilam', description: 'Green tea gardens and hill roads in eastern Nepal.', image: '/hero/kanyam-tea-gardens.webp' },
+  { title: 'Gokyo Lakes', district: 'solukhumbu', description: 'Glacial lakes and high paths in the Khumbu.', image: '/hero/gokyo-lakes.webp' },
+  { title: 'Patan Durbar Square', district: 'lalitpur', description: 'Courtyards, brick alleys, and Newar architecture.', image: '/hero/patan-durbar-square.webp' },
+  { title: 'Kanyam, Ilam', district: 'ilam', description: 'Green tea gardens and hill roads in eastern Nepal.', image: '/hero/kanyam-tea-gardens.webp' },
 ]
-
-function selectRecentPlaces(places: PlaceCardData[] | null) {
-  if (!places?.length) return places
-  const [newest, ...remaining] = places
-  for (let index = remaining.length - 1; index > 0; index--) {
-    const other = Math.floor(Math.random() * (index + 1))
-    const place = remaining[index]
-    remaining[index] = remaining[other]
-    remaining[other] = place
-  }
-  return [newest, ...remaining.slice(0, RECENT_PLACE_LIMIT - 1)]
-}
 
 interface HomePageProps {
   searchParams?: Promise<{
     welcome?: string
     user?: string
+    feedPage?: string | string[]
   }>
 }
 
-export default async function HomePage({ searchParams }: HomePageProps = {}) {
+export default async function HomePage({ searchParams }: HomePageProps) {
   const resolvedParams = searchParams ? await searchParams : undefined
+  const requestedPage = Number(resolvedParams?.feedPage)
+  const feedPage = Number.isInteger(requestedPage) && requestedPage >= 1 && requestedPage <= 2000 ? requestedPage : 1
   const userId = getSafeServerUser().then(({ user }) => user?.id ?? null)
   const placeGroups = userId.then(getHomePlaceGroups).catch(() => null)
 
@@ -101,14 +91,13 @@ export default async function HomePage({ searchParams }: HomePageProps = {}) {
       </section>
 
       <Suspense fallback={<HomeDiscoveryFallback />}>
-        <HomeDiscovery userId={userId} placeGroups={placeGroups} />
+        <HomeDiscovery userId={userId} placeGroups={placeGroups} feedPage={feedPage} />
       </Suspense>
 
       <section className="site-shell scroll-mt-24 py-12 sm:py-16" id="trip-ideas" aria-labelledby="trip-ideas-heading">
         <h2 id="trip-ideas-heading" className="trail-heading">Where to go next</h2>
-        <p className="mt-2 max-w-xl text-muted-foreground">Start with a landscape you love and see what locals have shared nearby.</p>
         <ul className="home-trip-grid mt-6">
-          {TRIP_IDEAS.map(({ title, subject, district, description, image }, index) => (
+          {TRIP_IDEAS.map(({ title, district, description, image }, index) => (
             <li key={district} className={index === 0 ? 'home-trip-feature' : undefined}>
               <Link href={`/explore?district=${district}`} className="home-trip-link group">
                 <Image
@@ -123,8 +112,7 @@ export default async function HomePage({ searchParams }: HomePageProps = {}) {
                 <span className="absolute inset-0 bg-linear-to-t from-black/95 via-black/40 to-transparent" />
                 <span className="relative flex items-end justify-between gap-2">
                   <span>
-                    <span className="block text-xs font-medium text-white/85">{subject}</span>
-                    <span className="home-trip-title mt-1 block font-semibold tracking-tight">{title}</span>
+                    <span className="home-trip-title block font-semibold tracking-tight">{title}</span>
                     <span className="mt-1 block text-sm text-white/90">{description}</span>
                   </span>
                   <ArrowRight aria-hidden="true" className="motion-arrow size-5 shrink-0" />
@@ -158,7 +146,7 @@ export default async function HomePage({ searchParams }: HomePageProps = {}) {
         <h2 id="plan-a-visit-heading" className="trail-heading">Plan a visit</h2>
         <ul className="mt-5 grid gap-3 sm:grid-cols-3">
           {[
-            { title: 'Get your bearings', description: 'See verified places on the terrain map before choosing a route.', href: '/explore?view=map#explore-results', icon: MapIcon },
+            { title: 'Get your bearings', description: 'See shared places on the terrain map before choosing a route.', href: '/explore?view=map#explore-results', icon: MapIcon },
             { title: 'Save your shortlist', description: 'Bookmark places and find them together when you’re ready to go.', href: '/profile?tab=saved', icon: Bookmark },
             { title: 'Share what you find', description: 'Add a place with photos, directions, and tips from your visit.', href: '/submit', icon: Plus },
           ].map(({ title, description, href, icon: Icon }) => (
@@ -192,7 +180,9 @@ export default async function HomePage({ searchParams }: HomePageProps = {}) {
 
 async function HomeHeroPhotos() {
   const slides = await getHeroSlides().catch(() => [])
-  return <HeroSlideshow slides={shuffleHeroSlides(slides)} />
+  const [firstShared, ...shared] = shuffleHeroSlides(slides)
+  const rotation = shuffleHeroSlides([...shared, ...HERO_DEMO_PHOTOS.slice(1)])
+  return <HeroSlideshow slides={firstShared ? [firstShared, ...rotation] : rotation} />
 }
 
 async function HomeWelcome({ welcome }: { welcome: boolean }) {
@@ -220,20 +210,47 @@ function HomeDiscoveryFallback() {
   )
 }
 
-async function HomeDiscovery({ userId, placeGroups }: {
+async function HomeDiscovery({ userId, placeGroups, feedPage }: {
   userId: Promise<string | null>
   placeGroups: Promise<Awaited<ReturnType<typeof getHomePlaceGroups>> | null>
+  feedPage: number
 }) {
-  const [categories, districts, groups, pendingPlaces, currentUserId] = await Promise.all([
+  const [categories, districts, groups, pendingPlaces, mixedRecentPlaces, currentUserId] = await Promise.all([
     getCategories(),
     getDistricts(),
     placeGroups,
-    getPendingPlacePreviews({ limit: 6 }).catch(() => null),
+    getPlacesForCards({ limit: 6 }, 'PENDING').catch(() => null),
+    userId.then((id) => getPlacesForCards({ userId: id, offset: (feedPage - 1) * RECENT_PLACE_LIMIT, limit: RECENT_PLACE_LIMIT + 1 }, 'ALL')).catch(() => null),
     userId,
   ])
 
   return (
     <>
+      <section className="site-shell home-featured scroll-mt-24" id="community-feed" aria-labelledby="home-featured">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 id="home-featured" className="trail-heading">Community discoveries</h2>
+            <p className="mt-2 text-muted-foreground">Browse the latest community submissions, including places waiting for verification.</p>
+          </div>
+          <Link href="/explore" className="trail-text-link">
+            View all gems <ArrowRight aria-hidden="true" className="motion-arrow size-4" />
+          </Link>
+        </div>
+
+        <FeaturedGemsClient
+          recentPlaces={groups?.recent.slice(0, RECENT_PLACE_LIMIT) ?? null}
+          mixedRecentPlaces={mixedRecentPlaces?.slice(0, RECENT_PLACE_LIMIT) ?? null}
+          feedPage={feedPage}
+          hasNextPage={feedPage < 2000 && (mixedRecentPlaces?.length ?? 0) > RECENT_PLACE_LIMIT}
+          pendingPlaces={pendingPlaces}
+          sortedTopRated={groups?.topRated ?? null}
+          sortedMostHidden={groups?.mostHidden ?? null}
+          currentUserId={currentUserId}
+          categories={categories}
+          districts={districts}
+        />
+      </section>
+
       {categories.length > 0 && (
         <section className="site-shell home-categories" aria-labelledby="home-categories">
           <h2 id="home-categories" className="trail-heading trail-heading-small">
@@ -252,29 +269,6 @@ async function HomeDiscovery({ userId, placeGroups }: {
           </ul>
         </section>
       )}
-
-      <section className="site-shell home-featured scroll-mt-24" id="community-feed" aria-labelledby="home-featured">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 id="home-featured" className="trail-heading">Community discoveries</h2>
-            <p className="mt-2 text-muted-foreground">See newly shared places and find spots verified by HiddenGems Nepal.</p>
-          </div>
-          <Link href="/explore" className="trail-text-link">
-            View all gems <ArrowRight aria-hidden="true" className="motion-arrow size-4" />
-          </Link>
-        </div>
-
-        <FeaturedGemsClient
-          recentPlaces={selectRecentPlaces(groups?.recent ?? null)}
-          pendingPlaces={pendingPlaces}
-          sortedTopRated={groups?.topRated ?? null}
-          sortedMostHidden={groups?.mostHidden ?? null}
-          currentUserId={currentUserId}
-          categories={categories}
-          districts={districts}
-        />
-      </section>
-
     </>
   )
 }

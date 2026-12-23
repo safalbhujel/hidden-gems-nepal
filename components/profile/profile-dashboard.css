@@ -8,23 +8,6 @@
     background: hsl(var(--card));
   }
 
-  .profile-cover {
-    position: relative;
-    height: clamp(5rem, 11vw, 8rem);
-    overflow: hidden;
-    border-bottom: 1px solid hsl(var(--primary) / 0.15);
-    background: linear-gradient(115deg, hsl(var(--card)), hsl(var(--primary) / 0.14));
-  }
-
-  .profile-cover::after {
-    position: absolute;
-    inset: -80% -10% -70% 15%;
-    background: repeating-radial-gradient(ellipse at 72% 52%, transparent 0 15px, hsl(var(--primary-ink) / 0.14) 16px 17px, transparent 18px 27px);
-    mask-image: linear-gradient(95deg, transparent 3%, black 74%);
-    transform: rotate(-10deg);
-    content: '';
-  }
-
   .profile-identity {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -33,7 +16,7 @@
     padding: 0.9rem clamp(1rem, 3vw, 2rem) 1.2rem;
   }
 
-  .profile-identity > :first-child { margin-top: -2.4rem; }
+  .profile-identity > :first-child { z-index: 1; margin-top: -2.4rem; }
   .profile-name { font-size: clamp(1.4rem, 3.4vw, 2.6rem); font-weight: 650; line-height: 1.08; letter-spacing: -0.035em; }
   .profile-edit-button { grid-column: 2; justify-self: start; }
 

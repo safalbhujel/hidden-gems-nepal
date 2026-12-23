@@ -125,7 +125,7 @@ function ChooseUsernameForm() {
             alt="HiddenGems Nepal"
             width={180}
             height={135}
-            loading="lazy"
+            loading="eager"
             decoding="async"
             className="h-14 w-auto object-contain drop-shadow-xs dark:hidden"
           />
@@ -134,15 +134,11 @@ function ChooseUsernameForm() {
             alt="HiddenGems Nepal"
             width={180}
             height={135}
-            loading="lazy"
+            loading="eager"
             decoding="async"
             className="hidden h-14 w-auto object-contain drop-shadow-xs dark:block"
           />
         </Link>
-
-        <div className="mb-2 inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-3 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-primary">
-          <span>Your Account</span>
-        </div>
 
         <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
           Choose your username
@@ -165,7 +161,7 @@ function ChooseUsernameForm() {
         <div className="space-y-1.5">
           <label
             htmlFor="username-input"
-            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+            className="text-sm font-semibold text-foreground"
           >
             Username
           </label>

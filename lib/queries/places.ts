@@ -10,6 +10,7 @@ import { parseMediaSources } from '@/lib/utils/media'
 import { z } from 'zod'
 import type { QueryData } from '@supabase/supabase-js'
 import type { SocialContact } from '@/lib/profile-social-contact'
+import type { ExplorerIdentity } from '@/lib/profile-identity'
 import {
   getHeartIndex,
   getExtraCommentCounts,
@@ -19,12 +20,12 @@ import type {
   Category,
   District,
   GetPlacesOptions,
-  PendingPlacePreview,
   Place,
   PlaceCardData,
   PlaceMapPin,
   Review,
   SortOption,
+  VerificationFilter,
 } from '@/lib/types/places'
 
 type ContributorContact = SocialContact & { username: string | null; full_name: string | null }
@@ -43,36 +44,12 @@ export async function getPlaceContributorContacts(
 // getPlacesForCards
 // Public cards use approved places with their decoded coordinates and interaction counts.
 // ─────────────────────────────────────────────────────────────────────────────
-export async function getPendingPlacePreviews({ categorySlug, districtSlug, search, limit = 24 }: GetPlacesOptions = {}): Promise<PendingPlacePreview[]> {
-  const { supabase, user } = await getSafeServerUser()
-  if (!user) return []
-  let query = supabase.from('places')
-    .select('id,name,categories ( name,icon,slug ),districts ( name,slug )')
-    .eq('status', 'PENDING')
-    .eq('submitted_by', user.id)
-    .order('created_at', { ascending: false })
-    .limit(limit)
-
-  if (categorySlug) query = query.eq('categories.slug', categorySlug).not('categories', 'is', null)
-  if (districtSlug) query = query.eq('districts.slug', districtSlug).not('districts', 'is', null)
-  if (search?.trim()) query = query.ilike('name', `%${search.trim().replace(/\s+/g, ' ')}%`)
-
-  const { data, error } = await query
-  if (error) throw new Error('Could not load pending place previews', { cause: error })
-
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    name: row.name,
-    category: Array.isArray(row.categories) ? row.categories[0] ?? null : row.categories,
-    district: (Array.isArray(row.districts) ? row.districts[0] : row.districts)?.name ?? null,
-  }))
-}
-
 const CARD_FIELDS = `
   id, slug, name, status, submitted_by, created_at, hidden_score, average_rating, review_count,
   description, why_special, category_id, district_id, budget, best_season, travel_tips, location, map_url,
   categories ( id, name, icon, slug ),
   districts ( id, name, slug ),
+  publisher:profiles!places_submitted_by_fkey ( username, full_name, avatar_url ),
   public_comments:reviews ( count ),
   my_rating:reviews ( rating ),
   place_images ( image_url, sort_order )` as const
@@ -84,13 +61,17 @@ function getCardInteractions() {
   return Promise.all([getHeartIndex(), getExtraCommentCounts()])
 }
 
-function cardQuery(supabase: ServerClient, userId: string | null, home = false) {
+type CardStatus = 'APPROVED' | 'PENDING' | 'ALL'
+
+function cardQuery(supabase: ServerClient, userId: string | null, home = false, status: CardStatus = 'APPROVED') {
   const table = supabase.from(home ? 'home_place_feed' : 'places')
   const query = (userId ? table.select(MEMBER_CARD_FIELDS) : table.select(CARD_FIELDS))
-    .eq('status', 'APPROVED')
     .not('public_comments.comment', 'is', null)
     .eq('my_rating.user_id', userId ?? '00000000-0000-0000-0000-000000000000')
 
+  if (status === 'ALL') query.in('status', ['APPROVED', 'PENDING']).or('status.eq.APPROVED,show_pending_details.eq.true')
+  else query.eq('status', status)
+  if (status === 'PENDING') query.eq('show_pending_details', true)
   return userId ? query.eq('my_bookmark.user_id', userId) : query
 }
 
@@ -104,9 +85,10 @@ export async function getPlacesForCards({
   limit = 20,
   offset = 0,
   userId = null,
-}: GetPlacesOptions = {}): Promise<PlaceCardData[]> {
-  const supabase = await createSupabaseServerClient()
-  let query = cardQuery(supabase, userId).range(offset, offset + limit - 1)
+}: GetPlacesOptions = {}, status: CardStatus = 'APPROVED'): Promise<PlaceCardData[]> {
+  const pending = status === 'PENDING'
+  const supabase = status === 'APPROVED' ? await createSupabaseServerClient() : createSupabaseAdminClient()
+  let query = cardQuery(supabase, pending ? null : userId, false, status).range(offset, offset + limit - 1)
 
   if (categorySlug) query = query.filter('categories.slug', 'eq', categorySlug).filter('categories', 'not.is', null)
   if (districtSlug) query = query.filter('districts.slug', 'eq', districtSlug).filter('districts', 'not.is', null)
@@ -127,7 +109,7 @@ export async function getPlacesForCards({
 
   const [{ data, error }, interactions] = await Promise.all([
     query,
-    getCardInteractions(),
+    pending ? Promise.resolve(undefined) : getCardInteractions(),
   ])
   if (error) throw new Error('Could not load place cards', { cause: error })
   return enrichPlaceCards(data ?? [], userId, interactions)
@@ -160,7 +142,7 @@ export async function getHomePlaceGroups(userId: string | null) {
   }
 }
 
-function enrichPlaceCards(rows: CardRows, userId: string | null, [heartsIndex, extraCommentCounts]: Awaited<ReturnType<typeof getCardInteractions>>): PlaceCardData[] {
+function enrichPlaceCards(rows: CardRows, userId: string | null, [heartsIndex, extraCommentCounts]: Awaited<ReturnType<typeof getCardInteractions>> = [{}, {}]): PlaceCardData[] {
   return rows.map((row) => {
     const sortedImages = [...(row.place_images ?? [])].sort(
       (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
@@ -179,6 +161,7 @@ function enrichPlaceCards(rows: CardRows, userId: string | null, [heartsIndex, e
       name: row.name,
       status: (row.status as 'APPROVED' | 'PENDING' | string) ?? 'PENDING',
       submitted_by: row.submitted_by ?? null,
+      publisher: Array.isArray(row.publisher) ? row.publisher[0] ?? null : row.publisher,
       hidden_score: row.hidden_score ?? 0,
       average_rating: row.average_rating ?? 0,
       review_count: reviewCount,
@@ -227,13 +210,13 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
       submitted_by,
       location,
       map_url,
-      video_url,
       budget,
       best_time,
       best_season,
       difficulty,
       travel_tips,
       status,
+      show_pending_details,
       hidden_score,
       average_rating,
       review_count,
@@ -241,8 +224,10 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
       updated_at,
       categories ( id, name, slug, description, icon, is_active ),
       districts ( id, name, slug, province_id, provinces ( id, name ) ),
+      publisher:profiles!places_submitted_by_fkey ( username, full_name, avatar_url ),
       place_images ( id, place_id, image_url, sort_order, created_at ),
-      place_tags ( place_id, tag_id, tags ( id, name, slug ) ),
+      place_tags ( place_id, tag_id, tags ( id, name, slug ) )` as const
+  const authorizedFields = `${fields}, video_url,
       reviews (
         id,
         place_id,
@@ -252,10 +237,16 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
         created_at,
         profiles ( username, full_name, avatar_url )
       )` as const
-  const { data, error } = await (owner.success
-    ? supabase.from('places').select(`${fields}, my_bookmark:saved_places ( place_id )`)
+  const visible = await (owner.success
+    ? supabase.from('places').select(`${authorizedFields}, my_bookmark:saved_places ( place_id )`)
       .eq('slug', slug).eq('my_bookmark.user_id', owner.data).or(`status.eq.APPROVED,submitted_by.eq.${owner.data}`)
-    : supabase.from('places').select(fields).eq('slug', slug).eq('status', 'APPROVED')).single()
+    : supabase.from('places').select(authorizedFields).eq('slug', slug).eq('status', 'APPROVED')).single()
+
+  // The public preview exposes only the pending destination's display fields.
+  const { data, error } = visible.error?.code === 'PGRST116'
+    ? await createSupabaseAdminClient().from('places').select(fields)
+      .eq('slug', slug).eq('status', 'PENDING').eq('show_pending_details', true).single()
+    : visible
 
   if (error) {
     if (error.code === 'PGRST116') {
@@ -267,10 +258,10 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
 
   if (!data) return null
 
-  const [heartsIndex, extraComments] = await Promise.all([
-    getHeartIndex(),
+  const [heartUsers, extraComments] = data.status === 'APPROVED' ? await Promise.all([
+    getHeartIndex().then((hearts) => hearts[data.id] ?? []),
     getExtraCommentsForPlace(data.id),
-  ])
+  ]) : [[], []]
 
   const place_images = [...(data.place_images ?? [])].map((image) => ({
     ...image,
@@ -280,16 +271,17 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
   )
 
   const coords = parsePostgisPoint(data.location)
-  const heartUsers = Array.isArray(heartsIndex[data.id]) ? heartsIndex[data.id] : []
-
-  const dbReviews: Review[] = ((data.reviews ?? []) as unknown as Review[]).map((r) => ({
+  const dbReviews: Review[] = (data.status === 'APPROVED' && 'reviews' in data ? (data.reviews ?? []) as unknown as Review[] : []).map((r) => ({
     ...r,
     source: 'review' as const,
     profiles: Array.isArray(r.profiles) ? (r.profiles[0] ?? null) : (r.profiles ?? null),
   }))
 
-  const visibleComments = data.status === 'APPROVED' ? extraComments : extraComments.filter((comment) => comment.user_id === userId)
-  const followUpComments: Review[] = visibleComments.map((c) => ({
+  const legacyAuthors = [...new Set(extraComments.map((comment) => comment.user_id))]
+    .filter((id) => z.uuid().safeParse(id).success)
+  const authorResult = legacyAuthors.length ? await supabase.rpc('explorer_identities', { p_ids: legacyAuthors }) : null
+  const identities: Record<string, ExplorerIdentity> = authorResult?.data ?? {}
+  const followUpComments: Review[] = extraComments.map((c) => ({
     id: c.id,
     place_id: c.place_id,
     user_id: c.user_id,
@@ -297,11 +289,11 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
     comment: c.comment,
     created_at: c.created_at,
     source: 'comment' as const,
-    profiles: {
+    profiles: authorResult?.error ? {
       username: c.username,
       full_name: c.full_name,
       avatar_url: c.avatar_url,
-    },
+    } : identities[c.user_id] ?? null,
   }))
 
   const mergedReviews = [...dbReviews, ...followUpComments].sort(
@@ -310,7 +302,7 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
 
   return {
     ...data,
-    video_url: data.video_url ? JSON.stringify(parseMediaSources(data.video_url).map((source) => ({
+    video_url: 'video_url' in data && typeof data.video_url === 'string' && data.video_url ? JSON.stringify(parseMediaSources(data.video_url).map((source) => ({
       ...source,
       url: placeMediaUrl(data.id, source.url),
     }))) : null,
@@ -319,6 +311,7 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
     longitude: coords?.lng ?? null,
     categories: Array.isArray(data.categories) ? (data.categories[0] ?? null) : (data.categories ?? null),
     districts: Array.isArray(data.districts) ? (data.districts[0] ?? null) : (data.districts ?? null),
+    publisher: Array.isArray(data.publisher) ? data.publisher[0] ?? null : data.publisher,
     place_images,
     place_tags: data.place_tags ?? [],
     reviews: mergedReviews,
@@ -333,7 +326,8 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
 // Fetches approved places with valid PostGIS coordinates for Mapbox.
 // ─────────────────────────────────────────────────────────────────────────────
 export async function getPlacesForMap(
-  options: GetPlacesOptions = {}
+  options: GetPlacesOptions = {},
+  verification: VerificationFilter = 'all',
 ): Promise<PlaceMapPin[]> {
   const { categorySlug, districtSlug, search } = options
   const supabase = createSupabaseAdminClient()
@@ -355,8 +349,11 @@ export async function getPlacesForMap(
       place_images ( image_url, sort_order )
     `
     )
-    .eq('status', 'APPROVED')
+    .in('status', verification === 'verified' ? ['APPROVED'] : verification === 'pending' ? ['PENDING'] : ['APPROVED', 'PENDING'])
     .not('location', 'is', null)
+
+  if (verification === 'pending') query = query.eq('show_pending_details', true)
+  if (verification === 'all') query = query.or('status.eq.APPROVED,show_pending_details.eq.true')
 
   if (categorySlug) query = query.filter('categories.slug', 'eq', categorySlug).filter('categories', 'not.is', null)
   if (districtSlug) query = query.filter('districts.slug', 'eq', districtSlug).filter('districts', 'not.is', null)

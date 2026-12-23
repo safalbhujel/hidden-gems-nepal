@@ -25,9 +25,15 @@ export interface UploadedImageItem {
   sourceType: 'upload' | 'url';
 }
 
+export function getProfilePlacePhotos(images: Array<{ image_url: string; sort_order: number | null }> = []) {
+  return [...new Set([...images]
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    .map(({ image_url }) => image_url?.trim())
+    .filter((url) => url && (isHttpUrl(url) || /^\/(?![/\\])/.test(url))))];
+}
+
 export function canOptimizePlaceImage(src: string) {
-  if (src.startsWith('/api/media/')) return false;
-  if (/^\/(?![/\\])/.test(src)) return true;
+  if (src.startsWith('/')) return /^\/(hero|avatars|icons|_next\/static\/media)\/[^?#]+$/.test(src);
 
   try {
     const url = new URL(src);

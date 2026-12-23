@@ -29,6 +29,7 @@ import {
 } from '@/components/places/PlaceActionButtons';
 import { GoogleMapsIcon } from '@/components/places/GoogleMapsIcon';
 import { PlaceReviewsSection } from '@/components/places/PlaceReviewsSection';
+import { ExplorerLink } from '@/components/profile/ExplorerLink';
 import { VerificationBadge } from '@/components/places/PlaceVerification';
 import { buildGoogleMapsDirectionsUrl } from '@/lib/utils/geo';
 
@@ -192,12 +193,11 @@ export function PlaceCard({
       <div id={detailsId} className="gem-expand-grid" data-open={isExpanded} inert={!isExpanded}>
         <div className="gem-expand-inner">
           <div className="mt-2 space-y-3.5 rounded-xl border border-border/70 bg-card p-4">
+            <ExplorerLink id={place.submitted_by} profile={place.publisher} prefix="Shared by" />
+
             {/* Highlight quote */}
             {place.why_special && (
               <div className="rounded-xl border border-primary/20 bg-primary/5 p-3">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-primary-ink mb-0.5">
-                  What Makes It Special
-                </p>
                 <p className="text-xs text-foreground leading-relaxed">
                   {place.why_special}
                 </p>
@@ -211,8 +211,8 @@ export function PlaceCard({
                   <div className="flex items-start gap-2 rounded-xl border border-border/60 bg-background/80 p-2.5">
                     <Calendar className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
                     <div className="min-w-0">
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">
-                        Best Time
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Best time
                       </p>
                       <p className="font-medium text-foreground truncate">{formatVisitSeason(place.best_season)}</p>
                     </div>
@@ -222,8 +222,8 @@ export function PlaceCard({
                   <div className="flex items-start gap-2 rounded-xl border border-border/60 bg-background/80 p-2.5">
                     <Wallet className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
                     <div className="min-w-0">
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">
-                        Estimated Cost
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Estimated cost
                       </p>
                       <p className="font-medium text-foreground truncate">{place.budget}</p>
                     </div>

@@ -27,6 +27,7 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
   const edgeOffset = useMotionValue(0);
   const [index, setIndex] = useState(0);
   const [revealedPhotos, setRevealedPhotos] = useState(() => new Set([0]));
+  const [directPhotos, setDirectPhotos] = useState(() => new Set<string>());
   const [visible, setVisible] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [paused, setPaused] = useState(true);
@@ -174,16 +175,23 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
               <ImageOff aria-hidden="true" className="size-7 text-muted-foreground" />
               {revealedPhotos.has(photoIndex) && (
                 <Image
+                  key={directPhotos.has(photo) ? 'direct' : 'initial'}
                   src={photo}
                   alt={photoIndex === index ? `${placeName}, photo ${photoIndex + 1}` : ''}
                   fill
-                  unoptimized={!canOptimizePlaceImage(photo)}
+                  unoptimized={directPhotos.has(photo) || !canOptimizePlaceImage(photo)}
                   loading={prioritizeImage && photoIndex === 0 ? 'eager' : 'lazy'}
                   decoding="async"
                   fetchPriority={prioritizeImage && photoIndex === 0 ? 'high' : undefined}
                   sizes="(max-width: 640px) 90vw, (max-width: 1024px) 48vw, 420px"
                   className="gem-photo-image object-cover"
-                  onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }}
+                  onError={(event) => {
+                    if (!directPhotos.has(photo) && canOptimizePlaceImage(photo)) {
+                      setDirectPhotos((current) => new Set(current).add(photo));
+                    } else {
+                      event.currentTarget.style.visibility = 'hidden';
+                    }
+                  }}
                 />
               )}
             </Link>

@@ -12,11 +12,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     <aside className="ops-sidebar">
       <Link href="/admin" className="ops-brand">
         <span className="ops-emblem"><Image src="/icons/hidden-gems-pin.svg" alt="" width={22} height={26} /></span>
-        <span>HiddenGems<span className="ops-brand-location">Nepal</span></span>
+        <span>HiddenGems Nepal</span>
       </Link>
       <OperationsNav />
       <div className="ops-sidebar-bottom">
-        <Link className="ops-link" href="/">View website <ArrowUpRight size={15} aria-hidden="true" /></Link>
+        <Link className="ops-link" href="/" target="_blank" rel="noopener noreferrer" prefetch={false}>View website <ArrowUpRight size={15} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></Link>
       </div>
     </aside>
     <section className="ops-workspace" aria-label="Admin workspace">

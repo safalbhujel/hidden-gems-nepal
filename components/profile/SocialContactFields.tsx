@@ -1,12 +1,13 @@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { socialContactFields, socialContactInputLimit, type SocialContact } from '@/lib/profile-social-contact';
+import { SocialPlatformIcon } from '@/components/ui/social-platform-icon';
+import { socialContactFields, socialContactInput, socialContactInputLimit, type SocialContact } from '@/lib/profile-social-contact';
 
 const labels = {
-  instagram_username: { label: 'Instagram username or profile link', placeholder: '@yourname', type: 'text' },
-  facebook_url: { label: 'Facebook username or profile link', placeholder: 'facebook.com/yourname', type: 'text' },
-  whatsapp_number: { label: 'WhatsApp number with country code', placeholder: '+977 …', type: 'tel' },
-};
+  instagram_username: { label: 'Instagram username or profile link', placeholder: '@yourname', platform: 'instagram' },
+  facebook_url: { label: 'Facebook username or profile link', placeholder: 'facebook.com/yourname', platform: 'facebook' },
+  whatsapp_number: { label: 'WhatsApp number or chat link', placeholder: '+977 … or https://wa.me/…', platform: 'whatsapp' },
+} as const;
 
 export function SocialContactFields({
   idPrefix,
@@ -28,17 +29,20 @@ export function SocialContactFields({
         Signed-in members can see the links you add, including your WhatsApp number. Add only the details you want to share.
       </p>
       {socialContactFields.map((field) => {
-        const { label, placeholder, type } = labels[field];
+        const { label, placeholder, platform } = labels[field];
         const id = `${idPrefix}-${field}`;
 
         return (
           <div key={field} className="space-y-1.5">
-            <Label htmlFor={id} className="leading-snug">{label}</Label>
+            <Label htmlFor={id} className="leading-snug">
+              <SocialPlatformIcon platform={platform} className="size-3.5 shrink-0 text-primary-ink" />
+              {label}
+            </Label>
             <Input
               id={id}
               name={field}
-              type={type}
-              defaultValue={values?.[field] ?? ''}
+              type="text"
+              defaultValue={socialContactInput(values, field)}
               placeholder={placeholder}
               maxLength={socialContactInputLimit}
               autoComplete="off"

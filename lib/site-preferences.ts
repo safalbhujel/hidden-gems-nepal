@@ -2,9 +2,9 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 
-const defaults = { feed: 'all', photos: 'on', headline: 'on' } as const
+const defaults = { photos: 'on', headline: 'on' } as const
 type Preference = keyof typeof defaults
-type PreferenceValue<K extends Preference> = K extends 'feed' ? 'all' | 'verified' | 'pending' : 'on' | 'off'
+type PreferenceValue = 'on' | 'off'
 const changeEvent = 'hgn:site-preferences'
 const memory: Partial<Record<Preference, string>> = {}
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
@@ -28,18 +28,17 @@ export function usePrefersReducedMotion() {
   return useSyncExternalStore(subscribeToMotion, () => window.matchMedia(reducedMotionQuery).matches, () => true)
 }
 
-export function useSitePreference<K extends Preference>(name: K) {
+export function useSitePreference(name: Preference) {
   const storageKey = `hgn:preference:${name}`
   const getSnapshot = useCallback(() => {
     let value = memory[name]
     if (value === undefined) {
       try { value = window.localStorage.getItem(storageKey) ?? undefined } catch {}
     }
-    const isValid = name === 'feed' ? value === 'verified' || value === 'pending' : value === 'off'
-    return (isValid ? value : defaults[name]) as PreferenceValue<K>
+    return value === 'off' ? value : defaults[name]
   }, [name, storageKey])
-  const value = useSyncExternalStore(subscribe, getSnapshot, () => defaults[name] as PreferenceValue<K>)
-  const setValue = (next: PreferenceValue<K>) => {
+  const value = useSyncExternalStore(subscribe, getSnapshot, () => defaults[name])
+  const setValue = (next: PreferenceValue) => {
     try {
       window.localStorage.setItem(storageKey, next)
       delete memory[name]

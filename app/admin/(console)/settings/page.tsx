@@ -7,7 +7,7 @@ export default async function AdminSettings() {
     .select('user_id, requested_at').order('requested_at').limit(50)
   return (
     <>
-      <header className="ops-heading"><div><h1>Settings</h1><p>Customize your workspace.</p></div></header>
+      <header className="ops-heading"><h1>Settings</h1></header>
       <section aria-labelledby="admin-appearance" className="ops-panel ops-settings-panel">
         <h2 id="admin-appearance">Appearance</h2>
         <p>Choose Light or Dark for the console and the public site in this browser.</p>

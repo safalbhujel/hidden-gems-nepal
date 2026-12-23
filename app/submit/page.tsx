@@ -34,7 +34,7 @@ export default async function SubmitGemPage() {
             Share a Place
           </h1>
           <p className="mt-2 text-muted-foreground text-sm sm:text-base max-w-xl">
-            Help other travelers find quiet spots across Nepal. Pick a spot on the map, tell us what makes it special, and share tips for getting there.
+            Pin the location, describe the place, and add any tips for getting there.
           </p>
         </div>
       </div>

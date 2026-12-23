@@ -51,11 +51,6 @@ export function Footer({ copyrightYear }: { copyrightYear: string }) {
       <div className="site-shell grid grid-cols-2 gap-x-4 gap-y-7 py-9 sm:grid-cols-3 md:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] md:gap-x-8 md:py-14">
         <div className="col-span-2 min-w-0 sm:col-span-3 md:col-span-1">
           <Logo height={52} />
-          <p className="mt-3 max-w-[40ch] text-sm leading-relaxed text-muted-foreground">
-            Made by people who love exploring Nepal. We share peaceful
-            trails, mountain lakes, quiet spots, and great local food
-            across all 77 districts.
-          </p>
           <address className="mt-2 flex flex-wrap items-center gap-x-4 not-italic md:flex-col md:items-start">
             <a href={contact.mailto} className="trail-text-link text-sm">
               <Mail aria-hidden="true" className="size-4 shrink-0" />

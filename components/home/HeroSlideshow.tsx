@@ -4,21 +4,17 @@ import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } fr
 import { usePrefersReducedMotion, useSitePreference } from '@/lib/site-preferences'
 import Image, { getImageProps } from 'next/image'
 import Link from 'next/link'
-import { ArrowUpRight, ChevronLeft, ChevronRight, MapPin, Pause, Play } from 'lucide-react'
+import { ArrowUpRight, MapPin } from 'lucide-react'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
-import { PerspectiveCard } from '@/components/ui/perspective-card'
 import { HERO_DEMO_PHOTOS, PHOTO_LICENSES, shuffleHeroSlides, type HeroFrame, type HeroSlide } from '@/lib/utils/hero-photo'
 import { canOptimizePlaceImage } from '@/lib/utils/media'
 
-const SLIDE_DURATION = 3500
-const INTRO_DURATION = 2350
+const SLIDE_DURATION = 4500
 const SWIPE_DISTANCE = 42
 const REFRESH_INTERVAL = 60_000
 const HERO_SIZES = '(max-width: 767px) 92vw, (max-width: 1406px) 51vw, 730px'
 const [LEAD_PHOTO, ...DEMO_PHOTOS] = HERO_DEMO_PHOTOS
 const PHOTO_OPTIONS = { fill: true, sizes: HERO_SIZES, quality: 90 } as const
-
-type Direction = -1 | 0 | 1
 
 interface PreparedPhoto {
   src: string
@@ -27,27 +23,21 @@ interface PreparedPhoto {
 
 interface Rotation {
   order: HeroFrame[]
-  active: { frame: HeroFrame; photo: PreparedPhoto; direction: Direction }
+  active: { frame: HeroFrame; photo: PreparedPhoto; animate: boolean }
 }
 
-const LEAD_ACTIVE = { frame: LEAD_PHOTO, photo: { src: LEAD_PHOTO.src, unoptimized: false }, direction: 0 } as const
-const REST = 'perspective(1000px) translate3d(0%, 0, 0) rotateY(0deg) scale(1)'
+const LEAD_ACTIVE = { frame: LEAD_PHOTO, photo: { src: LEAD_PHOTO.src, unoptimized: false }, animate: false } as const
 const PHOTO_MOTION: Variants = {
-  enter: (direction: Direction) => ({
-    opacity: direction ? 0 : 1,
-    transform: direction ? `perspective(1000px) translate3d(${direction * 7}%, 0, -32px) rotateY(${direction * 14}deg) scale(1.12)` : REST,
-  }),
-  visible: (direction: Direction) => ({
+  enter: (animate: boolean) => ({ opacity: animate ? 0 : 1 }),
+  visible: (animate: boolean) => ({
     opacity: 1,
-    transform: REST,
     zIndex: 1,
-    transition: { duration: direction ? 0.28 : 0, ease: [0.23, 1, 0.32, 1] },
+    transition: { duration: animate ? 0.26 : 0, ease: [0.23, 1, 0.32, 1] },
   }),
-  exit: (direction: Direction) => ({
-    opacity: 0,
-    transform: direction ? `perspective(1000px) translate3d(${direction * -4}%, 0, -20px) rotateY(${direction * -8}deg) scale(1.08)` : REST,
+  exit: (animate: boolean) => ({
+    opacity: 1,
     zIndex: 0,
-    transition: { duration: direction ? 0.3 : 0, ease: [0.23, 1, 0.32, 1] },
+    transition: { duration: animate ? 0.26 : 0 },
   }),
 }
 
@@ -77,14 +67,14 @@ function mergeSlides(rotation: Rotation, slides: HeroSlide[]): Rotation {
   if (retained.length === rotation.order.length && retained.every((slide, index) => {
     const previous = rotation.order[index]
     return slide.src === previous.src && slide.enhancedSrc === previous.enhancedSrc &&
-      slide.name === previous.name && slide.district === previous.district && slide.slug === previous.slug
+      slide.name === previous.name && slide.district === previous.district && slide.slug === previous.slug && slide.pending === previous.pending
   })) return rotation
 
   const active = retained.find(({ src }) => src === rotation.active.frame.src)
   return { order: retained, active: active ? { ...rotation.active, frame: active } : LEAD_ACTIVE }
 }
 
-export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
+export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
   const [autoplay] = useSitePreference('photos')
   const instructionsId = useId()
   const sceneRef = useRef<HTMLDivElement>(null)
@@ -92,9 +82,10 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
   const photoLoads = useRef(new Map<string, Promise<PreparedPhoto | undefined>>())
   const navigation = useRef(0)
   const lastRefresh = useRef(0)
-  const [rotation, setRotation] = useState<Rotation>(() => ({ order: [LEAD_PHOTO, ...slides, ...DEMO_PHOTOS], active: LEAD_ACTIVE }))
+  const [rotation, setRotation] = useState<Rotation>(() => ({ order: [LEAD_PHOTO, ...(slides.length ? slides : DEMO_PHOTOS)], active: LEAD_ACTIVE }))
   const [inView, setInView] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [hovered, setHovered] = useState(false)
   const [captionFocused, setCaptionFocused] = useState(false)
   const [paused, setPaused] = useState(false)
   const reducedMotion = usePrefersReducedMotion()
@@ -139,7 +130,7 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
           const currentOrder = current.order === order ? track : current.order
           return {
             order: currentOrder.filter((slide) => !failed.has(slide.src) || slide.src === LEAD_PHOTO.src),
-            active: { frame: currentFrame, photo, direction: animate ? direction : 0 },
+            active: { frame: currentFrame, photo, animate },
           }
         })
         return
@@ -197,7 +188,7 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
   }, [inView])
 
   useEffect(() => {
-    if (!multiple || dragging || captionFocused || paused || reducedMotion || autoplay === 'off' || !inView) return
+    if (!multiple || dragging || hovered || captionFocused || paused || reducedMotion || autoplay === 'off' || !inView) return
     let timer: number | undefined
     let playback = 0
 
@@ -208,7 +199,7 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
       void prepare(order[(activeIndex + 1) % order.length])
       timer = window.setTimeout(() => {
         void advance(1, true, () => session === playback && !document.hidden)
-      }, activeSlide.src === LEAD_PHOTO.src ? INTRO_DURATION : SLIDE_DURATION)
+      }, SLIDE_DURATION)
     }
 
     schedule()
@@ -218,7 +209,7 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', schedule)
     }
-  }, [activeIndex, activeSlide.src, advance, autoplay, captionFocused, dragging, inView, multiple, order, paused, prepare, reducedMotion])
+  }, [activeIndex, advance, autoplay, captionFocused, dragging, hovered, inView, multiple, order, paused, prepare, reducedMotion])
 
   function startSwipe(event: PointerEvent<HTMLDivElement>) {
     if (!multiple || !event.isPrimary || event.button !== 0 || swipe.current) return
@@ -257,6 +248,9 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
       aria-label="Featured destination photos"
       aria-describedby={multiple ? instructionsId : undefined}
       tabIndex={multiple ? 0 : undefined}
+      onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={(event) => { if (event.target === event.currentTarget) setPaused(true) }}
       onKeyDown={(event) => {
         if (!multiple) return
         if (event.key === ' ' && event.target === event.currentTarget && !reducedMotion && autoplay === 'on') {
@@ -275,7 +269,7 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
           {!reducedMotion && autoplay === 'on' && (paused ? ' Press Space to resume autoplay.' : ' Press Space to pause autoplay.')}
         </p>
       )}
-      <PerspectiveCard>
+      <div className="home-photo-plane">
         <div
           className="home-hero-scene"
           aria-hidden="true"
@@ -286,11 +280,11 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
           onPointerCancel={cancelSwipe}
           onLostPointerCapture={cancelSwipe}
         >
-          <AnimatePresence initial={false} custom={reducedMotion ? 0 : active.direction}>
+          <AnimatePresence initial={false} custom={!reducedMotion && active.animate}>
             <motion.div
               key={activeSlide.src}
               className="home-hero-frame-photo"
-              custom={reducedMotion ? 0 : active.direction}
+              custom={!reducedMotion && active.animate}
               variants={PHOTO_MOTION}
               initial="enter"
               animate="visible"
@@ -310,7 +304,7 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
             </motion.div>
           </AnimatePresence>
         </div>
-      </PerspectiveCard>
+      </div>
 
       <div className="home-photo-footer">
         <div
@@ -325,7 +319,10 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
               <Link href={`/places/${encodeURIComponent(activeSlide.slug)}`} prefetch={false} className="home-photo-name">
                 {activeSlide.name} <ArrowUpRight aria-hidden="true" className="inline size-3.5" />
               </Link>
-              {activeSlide.district && <p className="home-photo-credit truncate">{activeSlide.district}</p>}
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                {activeSlide.district && <p className="text-xs text-[#f4eadb]">{activeSlide.district}</p>}
+                {activeSlide.pending && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-950">Pending verification</span>}
+              </div>
             </div>
           ) : (
             <div className="min-w-0">
@@ -339,23 +336,7 @@ export function HeroSlideshow({ slides }: { slides: HeroSlide[] }) {
             </div>
           )}
         </div>
-        {multiple && (
-          <div className="home-photo-controls" role="group" aria-label="Featured photo controls">
-            <button type="button" aria-label="Previous featured photo" onClick={(event) => browse(-1, event.detail > 0 && !reducedMotion)}>
-              <ChevronLeft aria-hidden="true" className="size-5" />
-            </button>
-            {!reducedMotion && autoplay === 'on' && (
-              <button type="button" aria-label={paused ? 'Play featured photos' : 'Pause featured photos'} onClick={() => setPaused((value) => !value)}>
-                <span className="site-icon-switch" data-switched={!paused} aria-hidden="true">
-                  <Play className="size-4" /><Pause className="size-4" />
-                </span>
-              </button>
-            )}
-            <button type="button" aria-label="Next featured photo" onClick={(event) => browse(1, event.detail > 0 && !reducedMotion)}>
-              <ChevronRight aria-hidden="true" className="size-5" />
-            </button>
-          </div>
-        )}
+        {multiple && <p aria-hidden="true" className="home-photo-hint">Swipe or drag</p>}
       </div>
     </div>
   )

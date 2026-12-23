@@ -7,15 +7,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Mail,
   ArrowRight,
-  ArrowLeft,
   Loader2,
   AlertCircle,
   CheckCircle2,
   Lock,
-  Clipboard,
   AtSign,
-  Copy,
-  Check,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -107,7 +103,6 @@ export function UnifiedAuthFlow({
     text: string;
   } | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [codeCopied, setCodeCopied] = useState(false);
 
   // Auto-dismiss notification after 4.5 seconds
   useEffect(() => {
@@ -262,10 +257,6 @@ export function UnifiedAuthFlow({
           setView('signup-otp');
           setResendCooldown(60);
           setDigits(['', '', '', '', '', '']);
-          setNotificationMsg({
-            type: 'success',
-            text: 'Verification code sent. Check your inbox.',
-          });
         }
       } catch {
         setErrorMsg("We couldn't connect. Check your internet and try again.");
@@ -415,23 +406,6 @@ export function UnifiedAuthFlow({
     submitOtpCode(fullCode);
   };
 
-  // Meta-style "Copy code" feature
-  const handleCopyOtpCode = async () => {
-    const fullCode = digits.join('');
-    if (!fullCode) return;
-    try {
-      await navigator.clipboard.writeText(fullCode);
-      setCodeCopied(true);
-      setNotificationMsg({
-        type: 'info',
-        text: 'Verification code copied to clipboard.',
-      });
-      setTimeout(() => setCodeCopied(false), 2200);
-    } catch {
-      setCodeCopied(false);
-    }
-  };
-
   // Paste from clipboard helper
   const handlePasteFromClipboard = async () => {
     setErrorMsg(null);
@@ -501,7 +475,7 @@ export function UnifiedAuthFlow({
   return (
     <div
       role="region"
-      aria-label={mode === 'signup' ? 'Explorer Sign Up' : 'Explorer Sign In'}
+      aria-label={mode === 'signup' ? 'Sign up' : 'Sign in'}
       className="account-panel relative"
     >
 
@@ -522,7 +496,7 @@ export function UnifiedAuthFlow({
                 alt="HiddenGems Nepal"
                 width={160}
                 height={120}
-                loading="lazy"
+                loading="eager"
                 decoding="async"
                 className="h-14 w-auto object-contain drop-shadow-xs dark:hidden"
               />
@@ -531,22 +505,15 @@ export function UnifiedAuthFlow({
                 alt="HiddenGems Nepal"
                 width={160}
                 height={120}
-                loading="lazy"
+                loading="eager"
                 decoding="async"
                 className="hidden h-14 w-auto object-contain drop-shadow-xs dark:block"
               />
             </Link>
 
-            <div className="mb-2.5 inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-3 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-primary">
-              <span>NEPAL TRAVEL GUIDE</span>
-            </div>
-
             <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground leading-tight">
-              Welcome back
+              Sign in
             </h1>
-            <p className="mt-2 text-xs sm:text-sm text-muted-foreground max-w-[320px] mx-auto leading-relaxed">
-              Sign in with your email and password to see your saved places.
-            </p>
           </div>
 
           {/* Success / Info Notification Banner */}
@@ -672,7 +639,7 @@ export function UnifiedAuthFlow({
                 </>
               ) : (
                 <>
-                  <span>Sign In</span>
+                  <span>Sign in</span>
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}
@@ -713,7 +680,7 @@ export function UnifiedAuthFlow({
                 alt="HiddenGems Nepal"
                 width={160}
                 height={120}
-                loading="lazy"
+                loading="eager"
                 decoding="async"
                 className="h-14 w-auto object-contain drop-shadow-xs dark:hidden"
               />
@@ -722,21 +689,17 @@ export function UnifiedAuthFlow({
                 alt="HiddenGems Nepal"
                 width={160}
                 height={120}
-                loading="lazy"
+                loading="eager"
                 decoding="async"
                 className="hidden h-14 w-auto object-contain drop-shadow-xs dark:block"
               />
             </Link>
 
-            <div className="mb-2.5 inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-3 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-primary">
-              <span>CREATE AN ACCOUNT</span>
-            </div>
-
             <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground leading-tight">
               Create your account
             </h1>
             <p className="mt-2 text-xs sm:text-sm text-muted-foreground max-w-[320px] mx-auto leading-relaxed">
-              Choose a username and password, then confirm your email with a 6-digit code.
+              We’ll email you a six-digit verification code.
             </p>
           </div>
 
@@ -910,11 +873,11 @@ export function UnifiedAuthFlow({
               {isPending ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Validating details & sending code...</span>
+                  <span>Sending code...</span>
                 </>
               ) : (
                 <>
-                  <span>Continue to Verification</span>
+                  <span>Send code</span>
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}
@@ -939,28 +902,9 @@ export function UnifiedAuthFlow({
 
       {/* ════════════════════════════════════════════════════════════════════════
          VIEW 3: SIGN UP — STEP 2: VALIDATE 6-DIGIT OTP
-         Includes Meta-style Code Requested Box with Copy & Paste
          ════════════════════════════════════════════════════════════════════════ */}
       {(view === 'signup-otp' || view === 'otp') && (
         <div className="animate-in fade-in-50 duration-200">
-          {/* Top-left Back button */}
-          <div className="flex items-center justify-between mb-2">
-            <button
-              type="button"
-              onClick={() => {
-                setErrorMsg(null);
-                setView('signup-form');
-              }}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer py-1"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Back</span>
-            </button>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-primary bg-primary/10 border border-primary/20 px-2.5 py-0.5 rounded-full">
-              Verification
-            </span>
-          </div>
-
           {/* Brand Header & Logo */}
           <div className="flex flex-col items-center text-center">
             <Link
@@ -973,7 +917,7 @@ export function UnifiedAuthFlow({
                 alt="HiddenGems Nepal"
                 width={150}
                 height={110}
-                loading="lazy"
+                loading="eager"
                 decoding="async"
                 className="h-12 w-auto object-contain drop-shadow-xs dark:hidden"
               />
@@ -982,7 +926,7 @@ export function UnifiedAuthFlow({
                 alt="HiddenGems Nepal"
                 width={150}
                 height={110}
-                loading="lazy"
+                loading="eager"
                 decoding="async"
                 className="hidden h-12 w-auto object-contain drop-shadow-xs dark:block"
               />
@@ -1003,7 +947,7 @@ export function UnifiedAuthFlow({
                 }}
                 className="font-semibold text-primary hover:underline ml-1 cursor-pointer"
               >
-                Edit
+                Change email
               </button>
             </p>
           </div>
@@ -1024,58 +968,11 @@ export function UnifiedAuthFlow({
             </div>
           )}
 
-          {/* ── Meta-Style Code Requested Card ────────────────────────────── */}
-          <div className="mt-5 rounded-2xl border border-border/80 bg-muted/40 p-4 text-center space-y-3 dark:bg-muted/20">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Code Requested
-            </p>
-            {/* 6 Digit Display Preview */}
-            <div className="flex items-center justify-center gap-2">
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <div
-                  key={i}
-                  className="flex h-10 w-9 sm:h-11 sm:w-10 items-center justify-center rounded-xl border border-border/80 bg-background/90 font-mono text-base font-bold text-foreground shadow-xs"
-                >
-                  {digits[i] ? digits[i] : '·'}
-                </div>
-              ))}
-            </div>
-
-            {/* Copy / Paste Action Buttons */}
-            <div className="flex items-center justify-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleCopyOtpCode}
-                disabled={!digits.some((d) => d)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 border border-primary/25 px-4 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 transition cursor-pointer active:scale-95 disabled:opacity-40"
-              >
-                {codeCopied ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    <span>Code copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Copy code</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handlePasteFromClipboard}
-                className="inline-flex items-center gap-1.5 rounded-full bg-background border border-border/80 px-4 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition cursor-pointer active:scale-95 shadow-xs"
-              >
-                <Clipboard className="h-3.5 w-3.5 text-primary" />
-                <span>Paste from clipboard</span>
-              </button>
-            </div>
-          </div>
-
           {/* 6-Digit Segmented Input Boxes: 3 - 3 Grouping */}
           <form onSubmit={handleVerifyOtpSubmit} className="mt-5 space-y-5">
             <div
+              role="group"
+              aria-label="Verification code"
               className="flex items-center justify-center gap-1.5 sm:gap-2.5"
               onPaste={handleDigitPaste}
             >
@@ -1101,7 +998,7 @@ export function UnifiedAuthFlow({
               ))}
 
               {/* Subtle separator hyphen */}
-              <span className="text-muted-foreground/60 font-semibold text-lg select-none px-0.5">
+              <span aria-hidden="true" className="text-muted-foreground/60 font-semibold text-lg select-none px-0.5">
                 –
               </span>
 
@@ -1127,6 +1024,17 @@ export function UnifiedAuthFlow({
               ))}
             </div>
 
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={handlePasteFromClipboard}
+                disabled={isPending}
+                className="inline-flex min-h-10 items-center px-3 text-sm font-medium text-primary-ink hover:underline disabled:opacity-50"
+              >
+                Paste code
+              </button>
+            </div>
+
             <Button
               type="submit"
               disabled={isPending || digits.join('').length !== 6}
@@ -1135,11 +1043,11 @@ export function UnifiedAuthFlow({
               {isPending ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Verifying code & completing registration...</span>
+                  <span>Verifying code...</span>
                 </>
               ) : (
                 <>
-                  <span>Confirm & Finish</span>
+                  <span>Verify email</span>
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}

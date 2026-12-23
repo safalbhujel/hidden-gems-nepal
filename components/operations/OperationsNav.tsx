@@ -22,7 +22,8 @@ export function OperationsNav({ onNavigate }: { onNavigate?: () => void }) {
       <div className="ops-nav-group" key={name}>
         <p>{name}</p>
         {links.map(([slug, Icon]) => (
-          <Link key={slug} href={`/admin/${slug}`} onNavigate={onNavigate} aria-current={pathname === `/admin/${slug}` ? 'page' : undefined}>
+          <Link key={slug} href={`/admin/${slug}`} onNavigate={onNavigate}
+            aria-current={pathname === `/admin/${slug}` ? 'page' : pathname.startsWith(`/admin/${slug}/`) ? 'location' : undefined}>
             <Icon size={16} aria-hidden="true" /> {slug === 'settings' ? 'Settings' : views[slug].title}
           </Link>
         ))}

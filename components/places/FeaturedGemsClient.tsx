@@ -1,15 +1,18 @@
 'use client';
 
 import { useState } from 'react';
-import { Star, Lock, Clock, Compass } from 'lucide-react';
-import type { PlaceCardData, SortOption, Category, District, PendingPlacePreview, VerificationFilter } from '@/lib/types/places';
+import Link from 'next/link';
+import { Star, Lock, Clock, Compass, ChevronLeft, ChevronRight } from 'lucide-react';
+import type { PlaceCardData, SortOption, Category, District, VerificationFilter } from '@/lib/types/places';
 import { PlaceCard } from '@/components/places/PlaceCard';
-import { PendingPlaceCard, VerificationFilters } from '@/components/places/PlaceVerification';
-import { useSitePreference } from '@/lib/site-preferences';
+import { VerificationFilters } from '@/components/places/PlaceVerification';
 
 interface FeaturedGemsClientProps {
   recentPlaces: PlaceCardData[] | null;
-  pendingPlaces: PendingPlacePreview[] | null;
+  mixedRecentPlaces: PlaceCardData[] | null;
+  feedPage: number;
+  hasNextPage: boolean;
+  pendingPlaces: PlaceCardData[] | null;
   sortedTopRated: PlaceCardData[] | null;
   sortedMostHidden: PlaceCardData[] | null;
   currentUserId?: string | null;
@@ -25,6 +28,9 @@ const TABS: { value: SortOption; label: string; icon: React.ReactNode }[] = [
 
 export function FeaturedGemsClient({
   recentPlaces,
+  mixedRecentPlaces,
+  feedPage,
+  hasNextPage,
   pendingPlaces,
   sortedTopRated,
   sortedMostHidden,
@@ -33,9 +39,7 @@ export function FeaturedGemsClient({
   districts = [],
 }: FeaturedGemsClientProps) {
   const [activeSort, setActiveSort] = useState<SortOption>('newest');
-  const [defaultFilter] = useSitePreference('feed');
-  const [selectedFilter, setSelectedFilter] = useState<VerificationFilter>();
-  const filter = selectedFilter ?? defaultFilter;
+  const [filter, setFilter] = useState<VerificationFilter>('all');
 
   const places =
     activeSort === 'highest_rated'
@@ -56,12 +60,11 @@ export function FeaturedGemsClient({
     );
   }
 
-  const pendingCards = filter !== 'verified' ? (pendingPlaces ?? []).map((place) => <PendingPlaceCard key={place.id} place={place} />) : [];
-  const verifiedCards = filter !== 'pending' ? (places ?? []).map(renderCard) : [];
-  const cards = filter === 'all' && activeSort === 'newest'
-    ? [...verifiedCards.slice(0, 2), ...pendingCards, ...verifiedCards.slice(2)]
-    : [...verifiedCards, ...pendingCards];
-  const failed = (filter !== 'pending' && places === null) || (filter !== 'verified' && pendingPlaces === null);
+  const mixedFeed = filter === 'all' && activeSort === 'newest';
+  const pending = filter !== 'verified' ? pendingPlaces ?? [] : [];
+  const verified = filter !== 'pending' ? places ?? [] : [];
+  const cards = mixedFeed && mixedRecentPlaces !== null ? mixedRecentPlaces : [...verified, ...pending];
+  const failed = mixedFeed ? mixedRecentPlaces === null : (filter !== 'pending' && places === null) || (filter !== 'verified' && pendingPlaces === null);
 
   const sortControls = filter !== 'pending' && (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Sort featured places">
@@ -87,7 +90,7 @@ export function FeaturedGemsClient({
   return (
     <>
       <div className="my-5 flex flex-wrap items-center justify-between gap-3">
-        <VerificationFilters value={filter} onChange={setSelectedFilter} />
+        <VerificationFilters value={filter} onChange={setFilter} />
         {sortControls}
       </div>
       {failed && <p role="status" className="mb-3 text-sm text-muted-foreground">Some places couldn’t load right now.</p>}
@@ -98,8 +101,14 @@ export function FeaturedGemsClient({
         </div>
       ) : (
         <div className="gem-card-grid">
-          {cards}
+          {cards.map(renderCard)}
         </div>
+      )}
+      {mixedFeed && (feedPage > 1 || hasNextPage) && (
+        <nav aria-label="Homepage feed pages" className="mt-6 flex flex-wrap justify-between gap-3">
+          {feedPage > 1 ? <Link href={`/?feedPage=${feedPage - 1}#community-feed`} className="trail-text-link"><ChevronLeft aria-hidden="true" className="size-4" /> Newer places</Link> : <span />}
+          {hasNextPage && <Link href={`/?feedPage=${feedPage + 1}#community-feed`} className="trail-text-link">More places <ChevronRight aria-hidden="true" className="size-4" /></Link>}
+        </nav>
       )}
     </>
   );

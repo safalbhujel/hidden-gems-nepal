@@ -13,13 +13,13 @@ import {
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useActionFeedback } from '@/components/layout/action-feedback';
-import { UserAvatar } from '@/components/ui/user-avatar';
+import { ExplorerLink } from '@/components/profile/ExplorerLink';
 import { SocialContactLinks } from '@/components/profile/SocialContactLinks';
 import {
   submitPlaceReviewAction,
   deletePlaceCommentAction,
 } from '@/app/places/actions';
-import { resolveUserAvatar } from '@/lib/constants/avatars';
+import { explorerName } from '@/lib/profile-identity';
 import type { SocialContact } from '@/lib/profile-social-contact';
 import type { Review } from '@/lib/types/places';
 import { cn } from '@/lib/utils';
@@ -86,6 +86,7 @@ export function PlaceReviewsSection({
   const [reviewToDelete, setReviewToDelete] = useState<Review | null>(null);
   const report = useActionFeedback();
   const [isPending, startTransition] = useTransition();
+  const authorProfiles = new Map(initialReviews.map(({ user_id, profiles }) => [user_id, profiles]));
 
   const activeStar = hoveredRating ?? selectedRating;
 
@@ -117,7 +118,7 @@ export function PlaceReviewsSection({
       rating: isRating ? selectedRating : 0,
       comment: isRating ? null : commentText.trim(),
       source: isRating ? 'review' : 'comment',
-      profiles: { full_name: 'You', avatar_url: null },
+      profiles: authorProfiles.get(currentUserId) ?? { full_name: 'You', avatar_url: null },
     };
     setReviews(currentEntry ? reviews.map((item) => item === currentEntry ? entry : item) : [entry, ...reviews]);
     if (isRating) setOwnRating(selectedRating);
@@ -301,13 +302,10 @@ export function PlaceReviewsSection({
           ) : (
             <div className="space-y-3.5">
               {reviews.map((review) => {
-                const { avatarUrl } = resolveUserAvatar(review.profiles?.avatar_url, null);
-                const displayName = review.profiles?.username
-                  ? `@${review.profiles.username}`
-                  : review.profiles?.full_name || 'Traveler';
                 const canDelete = Boolean(
                   currentUserId && review.user_id === currentUserId
                 );
+                const profile = authorProfiles.has(review.user_id) ? authorProfiles.get(review.user_id) : review.profiles;
 
                 return (
                   <article
@@ -315,34 +313,29 @@ export function PlaceReviewsSection({
                     className="p-4 sm:p-5 rounded-2xl border border-border bg-card space-y-2.5 animate-in fade-in-0 duration-200"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <UserAvatar src={avatarUrl} className="size-9" />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-semibold text-sm text-foreground truncate">
-                              {displayName}
-                            </p>
-                            {review.rating > 0 && (
-                              <div className="flex items-center gap-0.5" aria-label={`${review.rating} stars`}>
-                                {[1, 2, 3, 4, 5].map((star) => (
-                                  <Star
-                                    key={star}
-                                    className={cn(
-                                      'h-3.5 w-3.5',
-                                      star <= review.rating
-                                        ? 'fill-amber-500 text-amber-500'
-                                        : 'text-muted-foreground/25'
-                                    )}
-                                  />
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-0.5">
-                            <Calendar className="h-3 w-3" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                          <ExplorerLink id={profile ? review.user_id : null} profile={profile} />
+                          {review.rating > 0 && (
+                            <div className="flex items-center gap-0.5" aria-label={`${review.rating} stars`}>
+                              {STARS.map((star) => (
+                                <Star
+                                  key={star}
+                                  className={cn(
+                                    'size-3.5',
+                                    star <= review.rating ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground/25'
+                                  )}
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <div className="ms-11">
+                          <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <Calendar className="size-3" aria-hidden="true" />
                             <time dateTime={review.created_at}>{formatDate(review.created_at)}</time>
                           </div>
-                          <SocialContactLinks contact={contributorContacts?.[review.user_id]} name={displayName} />
+                          <SocialContactLinks contact={contributorContacts?.[review.user_id]} name={explorerName(profile)} />
                         </div>
                       </div>
 

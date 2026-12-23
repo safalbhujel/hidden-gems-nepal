@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath, updateTag } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { encodePhoto, maxUploadBytes, videoExtension } from '@/lib/security/upload'
 import { requireAdmin } from '@/lib/operations/access'
@@ -9,13 +10,15 @@ import { STAFF_REFERENCE_TAG } from '@/lib/operations/reference-options'
 import { HERO_SLIDES_TAG } from '@/lib/queries/hero-slides'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getExtraCommentsForPlace } from '@/lib/supabase/interactions'
+import { NEPAL_AVATAR_PRESETS } from '@/lib/constants/avatars'
+import { isHttpUrl } from '@/lib/utils/geo'
 
 export type MutationState = { success?: string; error?: string }
 const uuid = z.uuid()
 const name = z.string().trim().min(1).max(150)
 const slug = z.string().min(1).max(150).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
 const text = (max: number) => z.string().trim().max(max).nullable()
-const webUrl = z.url({ protocol: /^https?$/ }).max(2048).nullable()
+const webUrl = z.string().refine(isHttpUrl).nullable()
 const label = text(150)
 const kind = z.enum(['places','categories','tags','provinces','districts','place_images','profiles'])
 const details = {
@@ -29,13 +32,18 @@ const details = {
   tags: z.object({ name, slug, is_active: z.boolean() }),
   provinces: z.object({ name, slug }),
   districts: z.object({ name, slug, province_id: uuid }),
-  place_images: z.object({ place_id: uuid, image_url: webUrl.unwrap(), sort_order: z.coerce.number().int().min(0).max(1000) }),
-  profiles: z.object({ username: z.string().trim().min(2).max(50).regex(/^[a-zA-Z0-9_.-]+$/), full_name: label, bio: text(1500), avatar_url: webUrl }),
+  place_images: z.object({ place_id: uuid,
+    image_url: z.string().refine((value) => isHttpUrl(value) || /^\/hero\/[a-z0-9-]+\.(webp|avif|jpe?g|png)$/i.test(value)),
+    sort_order: z.coerce.number().int().min(0).max(1000),
+  }),
+  profiles: z.object({ username: z.string().trim().min(2).max(50).regex(/^[a-zA-Z0-9_.-]+$/), full_name: label, bio: text(1500),
+    avatar_url: z.string().refine((value) => isHttpUrl(value) || NEPAL_AVATAR_PRESETS.some(({ id, url }) => value === id || value === url)).nullable(),
+  }),
 }
 
 const intent = z.object({
   section: z.string().max(30),
-  operation: z.enum(['update','create','delete','moderate','suspend','restore','attach','detach','video','upload-photo','upload-video']),
+  operation: z.enum(['update','create','delete','moderate','suspend','restore','attach','detach','video','upload-photo','upload-video','set-cover']),
   ids: z.array(uuid).max(50),
 })
 
@@ -45,6 +53,20 @@ const photoUpload = z.file().min(1).max(maxUploadBytes).mime(['image/jpeg', 'ima
 const videoUpload = z.file().min(1).max(maxUploadBytes).mime(['video/mp4', 'video/webm'])
 
 export async function operate(_previous: MutationState, form: FormData): Promise<MutationState> {
+  const result = await mutate(form)
+  const section = form.get('section')
+  if (result.success && form.get('operation') === 'delete' && form.get('return_to_list') === 'true' && typeof section === 'string' && isSection(section)) {
+    const place = uuid.safeParse(form.get('place_id'))
+    if (section === 'media' && place.success) redirect(`/admin/places/${place.data}#place-photos`)
+    if ((section === 'comments' || section === 'reviews') && place.success) redirect(`/admin/${section}?place=${place.data}`)
+    const bucket = z.enum(['place-images', 'place-videos', 'profile-avatars']).safeParse(form.get('bucket'))
+    if (section === 'storage' && bucket.success) redirect(`/admin/storage?bucket=${bucket.data}`)
+    redirect(`/admin/${section}`)
+  }
+  return result
+}
+
+async function mutate(form: FormData): Promise<MutationState> {
   try {
     const { supabase, userId } = await requireAdmin()
     const parsed = intent.safeParse({ section: form.get('section'), operation: form.get('operation'), ids: form.getAll('id') })
@@ -52,6 +74,15 @@ export async function operate(_previous: MutationState, form: FormData): Promise
     const { section, operation, ids } = parsed.data
     if (confirmation.has(operation) && form.get('confirm') !== 'on') return { error: 'Confirm the change to continue.' }
     const view = getView(section)
+
+    if (section === 'places' && operation === 'set-cover') {
+      const photo = uuid.safeParse(form.get('photo_id'))
+      if (ids.length !== 1 || !photo.success) return { error: 'Select a gallery photo.' }
+      const { data, error } = await supabase.rpc('ops_mutate', { p_resource: 'place_images', p_action: 'set-cover', p_ids: [ids[0], photo.data], p_fields: {} })
+      if (error) return { error: 'The cover could not be changed. Refresh the gallery and try again.' }
+      if (data) revalidateContent('place_images')
+      return { success: data ? 'Cover photo updated.' : 'This photo is already the cover.' }
+    }
 
     if (section === 'places' && (operation === 'upload-photo' || operation === 'upload-video')) {
       if (ids.length !== 1) return { error: 'Select a destination for the upload.' }
@@ -147,6 +178,7 @@ export async function operate(_previous: MutationState, form: FormData): Promise
       const { latitude, longitude, ...stored } = raw.data as Record<string, unknown>
       fields = stored
       if (typeof latitude === 'number' && typeof longitude === 'number') fields.location = `POINT(${longitude} ${latitude})`
+      if (table.data === 'places' && operation === 'update' && latitude === null && longitude === null) fields.location = null
     } else if (operation === 'moderate' && section === 'places') {
       const status = z.enum(statuses).safeParse(form.get('status'))
       if (!ids.length || !status.success) return { error: 'Select destinations and a publication status.' }
@@ -166,6 +198,7 @@ export async function operate(_previous: MutationState, form: FormData): Promise
       const raw = form.get('video_url')
       const video = webUrl.safeParse(typeof raw === 'string' && raw.trim() ? raw.trim() : null)
       if (ids.length !== 1 || !video.success) return { error: 'Enter a valid video URL or clear the existing video.' }
+      if (video.data === null && form.get('confirm') !== 'on') return { error: 'Confirm that you want to clear the video sources.' }
       action = 'update'
       fields.video_url = video.data
     } else if ((operation === 'attach' || operation === 'detach') && section === 'places') {
@@ -203,4 +236,5 @@ function revalidateContent(resource: string) {
   revalidatePath('/explore')
   revalidatePath('/profile')
   revalidatePath('/places/[slug]', 'page')
+  revalidatePath('/explorers/[id]', 'page')
 }

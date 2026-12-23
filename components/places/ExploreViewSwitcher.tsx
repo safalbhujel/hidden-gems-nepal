@@ -3,9 +3,8 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { Map as MapIcon } from 'lucide-react';
-import type { PlaceCardData, PlaceMapPin, Category, District, PendingPlacePreview } from '@/lib/types/places';
+import type { PlaceCardData, PlaceMapPin, Category, District } from '@/lib/types/places';
 import { PlaceCard } from '@/components/places/PlaceCard';
-import { PendingPlaceCard } from '@/components/places/PlaceVerification';
 
 const MAP_SIZE = 'h-[min(70dvh,42rem)] min-h-100 w-full';
 const ExploreMap = dynamic(() => import('@/components/maps/ExploreMap').then((mod) => mod.ExploreMap), {
@@ -19,7 +18,7 @@ const ExploreMap = dynamic(() => import('@/components/maps/ExploreMap').then((mo
 
 interface ExploreViewSwitcherProps {
   places: PlaceCardData[];
-  pending: PendingPlacePreview[];
+  pending: PlaceCardData[];
   mapPins: PlaceMapPin[];
   mapboxToken?: string;
   currentUserId?: string | null;
@@ -53,7 +52,7 @@ export function ExploreViewSwitcher({
   return (
     <div className="space-y-6">
       <p role="status" className="text-sm font-medium text-muted-foreground">
-        {failed ? 'Places unavailable' : <>Showing <span className="font-bold text-foreground">{count}</span> {viewMode === 'map' ? 'verified ' : ''}{count === 1 ? 'place' : 'places'}</>}
+        {failed ? 'Places unavailable' : <>Showing <span className="font-bold text-foreground">{count}</span> {count === 1 ? 'place' : 'places'}</>}
       </p>
       {(failed || partialFailure) && (
         <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">
@@ -77,7 +76,7 @@ export function ExploreViewSwitcher({
           </div>
         ) : (
           <div className="gem-card-grid">
-            {places.map((place, index) => (
+            {[...places, ...pending].map((place, index) => (
               <PlaceCard
                 key={place.slug}
                 place={place}
@@ -87,7 +86,6 @@ export function ExploreViewSwitcher({
                 districts={districts}
               />
             ))}
-            {pending.map((place) => <PendingPlaceCard key={place.id} place={place} />)}
           </div>
         )
       ) : (

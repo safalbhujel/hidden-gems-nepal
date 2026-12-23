@@ -5,8 +5,8 @@ import { useReducedMotion, motion } from 'motion/react'
 import { operate } from '@/lib/operations/actions'
 import type { Section } from '@/lib/operations/catalog'
 
-export function OperationForm({ section, operation, id, children, label, confirm, className, formId }: {
-  section: Section; operation?: string; id?: string; children?: React.ReactNode; label: string; confirm?: boolean; className?: string; formId?: string
+export function OperationForm({ section, operation, id, children, label, confirm, className, formId, returnToList }: {
+  section: Section; operation?: string; id?: string; children?: React.ReactNode; label: string; confirm?: boolean; className?: string; formId?: string; returnToList?: boolean
 }) {
   const [state, action, pending] = useActionState(operate, {})
   const reduceMotion = useReducedMotion()
@@ -16,6 +16,7 @@ export function OperationForm({ section, operation, id, children, label, confirm
     <input type="hidden" name="section" value={section} />
     {operation && <input type="hidden" name="operation" value={operation} />}
     {id && <input type="hidden" name="id" value={id} />}
+    {returnToList && <input type="hidden" name="return_to_list" value="true" />}
     {children}
     {confirm && <label className="ops-check"><input type="checkbox" name="confirm" required /> Confirm this change</label>}
     <button className={confirm ? 'ops-button ops-danger' : 'ops-button'} type="submit" disabled={pending}>{pending ? 'Saving…' : label}</button>

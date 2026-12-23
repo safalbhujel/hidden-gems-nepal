@@ -1,14 +1,12 @@
 import Link from 'next/link'
 import { BadgeCheck, Clock3 } from 'lucide-react'
-import { CategoryIcon } from '@/components/icons/CategoryIcon'
-import { PlaceCardFrame, PlaceCardLocation } from '@/components/places/PlaceCardFrame'
-import type { PendingPlacePreview, VerificationFilter } from '@/lib/types/places'
+import type { VerificationFilter } from '@/lib/types/places'
 import { cn } from '@/lib/utils'
 
 export const VERIFICATION_FILTERS = [
   { value: 'all', label: 'All places' },
   { value: 'verified', label: 'Verified' },
-  { value: 'pending', label: 'Verification pending' },
+  { value: 'pending', label: 'Pending verification' },
 ] as const
 
 export function VerificationFilters({ value, onChange, links }: {
@@ -38,26 +36,7 @@ export function VerificationBadge({ pending = false }: { pending?: boolean }) {
     <span className={cn('inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs leading-none font-semibold whitespace-nowrap',
       pending ? 'border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300')}>
       <Icon aria-hidden="true" className="size-3.5" />
-      {pending ? 'Verification pending' : 'Verified'}
+      {pending ? 'Pending verification' : 'Verified'}
     </span>
-  )
-}
-
-export function PendingPlaceCard({ place }: { place: PendingPlacePreview }) {
-  return (
-    <PlaceCardFrame
-      media={
-        <div className="absolute inset-0 grid place-items-center bg-linear-to-br from-primary/12 via-muted/40 to-card" aria-hidden="true">
-          <span className="grid size-16 place-items-center rounded-2xl border border-primary/20 bg-background text-primary-ink">
-            <CategoryIcon slug={place.category?.slug} name={place.category?.name} icon={place.category?.icon} className="size-8" />
-          </span>
-        </div>
-      }
-      location={<PlaceCardLocation district={place.district} />}
-      title={place.name}
-      status={<VerificationBadge pending />}
-      summary={place.category?.name}
-      footer={<p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">Photos and directions appear after verification.</p>}
-    />
   )
 }

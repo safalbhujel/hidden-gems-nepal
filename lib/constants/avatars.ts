@@ -93,5 +93,5 @@ export function resolveUserAvatar(profileAvatarUrl: string | null | undefined, g
     return { avatarUrl: stored, isAutomatic: false };
   }
 
-  return { avatarUrl: googleAvatarUrl || storedGoogle, isAutomatic: true };
+  return { avatarUrl: storedGoogle || googleAvatarUrl || null, isAutomatic: true };
 }

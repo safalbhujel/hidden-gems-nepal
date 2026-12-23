@@ -19,11 +19,7 @@ import {
   CheckCircle2,
   Loader2,
   ArrowRight,
-  ArrowLeft,
   Mail,
-  Clipboard,
-  Copy,
-  Check,
 } from 'lucide-react';
 
 function formatCooldown(seconds: number): string {
@@ -51,7 +47,6 @@ export default function ForgotPasswordPage() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [codeCopied, setCodeCopied] = useState(false);
 
   // Resend cooldown timer
   useEffect(() => {
@@ -96,7 +91,6 @@ export default function ForgotPasswordPage() {
           setStep(2);
           setResendCooldown(60);
           setDigits(['', '', '', '', '', '']);
-          setSuccessMsg(recoveryEmailMessage);
         }
       } catch {
         setServerError("We couldn't connect. Check your internet and try again.");
@@ -164,20 +158,6 @@ export default function ForgotPasswordPage() {
 
     const targetFocus = Math.min(pasted.length, 5);
     digitRefs.current[targetFocus]?.focus();
-  };
-
-  // Meta-style "Copy code" feature
-  const handleCopyOtpCode = async () => {
-    const fullCode = digits.join('');
-    if (!fullCode) return;
-    try {
-      await navigator.clipboard.writeText(fullCode);
-      setCodeCopied(true);
-      setSuccessMsg('Verification code copied to clipboard.');
-      setTimeout(() => setCodeCopied(false), 2200);
-    } catch {
-      setCodeCopied(false);
-    }
   };
 
   // Paste from clipboard helper
@@ -288,7 +268,7 @@ export default function ForgotPasswordPage() {
                   alt="HiddenGems Nepal"
                   width={160}
                   height={120}
-                  loading="lazy"
+                  loading="eager"
                   decoding="async"
                   className="h-14 w-auto object-contain drop-shadow-xs dark:hidden"
                 />
@@ -297,15 +277,11 @@ export default function ForgotPasswordPage() {
                   alt="HiddenGems Nepal"
                   width={160}
                   height={120}
-                  loading="lazy"
+                  loading="eager"
                   decoding="async"
                   className="hidden h-14 w-auto object-contain drop-shadow-xs dark:block"
                 />
               </Link>
-
-              <div className="mb-2.5 inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-3 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-primary">
-                <span>ACCOUNT RECOVERY</span>
-              </div>
 
               <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground leading-tight">
                 Reset your password
@@ -359,7 +335,7 @@ export default function ForgotPasswordPage() {
                   </>
                 ) : (
                   <>
-                    <span>Send 6-Digit Code</span>
+                    <span>Send code</span>
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
@@ -383,26 +359,6 @@ export default function ForgotPasswordPage() {
            ════════════════════════════════════════════════════════════════════ */}
         {step === 2 && (
           <div className="animate-in fade-in-50 duration-200">
-            {/* Top-left Back button */}
-            <div className="flex items-center justify-between mb-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setStep(1);
-                  setShowPassword(false);
-                  setServerError(null);
-                  setSuccessMsg(null);
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer py-1"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                <span>Back</span>
-              </button>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-primary bg-primary/10 border border-primary/20 px-2.5 py-0.5 rounded-full">
-                Step 2 of 2
-              </span>
-            </div>
-
             {/* Brand Header & Logo */}
             <div className="flex flex-col items-center text-center">
               <Link
@@ -415,7 +371,7 @@ export default function ForgotPasswordPage() {
                   alt="HiddenGems Nepal"
                   width={150}
                   height={110}
-                  loading="lazy"
+                  loading="eager"
                   decoding="async"
                   className="h-12 w-auto object-contain drop-shadow-xs dark:hidden"
                 />
@@ -424,7 +380,7 @@ export default function ForgotPasswordPage() {
                   alt="HiddenGems Nepal"
                   width={150}
                   height={110}
-                  loading="lazy"
+                  loading="eager"
                   decoding="async"
                   className="hidden h-12 w-auto object-contain drop-shadow-xs dark:block"
                 />
@@ -434,7 +390,7 @@ export default function ForgotPasswordPage() {
                 Check your inbox
               </h1>
               <p className="mt-2 text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                We sent a 6-digit recovery code to
+                If an account exists, we’ll send a six-digit recovery code to
                 <br />
                 <span className="font-semibold text-foreground">{email}</span>{' '}
                 <button
@@ -447,7 +403,7 @@ export default function ForgotPasswordPage() {
                   }}
                   className="font-semibold text-primary hover:underline ml-1 cursor-pointer"
                 >
-                  Edit
+                  Change email
                 </button>
               </p>
             </div>
@@ -468,57 +424,11 @@ export default function ForgotPasswordPage() {
               </div>
             )}
 
-            {/* ── Meta-Style Code Requested Card ────────────────────────────── */}
-            <div className="mt-5 rounded-2xl border border-border/80 bg-muted/40 p-4 text-center space-y-3 dark:bg-muted/20">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                Code Requested
-              </p>
-              <div className="flex items-center justify-center gap-2">
-                {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <div
-                    key={i}
-                    className="flex h-10 w-9 sm:h-11 sm:w-10 items-center justify-center rounded-xl border border-border/80 bg-background/90 font-mono text-base font-bold text-foreground shadow-xs"
-                  >
-                    {digits[i] ? digits[i] : '·'}
-                  </div>
-                ))}
-              </div>
-
-              {/* Copy / Paste Actions */}
-              <div className="flex items-center justify-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleCopyOtpCode}
-                  disabled={!digits.some((d) => d)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 border border-primary/25 px-4 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 transition cursor-pointer active:scale-95 disabled:opacity-40"
-                >
-                  {codeCopied ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" />
-                      <span>Code copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>Copy code</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handlePasteFromClipboard}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-background border border-border/80 px-4 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition cursor-pointer active:scale-95 shadow-xs"
-                >
-                  <Clipboard className="h-3.5 w-3.5 text-primary" />
-                  <span>Paste from clipboard</span>
-                </button>
-              </div>
-            </div>
-
             {/* 6-Digit Segmented Input Boxes: 3 - 3 Grouping */}
             <form onSubmit={handleVerifyAndUpdatePassword} className="mt-5 space-y-4">
               <div
+                role="group"
+                aria-label="Verification code"
                 className="flex items-center justify-center gap-1.5 sm:gap-2.5"
                 onPaste={handleDigitPaste}
               >
@@ -542,7 +452,7 @@ export default function ForgotPasswordPage() {
                   />
                 ))}
 
-                <span className="text-muted-foreground/60 font-semibold text-lg select-none px-0.5">
+                <span aria-hidden="true" className="text-muted-foreground/60 font-semibold text-lg select-none px-0.5">
                   –
                 </span>
 
@@ -565,6 +475,17 @@ export default function ForgotPasswordPage() {
                     aria-label={`Digit ${idx + 1}`}
                   />
                 ))}
+              </div>
+
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={handlePasteFromClipboard}
+                  disabled={isPending}
+                  className="inline-flex min-h-10 items-center px-3 text-sm font-medium text-primary-ink hover:underline disabled:opacity-50"
+                >
+                  Paste code
+                </button>
               </div>
 
               {/* New Password */}
@@ -600,11 +521,11 @@ export default function ForgotPasswordPage() {
                 {isPending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Verifying code & resetting password...</span>
+                    <span>Resetting password...</span>
                   </>
                 ) : (
                   <>
-                    <span>Reset Password & Sign In</span>
+                    <span>Reset password</span>
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}

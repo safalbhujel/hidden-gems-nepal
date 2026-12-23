@@ -1,6 +1,7 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
+import { HERO_SLIDES_TAG } from '@/lib/queries/hero-slides';
 import { z } from 'zod';
 import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -143,6 +144,7 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
       map_url: address,
       video_url: mediaSources.length ? JSON.stringify(mediaSources) : null,
       status: 'PENDING',
+      show_pending_details: true,
       hidden_score: hiddenScore,
     })
     .select(
@@ -164,7 +166,8 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
       travel_tips,
       map_url,
       categories ( id, name, icon, slug ),
-      districts ( id, name, slug )
+      districts ( id, name, slug ),
+      publisher:profiles!places_submitted_by_fkey ( username, full_name, avatar_url )
     `
     )
     .single();
@@ -198,9 +201,11 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
     }
   }
 
+  if (imageUrlsToInsert.length) updateTag(HERO_SLIDES_TAG);
   revalidatePath('/explore');
   revalidatePath('/');
   revalidatePath('/profile');
+  revalidatePath(`/explorers/${user.id}`);
   revalidatePath('/admin', 'layout');
 
   const categoryObj = Array.isArray(insertedPlace.categories)
@@ -216,6 +221,7 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
     name: insertedPlace.name,
     status: insertedPlace.status ?? 'PENDING',
     submitted_by: insertedPlace.submitted_by ?? user.id,
+    publisher: Array.isArray(insertedPlace.publisher) ? insertedPlace.publisher[0] ?? null : insertedPlace.publisher,
     hidden_score: insertedPlace.hidden_score ?? hiddenScore,
     average_rating: insertedPlace.average_rating ?? 0,
     review_count: insertedPlace.review_count ?? 0,

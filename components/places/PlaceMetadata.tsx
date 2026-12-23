@@ -24,7 +24,7 @@ function MetaItem({ icon, label, value }: MetaItemProps) {
     <div className="flex items-start gap-3 p-4 rounded-xl bg-muted/50 border border-border/50">
       <div className="mt-0.5 flex-shrink-0 text-primary">{icon}</div>
       <div className="min-w-0">
-        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-0.5">
+        <p className="mb-0.5 text-xs font-semibold text-muted-foreground">
           {label}
         </p>
         <p className="text-sm font-medium text-foreground leading-relaxed">{value}</p>
@@ -71,8 +71,8 @@ export function PlaceMetadata({ place }: PlaceMetadataProps) {
           <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50">
             <Lightbulb className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600 dark:text-amber-400" />
             <div>
-              <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wide mb-1">
-                Travel Tips
+              <p className="mb-1 text-sm font-semibold text-amber-700 dark:text-amber-400">
+                Travel tips
               </p>
               <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">
                 {place.travel_tips}

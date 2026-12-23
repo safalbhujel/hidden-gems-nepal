@@ -147,6 +147,15 @@
     touch-action: manipulation;
   }
 
+  @media (hover: hover) and (pointer: fine) {
+    :where(a[href], button:enabled, summary, select:enabled, input:is([type="checkbox"], [type="radio"]):enabled, [role="button"]):not(:where([aria-disabled="true"])) {
+      cursor: pointer;
+    }
+
+    :where(button:disabled, [role="button"][aria-disabled="true"]) {
+      cursor: not-allowed;
+    }
+  }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────

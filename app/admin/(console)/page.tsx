@@ -3,6 +3,7 @@ import Image from 'next/image'
 import { Activity, ArrowRight, ArrowUpRight, Clock3, Globe, MapPin, Star, Users } from 'lucide-react'
 import { requireAdminPage } from '@/lib/operations/access'
 import { HERO_DEMO_PHOTOS, PHOTO_LICENSES } from '@/lib/utils/hero-photo'
+import { recordHref } from '@/lib/operations/records'
 
 const landscape = HERO_DEMO_PHOTOS.find(({ src }) => src === '/hero/dhakmar.webp') ?? HERO_DEMO_PHOTOS[0]
 
@@ -32,7 +33,7 @@ export default async function ConsoleOverview() {
         <Link href="/admin/places?status=PENDING" className="ops-button">Review submissions <ArrowRight size={17} aria-hidden="true" /></Link>
       </div>
       {landscape.credit && <p className="ops-hero-credit">
-        {landscape.name} · <a href={landscape.credit.source}>{landscape.credit.author}</a> · <a href={PHOTO_LICENSES[landscape.credit.license]}>{landscape.credit.license}</a>
+        {landscape.name} · <a href={landscape.credit.source} target="_blank" rel="noopener noreferrer">{landscape.credit.author}</a> · <a href={PHOTO_LICENSES[landscape.credit.license]} target="_blank" rel="noopener noreferrer">{landscape.credit.license}</a>
       </p>}
     </header>
     <div className="ops-metrics">
@@ -51,7 +52,7 @@ export default async function ConsoleOverview() {
             const relation = place.districts as { name: string } | { name: string }[] | null
             const district = Array.isArray(relation) ? relation[0]?.name : relation?.name
             return <li key={place.id}>
-              <Link className="ops-list-entry" href={`/admin/places?id=${place.id}`}>
+              <Link className="ops-list-entry" href={recordHref('places', place.id)} prefetch={false}>
                 <span className="ops-list-icon"><MapPin size={17} aria-hidden="true" /></span>
                 <span className="ops-list-main"><strong>{place.name}</strong>{district && <span>{district}</span>}</span>
                 <span className="ops-status pending">Pending</span>
@@ -63,11 +64,11 @@ export default async function ConsoleOverview() {
       <section className="ops-panel">
         <div className="ops-panel-heading"><h2>Recent changes</h2><Link href="/admin/audit" className="ops-link">Audit log <ArrowUpRight size={14} aria-hidden="true" /></Link></div>
         {audit.error ? <p>Could not load the audit log.</p> : audit.data?.length ? (
-          <ul className="ops-list">{audit.data.map((entry) => <li key={entry.id} className="ops-list-entry">
+          <ul className="ops-list">{audit.data.map((entry) => <li key={entry.id}><Link className="ops-list-entry" href={recordHref('audit', entry.id)} prefetch={false}>
             <span className="ops-list-icon"><Activity size={17} aria-hidden="true" /></span>
             <span className="ops-list-main"><strong>{entry.action.replaceAll('.', ' ')}</strong><span>{entry.resource.replaceAll('_', ' ')}</span></span>
             <time dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleDateString('en-GB', { timeZone: 'Asia/Kathmandu' })}</time>
-          </li>)}</ul>
+          </Link></li>)}</ul>
         ) : <p>Staff changes will appear here.</p>}
       </section>
     </div>

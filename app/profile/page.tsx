@@ -8,6 +8,7 @@ import { requireAdminMember } from '@/lib/operations/access';
 import { getCategories, getDistricts } from '@/lib/queries/places';
 import { getGoogleAvatar } from '@/lib/constants/avatars';
 import { placeMediaUrl } from '@/lib/utils/place-media';
+import { socialContactColumns } from '@/lib/profile-social-contact';
 import {
   ProfileDashboard,
   type SubmittedPlaceItem,
@@ -30,14 +31,14 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     redirect(initialTab === 'submissions' ? '/login' : `/login?redirectedFrom=${encodeURIComponent(`/profile?tab=${initialTab}`)}`);
   }
 
-  // The private bio is read server-side for this verified account.
+  // The account owner can also read a bio they have kept private.
   const catalog = createSupabaseAdminClient();
 
   // Fetch profile, submitted places, saved places, and user reviews in parallel
-  const [profileRes, placesRes, savedRes, reviewsRes, categories, districts, showAdminConsole, closureRequest] = await Promise.all([
+  const [profileRes, placesRes, savedRes, reviewsRes, categories, districts, showAdminConsole, closureRequest, sharedPlaces] = await Promise.all([
     catalog
       .from('profiles')
-      .select('id, username, full_name, bio, avatar_url, created_at, instagram_username, facebook_url, whatsapp_number')
+      .select(`id, username, full_name, bio, show_bio, avatar_url, profile_banner, created_at, ${socialContactColumns}`)
       .eq('id', user.id)
       .maybeSingle(),
 
@@ -94,6 +95,9 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     getDistricts(),
     requireAdminMember(supabase).then(() => true, () => false),
     supabase.from('account_closure_requests').select('user_id').eq('user_id', user.id).maybeSingle(),
+    supabase.from('places').select('id', { count: 'exact', head: true })
+      .eq('submitted_by', user.id).in('status', ['APPROVED', 'PENDING'])
+      .or('status.eq.APPROVED,show_pending_details.eq.true'),
   ]);
 
   return (
@@ -124,6 +128,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           submittedPlacesFailed={Boolean(placesRes.error)}
           savedPlacesFailed={Boolean(savedRes.error)}
           reviewsCount={reviewsRes.count ?? 0}
+          sharedPlacesCount={sharedPlaces.count ?? 0}
           categories={categories}
           districts={districts}
         />

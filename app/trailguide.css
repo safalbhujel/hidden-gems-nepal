@@ -1,4 +1,34 @@
 @layer components {
+  .place-submit-action[data-stage]:not([data-stage="idle"]) {
+    cursor: progress;
+  }
+
+  .place-submit-fill {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, #fff5, #fff3);
+    transform: scaleX(0);
+    transform-origin: left;
+    pointer-events: none;
+  }
+
+  .place-submit-action[data-stage="preparing"] .place-submit-fill { transform: scaleX(0.2); }
+  .place-submit-action[data-stage="sending"] .place-submit-fill { transform: scaleX(0.72); }
+  .place-submit-action[data-stage="saved"] .place-submit-fill { transform: scaleX(1); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .place-submit-fill { transition: transform 240ms var(--ease-ui-out, ease-out); }
+
+    .submission-receipt {
+      transition: opacity 220ms ease-out, transform 220ms var(--ease-ui-out, ease-out);
+
+      @starting-style {
+        opacity: 0;
+        transform: translateY(0.5rem);
+      }
+    }
+  }
+
   .hidden-score-slider {
     --score-track: linear-gradient(
       to right,
@@ -372,10 +402,6 @@
     background: hsl(var(--card));
   }
 
-  .home-photo-perspective {
-    perspective: 1000px;
-  }
-
   .home-photo-plane {
     position: relative;
     width: 100%;
@@ -383,10 +409,6 @@
     min-height: 17rem;
     border-radius: calc(var(--radius) + 0.17rem);
     background: #272019;
-  }
-
-  @media (prefers-reduced-motion: reduce), (hover: none), (pointer: coarse) {
-    .home-photo-plane { transform: none !important; }
   }
 
   .home-hero-scene {
@@ -418,7 +440,6 @@
   .home-hero-frame-photo {
     position: absolute;
     inset: 0;
-    backface-visibility: hidden;
   }
 
   .home-hero-image {
@@ -581,34 +602,15 @@
     pointer-events: auto;
   }
 
-  .home-photo-controls {
-    display: flex;
+  .home-photo-hint {
     margin-inline-start: auto;
     flex-shrink: 0;
     border-radius: var(--radius-md);
     background: #211a14ed;
     color: #fffaf5;
-    pointer-events: auto;
-  }
-
-  .home-photo-controls > button {
-    display: grid;
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    place-items: center;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: background-color 120ms ease;
-  }
-
-  .home-photo-controls > button:is(:focus-visible, :active) {
-    background: #fffaf52b;
-    outline-color: #fffaf5;
-    outline-offset: -3px;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .home-photo-controls > button:hover { background: #fffaf52b; }
+    padding: 0.36rem 0.65rem;
+    font-size: 0.74rem;
+    font-weight: 600;
   }
 
   .home-categories {

@@ -798,10 +798,7 @@ export function LocationPickerMap({
                   {!searchQuery.trim() ? (
                     /* Popular Regions in Nepal */
                     <div className="p-4 space-y-3">
-                      <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                        <span>Popular Regions in Nepal</span>
-                        <span className="text-[10px] font-normal lowercase text-zinc-500">tap to fly & pin</span>
-                      </div>
+                      <p className="text-sm font-semibold text-zinc-300">Jump to a region</p>
 
                       <div className="flex flex-wrap gap-1.5">
                         {POPULAR_REGIONS.map((region) => (

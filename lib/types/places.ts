@@ -3,6 +3,8 @@
 // ───────────────────────────
 // ──────────────────────────────────────────────────
 
+import type { ExplorerIdentity } from '@/lib/profile-identity'
+
 export interface Category {
   id: string
   name: string
@@ -53,11 +55,7 @@ export interface Review {
   comment: string | null
   created_at: string
   source?: 'review' | 'comment'
-  profiles?: {
-    username?: string | null
-    full_name: string | null
-    avatar_url: string | null
-  } | null
+  profiles?: ExplorerIdentity | null
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -70,6 +68,7 @@ export interface PlaceCardData {
   name: string
   status: 'APPROVED' | 'PENDING' | 'REJECTED' | 'DRAFT' | 'ARCHIVED' | string
   submitted_by: string | null
+  publisher?: ExplorerIdentity | null
   hidden_score: number
   average_rating: number
   review_count: number
@@ -143,6 +142,7 @@ export interface Place {
   category_id: string | null
   district_id: string | null
   submitted_by: string | null
+  publisher?: ExplorerIdentity | null
   location: string | null
   latitude: number | null
   longitude: number | null
@@ -154,6 +154,7 @@ export interface Place {
   difficulty: string | null
   travel_tips: string | null
   status: 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'ARCHIVED'
+  show_pending_details?: boolean
   hidden_score: number
   average_rating: number
   review_count: number
@@ -175,13 +176,6 @@ export interface Place {
 export type SortOption = 'newest' | 'highest_rated' | 'most_hidden' | 'most_reviewed'
 
 export type VerificationFilter = 'all' | 'verified' | 'pending'
-
-export interface PendingPlacePreview {
-  id: string
-  name: string
-  category: { name: string; icon: string | null; slug: string } | null
-  district: string | null
-}
 
 export interface GetPlacesOptions {
   categorySlug?: string
