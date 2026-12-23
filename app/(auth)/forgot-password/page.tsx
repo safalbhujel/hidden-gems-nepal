@@ -4,7 +4,8 @@ import { useState, useEffect, useRef, useTransition } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { isNewPassword, passwordRequirements } from '@/lib/security/password';
+import { passwordHint, validateNewPassword } from '@/lib/security/password';
+import { contact } from '@/lib/constants/contact';
 import {
   sendPasswordResetOtpAction,
   verifyOtpAndSetPasswordAction,
@@ -12,6 +13,7 @@ import {
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PasswordVisibilityToggle } from '@/components/auth/PasswordVisibilityToggle';
 import {
   AlertCircle,
   CheckCircle2,
@@ -19,8 +21,6 @@ import {
   ArrowRight,
   ArrowLeft,
   Mail,
-  Eye,
-  EyeOff,
   Clipboard,
   Copy,
   Check,
@@ -32,6 +32,8 @@ function formatCooldown(seconds: number): string {
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
+const recoveryEmailMessage = 'If an account exists for that email, a recovery code will arrive shortly.';
+
 export default function ForgotPasswordPage() {
   const router = useRouter();
 
@@ -39,9 +41,7 @@ export default function ForgotPasswordPage() {
   const [step, setStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // 6-digit OTP segmented state
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
@@ -96,7 +96,7 @@ export default function ForgotPasswordPage() {
           setStep(2);
           setResendCooldown(60);
           setDigits(['', '', '', '', '', '']);
-          setSuccessMsg(`A 6-digit verification code was dispatched to ${sanitizedEmail}`);
+          setSuccessMsg(recoveryEmailMessage);
         }
       } catch {
         setServerError("We couldn't connect. Check your internet and try again.");
@@ -216,13 +216,9 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    if (!isNewPassword(newPassword)) {
-      setServerError(passwordRequirements);
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setServerError('Passwords do not match.');
+    const passwordValidation = validateNewPassword(newPassword);
+    if ('error' in passwordValidation) {
+      setServerError(passwordValidation.error);
       return;
     }
 
@@ -230,22 +226,18 @@ export default function ForgotPasswordPage() {
     formData.append('email', email.trim().toLowerCase());
     formData.append('token', fullCode);
     formData.append('newPassword', newPassword);
-    formData.append('confirmPassword', confirmPassword);
 
     startTransition(async () => {
       try {
         const res = await verifyOtpAndSetPasswordAction(formData);
-        if (res?.error) {
-          setServerError(res.error);
-        } else {
-          // Immediately redirect to /profile on success!
-          router.push('/profile');
+        if (res.success) {
+          router.replace('/profile');
           router.refresh();
+        } else {
+          setServerError(res.error || 'Could not save your password. Try again.');
         }
       } catch {
-        // If redirect throws NEXT_REDIRECT, navigate to /profile
-        router.push('/profile');
-        router.refresh();
+        setServerError('Could not confirm that your password was saved. Try again.');
       }
     });
   };
@@ -266,7 +258,7 @@ export default function ForgotPasswordPage() {
           setServerError(res.error);
         } else {
           setResendCooldown(60);
-          setSuccessMsg('A fresh 6-digit recovery code is on its way.');
+          setSuccessMsg(recoveryEmailMessage);
         }
       } catch {
         setServerError("We couldn't connect. Check your internet and try again.");
@@ -395,6 +387,7 @@ export default function ForgotPasswordPage() {
                 type="button"
                 onClick={() => {
                   setStep(1);
+                  setShowPassword(false);
                   setServerError(null);
                   setSuccessMsg(null);
                 }}
@@ -444,6 +437,7 @@ export default function ForgotPasswordPage() {
                   type="button"
                   onClick={() => {
                     setStep(1);
+                    setShowPassword(false);
                     setServerError(null);
                     setSuccessMsg(null);
                   }}
@@ -575,65 +569,28 @@ export default function ForgotPasswordPage() {
                   htmlFor="reset-new-password"
                   className="text-xs font-semibold text-foreground/80"
                 >
-                  New Password (min. 15 characters)
+                  New password
                 </label>
                 <div className="relative">
                   <Input
                     id="reset-new-password"
+                    aria-describedby="reset-password-help"
                     type={showPassword ? 'text' : 'password'}
                     required
                     autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     disabled={isPending}
-                    className="h-11 rounded-2xl border-border/80 bg-background/70 pl-4 pr-11 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
+                    className="h-11 rounded-2xl border-border/80 bg-background/70 ps-4 pe-16 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    tabIndex={-1}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/80 hover:text-foreground transition-colors cursor-pointer"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
+                  <PasswordVisibilityToggle inputId="reset-new-password" visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} />
                 </div>
-              </div>
-
-              {/* Confirm Password */}
-              <div className="space-y-1.5 text-left">
-                <label
-                  htmlFor="reset-confirm-password"
-                  className="text-xs font-semibold text-foreground/80"
-                >
-                  Confirm New Password
-                </label>
-                <div className="relative">
-                  <Input
-                    id="reset-confirm-password"
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    required
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    disabled={isPending}
-                    className="h-11 rounded-2xl border-border/80 bg-background/70 pl-4 pr-11 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    tabIndex={-1}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/80 hover:text-foreground transition-colors cursor-pointer"
-                    aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                  >
-                    {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
+                <p id="reset-password-help" className="text-xs text-muted-foreground">{passwordHint}</p>
               </div>
 
               <Button
                 type="submit"
-                disabled={isPending || digits.join('').length !== 6 || !newPassword || !confirmPassword}
+                disabled={isPending || digits.join('').length !== 6 || !newPassword}
                 className="mt-3 h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 ease-ui-out hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
               >
                 {isPending ? (
@@ -678,6 +635,9 @@ export default function ForgotPasswordPage() {
             </div>
           </div>
         )}
+        <p className="mt-5 text-center text-xs text-muted-foreground">
+          Lost access to your email? <a className="font-semibold text-primary hover:underline" href={contact.mailto}>Contact account support</a>.
+        </p>
       </div>
     </div>
   );

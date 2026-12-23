@@ -153,8 +153,6 @@
 
   .profile-settings-card h3 { font-size: 1.1rem; font-weight: 620; }
   .profile-settings-photo { display: flex; align-items: center; gap: 0.7rem; border-bottom: 1px solid hsl(var(--border)); padding-bottom: 0.85rem; }
-  .profile-password-toggle { position: absolute; inset: 0 0 0 auto; display: grid; width: 2.75rem; place-items: center; cursor: pointer; color: hsl(var(--muted-foreground)); }
-  .profile-password-toggle:hover { color: hsl(var(--foreground)); }
 
   .profile-level { margin-bottom: 1rem; }
   .profile-level progress { width: 100%; height: 0.45rem; border-radius: 99px; accent-color: hsl(var(--primary)); }

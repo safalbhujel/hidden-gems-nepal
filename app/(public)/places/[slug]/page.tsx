@@ -11,7 +11,7 @@ import {
   Map as MapIcon,
 } from 'lucide-react'
 import type { Metadata } from 'next'
-import { getPlaceBySlug, getCategories, getDistricts } from '@/lib/queries/places'
+import { getPlaceBySlug, getCategories, getDistricts, getPlaceContributorContacts } from '@/lib/queries/places'
 import { getSafeServerUser } from '@/lib/supabase/server'
 import { PlaceGallery } from '@/components/places/PlaceGallery'
 import { CopyPlaceLink } from '@/components/places/CopyPlaceLink'
@@ -21,6 +21,7 @@ import { PlaceEditTrigger } from '@/components/places/PlaceEditTrigger'
 import { PlaceLocationMap } from '@/components/places/PlaceLocationMap'
 import { getMapboxPublicToken } from '@/lib/maps/server'
 import { PlaceReviewsSection } from '@/components/places/PlaceReviewsSection'
+import { SocialContactLinks } from '@/components/profile/SocialContactLinks'
 import { VerificationBadge } from '@/components/places/PlaceVerification'
 import { HeartReactButton, SaveBookmarkButton } from '@/components/places/PlaceActionButtons'
 import { GoogleMapsIcon } from '@/components/places/GoogleMapsIcon'
@@ -102,26 +103,26 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
 
   const isAuthor = Boolean(user && place.submitted_by === user.id)
   const canEdit = isAuthor
+  const isApproved = place.status === 'APPROVED'
+  const contributorIds = new Set(place.reviews.map((review) => review.user_id))
+  if (place.submitted_by) contributorIds.add(place.submitted_by)
+  if (user) contributorIds.add(user.id)
 
-  const [categories, districts] = canEdit
-    ? await Promise.all([getCategories(), getDistricts()])
-    : [[], []]
+  const [categories, districts, saved, contacts] = await Promise.all([
+    canEdit ? getCategories() : [],
+    canEdit ? getDistricts() : [],
+    user ? supabase.from('saved_places')
+      .select('place_id').eq('place_id', place.id).eq('user_id', user.id).maybeSingle() : null,
+    user && isApproved ? getPlaceContributorContacts(supabase, [...contributorIds]) : null,
+  ])
 
-  let initialSaved = false
-  if (user) {
-    const { data } = await supabase
-      .from('saved_places')
-      .select('place_id')
-      .eq('place_id', place.id)
-      .eq('user_id', user.id)
-      .maybeSingle()
-    initialSaved = Boolean(data)
-  }
+  const initialSaved = Boolean(saved?.data)
+  const submitter = place.submitted_by ? contacts?.[place.submitted_by] : undefined
+  const submitterName = submitter?.username ? `@${submitter.username}` : submitter?.full_name || 'Traveler'
 
   const hasRating = place.average_rating > 0
   const updated = new Date(place.updated_at || place.created_at)
   const hasTags = place.place_tags && place.place_tags.length > 0
-  const isApproved = place.status === 'APPROVED'
   const isPending = place.status === 'PENDING'
   const hasCoords =
     place.latitude !== null &&
@@ -310,6 +311,12 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
               <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap">
                 {place.description}
               </p>
+              {submitter && (
+                <div>
+                  <p className="text-sm text-muted-foreground">Shared by <span className="font-medium text-foreground">{submitterName}</span></p>
+                  <SocialContactLinks contact={submitter} name={submitterName} />
+                </div>
+              )}
             </section>
 
             {/* Why Special */}
@@ -361,6 +368,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                   initialAverageRating={place.average_rating}
                   initialReviewCount={place.review_count}
                   currentUserId={user?.id ?? null}
+                  contributorContacts={contacts ?? undefined}
                 />
               </>
             )}

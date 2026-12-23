@@ -20,23 +20,24 @@ export const metadata = {
 };
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const initialTab = (await searchParams).tab === 'saved' ? 'saved' : 'submissions';
+  const { tab } = await searchParams;
+  const initialTab = tab === 'saved' || tab === 'settings' ? tab : 'submissions';
   const supabase = await createSupabaseServerClient();
 
   const user = await getActiveUser(supabase);
 
   if (!user) {
-    redirect(initialTab === 'saved' ? '/login?redirectedFrom=%2Fprofile%3Ftab%3Dsaved' : '/login');
+    redirect(initialTab === 'submissions' ? '/login' : `/login?redirectedFrom=${encodeURIComponent(`/profile?tab=${initialTab}`)}`);
   }
 
   // The private bio is read server-side for this verified account.
   const catalog = createSupabaseAdminClient();
 
   // Fetch profile, submitted places, saved places, and user reviews in parallel
-  const [profileRes, placesRes, savedRes, reviewsRes, categories, districts, showAdminConsole] = await Promise.all([
+  const [profileRes, placesRes, savedRes, reviewsRes, categories, districts, showAdminConsole, closureRequest] = await Promise.all([
     catalog
       .from('profiles')
-      .select('id, username, full_name, bio, avatar_url, created_at')
+      .select('id, username, full_name, bio, avatar_url, created_at, instagram_username, facebook_url, whatsapp_number')
       .eq('id', user.id)
       .maybeSingle(),
 
@@ -92,6 +93,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     getCategories(),
     getDistricts(),
     requireAdminMember(supabase).then(() => true, () => false),
+    supabase.from('account_closure_requests').select('user_id').eq('user_id', user.id).maybeSingle(),
   ]);
 
   return (
@@ -111,6 +113,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             full_name: user.user_metadata?.full_name,
           } }}
           profile={profileRes.data ? { ...profileRes.data, email: user.email ?? null } : null}
+          pendingEmail={user.new_email}
+          closureStatus={closureRequest.error ? 'unavailable' : closureRequest.data ? 'pending' : 'available'}
           googleAvatarUrl={getGoogleAvatar(user)}
           submittedPlaces={((placesRes.data ?? []) as unknown as SubmittedPlaceItem[]).map(withMedia)}
           savedPlaces={((savedRes.data ?? []) as unknown as SavedPlaceItem[]).map((item) => ({

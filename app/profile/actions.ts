@@ -1,11 +1,13 @@
 'use server';
 
 import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server';
-import { allowUserWrite } from '@/lib/security/rate-limit';
+import { allowAuthAttempt, allowUserWrite } from '@/lib/security/rate-limit';
 import { encodePhoto } from '@/lib/security/upload';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { getGoogleAvatar, NEPAL_AVATAR_PRESETS } from '@/lib/constants/avatars';
+import { parseSocialContact } from '@/lib/profile-social-contact';
+import { validateEmailDomain } from '@/lib/utils/block-burner-emails';
 
 type AvatarUpdate = { avatarUrl: string | null } | { error: string };
 
@@ -97,10 +99,13 @@ export async function updateProfile(formData: FormData): Promise<{ success?: boo
     username: formData.get('username'), fullName: formData.get('fullName'), bio: formData.get('bio'),
   });
   if (!values.success) return { error: 'Check the length of your username, name, and bio.' };
+  const socialContact = parseSocialContact(formData);
+  if ('error' in socialContact) return socialContact;
   if (!await allowUserWrite('profile-write', user.id)) return { error: 'Please wait before making more profile changes.' };
   const { username: rawUsername, fullName, bio } = values.data;
 
   const updates: Record<string, string | null> = {
+    ...socialContact.values,
     updated_at: new Date().toISOString(),
   };
 
@@ -131,15 +136,18 @@ export async function updateProfile(formData: FormData): Promise<{ success?: boo
   if (fullName !== null) updates.full_name = fullName;
   if (bio !== null) updates.bio = bio;
 
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from('profiles')
     .update(updates)
-    .eq('id', user.id);
+    .eq('id', user.id)
+    .select('id')
+    .maybeSingle();
 
   if (error) {
     console.error('[updateProfile] Supabase error:', error);
     return { error: error.code === '23505' ? 'This handle is already taken.' : 'Your profile could not be updated.' };
   }
+  if (!updated) return { error: 'Your profile could not be updated.' };
 
   // Sync auth user metadata
   await supabase.auth.updateUser({
@@ -151,5 +159,40 @@ export async function updateProfile(formData: FormData): Promise<{ success?: boo
 
   revalidatePath('/profile');
   revalidatePath('/', 'layout');
+  return { success: true };
+}
+
+export async function requestProfileEmailChange(formData: FormData) {
+  const email = z.string().trim().toLowerCase().pipe(z.email().max(254)).safeParse(formData.get('email'));
+  if (!email.success) return { error: 'Enter a valid email address.' };
+  const validation = validateEmailDomain(email.data);
+  if (!validation.isValid) return { error: validation.error ?? 'Enter a valid email address.' };
+
+  const supabase = await createSupabaseServerClient();
+  const user = await getActiveUser(supabase);
+  if (!user?.email) return { error: 'Sign in again to change your email address.' };
+  if (user.email.toLowerCase() === email.data) return { error: 'Enter a different email address.' };
+  if (!await allowAuthAttempt('email-send', user.email.toLowerCase())) return { error: 'Please wait before requesting another email.' };
+
+  const { error } = await supabase.auth.updateUser({ email: email.data });
+  if (error) return { error: 'Could not send confirmation emails. Check the address and try again.' };
+
+  revalidatePath('/profile');
+  return { pendingEmail: email.data };
+}
+
+export async function setAccountClosureRequest(intent: 'request' | 'cancel') {
+  if (intent !== 'request' && intent !== 'cancel') return { error: 'Choose an account action.' };
+  const supabase = await createSupabaseServerClient();
+  const user = await getActiveUser(supabase);
+  if (!user) return { error: 'Sign in again to manage your account.' };
+  if (!await allowUserWrite('profile-write', user.id)) return { error: 'Please wait before trying again.' };
+
+  const { error } = await (intent === 'request'
+    ? supabase.from('account_closure_requests').upsert({ user_id: user.id }, { onConflict: 'user_id', ignoreDuplicates: true })
+    : supabase.from('account_closure_requests').delete().eq('user_id', user.id));
+  if (error) return { error: 'Could not update your account closure request. Try again.' };
+
+  revalidatePath('/profile');
   return { success: true };
 }

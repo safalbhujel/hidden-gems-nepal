@@ -11,8 +11,6 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
-  Eye,
-  EyeOff,
   Lock,
   Clipboard,
   AtSign,
@@ -22,6 +20,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { GoogleIcon } from '@/components/icons/GoogleIcon';
+import { PasswordVisibilityToggle } from '@/components/auth/PasswordVisibilityToggle';
+import { SocialContactFields } from '@/components/profile/SocialContactFields';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
   login,
@@ -29,7 +29,8 @@ import {
   verifyAndCompleteSignupAction,
 } from '@/app/(auth)/actions';
 import { authDestination, localPath } from '@/lib/security/redirect';
-import { isNewPassword, passwordRequirements } from '@/lib/security/password';
+import { passwordHint, validateNewPassword } from '@/lib/security/password';
+import { socialContactFields, type SocialContact } from '@/lib/profile-social-contact';
 
 export type AuthMode = 'login' | 'signup';
 
@@ -89,10 +90,9 @@ export function UnifiedAuthFlow({
   const [email, setEmail] = useState(initialEmail);
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
+  const [signupSocialContact, setSignupSocialContact] = useState<SocialContact>({});
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // 6-digit OTP segmented state
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
@@ -144,6 +144,7 @@ export function UnifiedAuthFlow({
   const switchMode = (newMode: AuthMode) => {
     setErrorMsg(null);
     setNotificationMsg(null);
+    setShowPassword(false);
     setMode(newMode);
     if (newMode === 'login') {
       setView('login-credentials');
@@ -222,7 +223,7 @@ export function UnifiedAuthFlow({
   };
 
   // ── 3. Sign Up: Submit Registration Form (Email + Handle + Password) ───────
-  const handleSignupFormSubmit = (e: React.FormEvent) => {
+  const handleSignupFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const sanitizedEmail = email.trim().toLowerCase();
     const cleanUsername = username.trim().toLowerCase().replace(/^@/, '');
@@ -230,13 +231,9 @@ export function UnifiedAuthFlow({
     if (!sanitizedEmail || !cleanUsername || !password || isPending) return;
     setErrorMsg(null);
 
-    if (!isNewPassword(password)) {
-      setErrorMsg(passwordRequirements);
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setErrorMsg('Passwords do not match.');
+    const passwordValidation = validateNewPassword(password);
+    if ('error' in passwordValidation) {
+      setErrorMsg(passwordValidation.error);
       return;
     }
 
@@ -247,11 +244,11 @@ export function UnifiedAuthFlow({
       return;
     }
 
-    const formData = new FormData();
+    const formData = new FormData(e.currentTarget);
+    const contact = Object.fromEntries(socialContactFields.map((field) => [field, String(formData.get(field) ?? '')]));
     formData.append('email', sanitizedEmail);
     formData.append('username', cleanUsername);
     formData.append('password', password);
-    formData.append('confirmPassword', confirmPassword);
     if (fullName.trim()) formData.append('fullName', fullName.trim());
 
     startTransition(async () => {
@@ -260,6 +257,8 @@ export function UnifiedAuthFlow({
         if (res.error) {
           setErrorMsg(res.error);
         } else {
+          setSignupSocialContact(contact);
+          setShowPassword(false);
           setView('signup-otp');
           setResendCooldown(60);
           setDigits(['', '', '', '', '', '']);
@@ -359,6 +358,9 @@ export function UnifiedAuthFlow({
     formData.append('password', password);
     formData.append('username', cleanUsername);
     if (fullName.trim()) formData.append('fullName', fullName.trim());
+    for (const field of socialContactFields) {
+      formData.set(field, signupSocialContact[field] ?? '');
+    }
     formData.append('redirectedFrom', redirectedFrom);
 
     startTransition(async () => {
@@ -477,7 +479,6 @@ export function UnifiedAuthFlow({
     formData.append('email', email.trim().toLowerCase());
     formData.append('username', username.trim().toLowerCase().replace(/^@/, ''));
     formData.append('password', password);
-    formData.append('confirmPassword', confirmPassword);
 
     startTransition(async () => {
       try {
@@ -651,21 +652,9 @@ export function UnifiedAuthFlow({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isPending}
-                  className="h-12 rounded-2xl border-border/80 bg-background/70 pl-4 pr-11 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
+                  className="h-12 rounded-2xl border-border/80 bg-background/70 ps-4 pe-16 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  tabIndex={-1}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/80 hover:text-foreground transition-colors cursor-pointer"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
+                <PasswordVisibilityToggle inputId="login-password-input" visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} />
               </div>
             </div>
 
@@ -888,65 +877,30 @@ export function UnifiedAuthFlow({
                 htmlFor="signup-password-input"
                 className="text-xs font-semibold text-foreground/80"
               >
-                Password (min. 15 characters)
+                Password
               </label>
               <div className="relative">
                 <Input
                   id="signup-password-input"
+                  aria-describedby="signup-password-help"
                   type={showPassword ? 'text' : 'password'}
                   required
                   autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isPending}
-                  className="h-11 rounded-2xl border-border/80 bg-background/70 pl-4 pr-11 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
+                  className="h-11 rounded-2xl border-border/80 bg-background/70 ps-4 pe-16 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  tabIndex={-1}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/80 hover:text-foreground transition-colors cursor-pointer"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
+                <PasswordVisibilityToggle inputId="signup-password-input" visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} />
               </div>
+              <p id="signup-password-help" className="text-xs text-muted-foreground">{passwordHint}</p>
             </div>
 
-            {/* Confirm Password */}
-            <div className="space-y-1.5 text-left">
-              <label
-                htmlFor="signup-confirm-password-input"
-                className="text-xs font-semibold text-foreground/80"
-              >
-                Confirm Password
-              </label>
-              <div className="relative">
-                <Input
-                  id="signup-confirm-password-input"
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  required
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  disabled={isPending}
-                  className="h-11 rounded-2xl border-border/80 bg-background/70 pl-4 pr-11 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  tabIndex={-1}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/80 hover:text-foreground transition-colors cursor-pointer"
-                  aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
+            <SocialContactFields idPrefix="signup" values={signupSocialContact} disabled={isPending} collapsible />
 
             <Button
               type="submit"
-              disabled={isPending || !email.trim() || !username.trim() || !password || !confirmPassword}
+              disabled={isPending || !email.trim() || !username.trim() || !password}
               className="mt-3 h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 ease-ui-out hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
             >
               {isPending ? (

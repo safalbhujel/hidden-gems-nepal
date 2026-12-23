@@ -24,12 +24,11 @@ import {
   Camera,
   Pencil,
   Lock,
-  Eye,
-  EyeOff,
   X,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useActionFeedback } from '@/components/layout/action-feedback';
+import { PasswordVisibilityToggle } from '@/components/auth/PasswordVisibilityToggle';
 import { PlaceCardLocation } from '@/components/places/PlaceCardFrame';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -43,12 +42,15 @@ import {
   sendProfilePasswordOtpAction,
   verifyProfilePasswordOtpAction,
 } from '@/app/(auth)/actions';
-import { isNewPassword, minimumPasswordLength, passwordRequirements } from '@/lib/security/password';
+import { passwordHint, validateNewPassword } from '@/lib/security/password';
 import { AvatarCropModal } from './AvatarCropModal';
+import { AccountSettings } from './AccountSettings';
+import { SocialContactFields } from './SocialContactFields';
 import { getProfilePlacePhotos, ProfilePlacePhoto } from './ProfilePlacePhoto';
 import { EditPlaceModal } from '@/components/places/EditPlaceModal';
 import type { Category, District, PlaceCardData } from '@/lib/types/places';
 import { parsePostgisPoint } from '@/lib/utils/geo';
+import type { SocialContact } from '@/lib/profile-social-contact';
 import './profile-dashboard.css';
 
 const profileTabs = [
@@ -102,13 +104,15 @@ export interface SavedPlaceItem {
 }
 
 interface ProfileDashboardProps {
-  initialTab: 'saved' | 'submissions';
+  initialTab: 'saved' | 'submissions' | 'settings';
+  pendingEmail?: string;
+  closureStatus: 'available' | 'pending' | 'unavailable';
   user: {
     id: string;
     email?: string;
     user_metadata?: Record<string, unknown>;
   };
-  profile: {
+  profile: (SocialContact & {
     id: string;
     username: string | null;
     full_name: string | null;
@@ -116,7 +120,7 @@ interface ProfileDashboardProps {
     bio: string | null;
     avatar_url: string | null;
     created_at: string;
-  } | null;
+  }) | null;
   googleAvatarUrl: string | null;
   submittedPlaces: SubmittedPlaceItem[];
   savedPlaces: SavedPlaceItem[];
@@ -131,6 +135,8 @@ export function ProfileDashboard({
   initialTab,
   user,
   profile,
+  pendingEmail,
+  closureStatus,
   googleAvatarUrl,
   submittedPlaces,
   savedPlaces,
@@ -169,9 +175,7 @@ export function ProfileDashboard({
   const [passwordStep, setPasswordStep] = useState<1 | 2>(1);
   const [passwordOtp, setPasswordOtp] = useState('');
   const [newPasswordInput, setNewPasswordInput] = useState('');
-  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isPasswordPending, setIsPasswordPending] = useState(false);
   const [passwordCooldown, setPasswordCooldown] = useState(0);
   const [passwordFeedback, setPasswordFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -305,15 +309,15 @@ export function ProfileDashboard({
   };
 
   // Save profile settings
-  const handleSaveSettings = (e: React.FormEvent) => {
+  const handleSaveSettings = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isPending) return;
-    startTransition(async () => {
-      const formData = new FormData();
-      formData.set('username', usernameInput);
-      formData.set('fullName', fullNameInput);
-      formData.set('bio', bioInput);
+    const formData = new FormData(e.currentTarget);
+    formData.set('username', usernameInput);
+    formData.set('fullName', fullNameInput);
+    formData.set('bio', bioInput);
 
+    startTransition(async () => {
       const res = await updateProfile(formData).catch(() => null);
       if (!res?.success) {
         report('error', res?.error || 'Could not save your profile. Try again.');
@@ -356,13 +360,9 @@ export function ProfileDashboard({
       return;
     }
 
-    if (!isNewPassword(newPasswordInput)) {
-      setPasswordFeedback({ type: 'error', text: passwordRequirements });
-      return;
-    }
-
-    if (newPasswordInput !== confirmPasswordInput) {
-      setPasswordFeedback({ type: 'error', text: 'Passwords do not match.' });
+    const passwordValidation = validateNewPassword(newPasswordInput);
+    if ('error' in passwordValidation) {
+      setPasswordFeedback({ type: 'error', text: passwordValidation.error });
       return;
     }
 
@@ -370,7 +370,6 @@ export function ProfileDashboard({
     const formData = new FormData();
     formData.append('token', passwordOtp);
     formData.append('newPassword', newPasswordInput);
-    formData.append('confirmPassword', confirmPasswordInput);
 
     const res = await verifyProfilePasswordOtpAction(formData).catch(() => null);
     setIsPasswordPending(false);
@@ -385,7 +384,7 @@ export function ProfileDashboard({
       setPasswordStep(1);
       setPasswordOtp('');
       setNewPasswordInput('');
-      setConfirmPasswordInput('');
+      setShowNewPassword(false);
       setTimeout(() => setPasswordFeedback(null), 5000);
     }
   };
@@ -650,6 +649,7 @@ export function ProfileDashboard({
                 <textarea id="bio" value={bioInput} onChange={(e) => setBioInput(e.target.value)} rows={3}
                   className="block w-full rounded-lg border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-sm" />
               </div>
+              <SocialContactFields idPrefix="profile" values={profile} disabled={isPending} />
               <Button type="submit" disabled={isPending} className="h-11 justify-self-start">
                 {isPending && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
                 {isPending ? 'Saving…' : 'Save changes'}
@@ -682,34 +682,23 @@ export function ProfileDashboard({
                   <div className="space-y-2">
                     <Label htmlFor="profileNewPassword">New password</Label>
                     <div className="relative">
-                      <Input id="profileNewPassword" type={showNewPassword ? 'text' : 'password'} autoComplete="new-password" minLength={minimumPasswordLength}
-                        value={newPasswordInput} onChange={(e) => setNewPasswordInput(e.target.value)} disabled={isPasswordPending} className="h-11 pe-11" />
-                      <button type="button" aria-label={showNewPassword ? 'Hide new password' : 'Show new password'} aria-controls="profileNewPassword"
-                        onClick={() => setShowNewPassword((visible) => !visible)} className="profile-password-toggle">
-                        {showNewPassword ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
-                      </button>
+                      <Input id="profileNewPassword" type={showNewPassword ? 'text' : 'password'} autoComplete="new-password"
+                        aria-describedby="profile-password-help"
+                        value={newPasswordInput} onChange={(e) => setNewPasswordInput(e.target.value)} disabled={isPasswordPending} className="h-11 pe-16" />
+                      <PasswordVisibilityToggle inputId="profileNewPassword" visible={showNewPassword} onToggle={() => setShowNewPassword((visible) => !visible)} />
                     </div>
-                    <p className="text-xs text-muted-foreground">{passwordRequirements}</p>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="profileConfirmPassword">Repeat password</Label>
-                    <div className="relative">
-                      <Input id="profileConfirmPassword" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password"
-                        value={confirmPasswordInput} onChange={(e) => setConfirmPasswordInput(e.target.value)} disabled={isPasswordPending} className="h-11 pe-11" />
-                      <button type="button" aria-label={showConfirmPassword ? 'Hide repeated password' : 'Show repeated password'} aria-controls="profileConfirmPassword"
-                        onClick={() => setShowConfirmPassword((visible) => !visible)} className="profile-password-toggle">
-                        {showConfirmPassword ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
-                      </button>
-                    </div>
+                    <p id="profile-password-help" className="text-xs text-muted-foreground">{passwordHint}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button type="submit" className="h-11" disabled={isPasswordPending || passwordOtp.length !== 6 || !newPasswordInput || !confirmPasswordInput}>
+                    <Button type="submit" className="h-11" disabled={isPasswordPending || passwordOtp.length !== 6 || !newPasswordInput}>
                       {isPasswordPending && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
                       {isPasswordPending ? 'Saving…' : 'Save password'}
                     </Button>
                     <Button type="button" variant="ghost" className="h-11" disabled={isPasswordPending} onClick={() => {
                       setPasswordStep(1);
                       setPasswordOtp('');
+                      setNewPasswordInput('');
+                      setShowNewPassword(false);
                       setPasswordFeedback(null);
                     }}>Cancel</Button>
                   </div>
@@ -723,6 +712,7 @@ export function ProfileDashboard({
                 </form>
               )}
             </section>
+            <AccountSettings email={user.email} pendingEmail={pendingEmail} closureStatus={closureStatus} />
           </div>
         </Tabs.Panel>
       </Tabs.Root>

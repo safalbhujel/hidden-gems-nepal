@@ -9,11 +9,10 @@ import {
   CircleHelp, LogOut, Map as MapIcon, Menu, Mountain, Plus, Settings, Star, UserRound, X,
 } from 'lucide-react';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { createSupabaseBrowserClient, signOutInBrowser } from '@/lib/supabase/client';
 import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { Logo } from '@/components/layout/logo';
-import { logout } from '@/app/(auth)/actions';
 import { SiteSearch } from './navigation-controls';
 import { ScrollProgress } from './site-utilities';
 
@@ -133,25 +132,9 @@ export function Navbar({ initialUserProfile = null }: NavbarProps) {
 
 
   async function handleLogout() {
-    setUserProfile(null);
-    try {
-      localStorage.removeItem('hgn_cached_user');
-      sessionStorage.removeItem('hgn_cached_user');
-      window.dispatchEvent(new CustomEvent('hgn:auth-state-changed', { detail: {} }));
-    } catch {}
-
-    try {
-      const supabase = createSupabaseBrowserClient();
-      await supabase.auth.signOut();
-    } catch (err) {
-      console.warn('[Navbar] browser signOut notice:', err);
-    }
-    try {
-      await logout();
-    } catch {
-      router.push('/');
-      router.refresh();
-    }
+    await signOutInBrowser('local');
+    router.replace('/');
+    router.refresh();
   }
 
   if (pathname.startsWith('/admin')) {

@@ -1,0 +1,38 @@
+project_id = "hidden-gems-nepal"
+
+[auth]
+site_url = "https://hidden-gems-nepal.vercel.app"
+additional_redirect_urls = [
+  "http://localhost:3000/**",
+  "http://localhost:3000/auth/callback",
+  "https://hidden-gems-nepal-safalbhujels-projects.vercel.app/",
+  "https://hidden-gems-nepal-safalbhujels-projects.vercel.app/**",
+  "https://hidden-*-gems-nepal-safalbhujels-projects.vercel.app",
+  "https://hidden-*-gems-nepal-safalbhujels-projects.vercel.app/**",
+  "https://hidden-gems-nepal.vercel.app/auth/callback",
+]
+password_requirements = "lower_upper_letters_digits_symbols"
+
+[auth.email]
+double_confirm_changes = true
+
+[auth.email.template.confirmation]
+subject = "Verify your HiddenGems Nepal email"
+content_path = "./supabase/templates/confirm-signup.html"
+
+[auth.email.template.magic_link]
+subject = "Your HiddenGems Nepal verification code"
+content_path = "./supabase/templates/magic-link.html"
+
+[auth.email.template.recovery]
+subject = "Your HiddenGems Nepal password code"
+content_path = "./supabase/templates/reset-password.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your HiddenGems Nepal email change"
+content_path = "./supabase/templates/change-email.html"
+
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Your HiddenGems Nepal password was changed"
+content_path = "./supabase/templates/password-changed.html"

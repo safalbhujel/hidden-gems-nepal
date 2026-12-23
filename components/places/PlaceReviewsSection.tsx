@@ -13,11 +13,13 @@ import {
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { UserAvatar } from '@/components/ui/user-avatar';
+import { SocialContactLinks } from '@/components/profile/SocialContactLinks';
 import {
   submitPlaceReviewAction,
   deletePlaceCommentAction,
 } from '@/app/places/actions';
 import { resolveUserAvatar } from '@/lib/constants/avatars';
+import type { SocialContact } from '@/lib/profile-social-contact';
 import type { Review } from '@/lib/types/places';
 import { cn } from '@/lib/utils';
 
@@ -29,6 +31,7 @@ interface PlaceReviewsSectionProps {
   initialReviewCount: number;
   initialUserRating?: number;
   currentUserId: string | null;
+  contributorContacts?: Record<string, SocialContact>;
   compact?: boolean;
   onStatsChange?: (averageRating: number, reviewCount: number, commentDelta: number) => void;
 }
@@ -60,6 +63,7 @@ export function PlaceReviewsSection({
   initialReviewCount,
   initialUserRating,
   currentUserId,
+  contributorContacts,
   compact = false,
   onStatsChange,
 }: PlaceReviewsSectionProps) {
@@ -317,6 +321,7 @@ export function PlaceReviewsSection({
                             <Calendar className="h-3 w-3" aria-hidden="true" />
                             <time dateTime={review.created_at}>{formatDate(review.created_at)}</time>
                           </div>
+                          <SocialContactLinks contact={contributorContacts?.[review.user_id]} name={displayName} />
                         </div>
                       </div>
 

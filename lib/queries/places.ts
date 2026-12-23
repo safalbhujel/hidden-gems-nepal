@@ -25,6 +25,23 @@ import type {
   SortOption,
 } from '@/lib/types/places'
 
+export async function getPlaceContributorContacts(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  contributorIds: string[],
+) {
+  const lookups = []
+  for (let offset = 0; offset < contributorIds.length; offset += 100) {
+    lookups.push(supabase
+      .from('profiles')
+      .select('id, username, full_name, instagram_username, facebook_url, whatsapp_number')
+      .in('id', contributorIds.slice(offset, offset + 100))
+      .or('instagram_username.not.is.null,facebook_url.not.is.null,whatsapp_number.not.is.null'))
+  }
+
+  const results = await Promise.all(lookups)
+  return Object.fromEntries(results.flatMap(({ data }) => (data ?? []).map((profile) => [profile.id, profile] as const)))
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // getPlacesForCards
 // Public cards use approved places with their decoded coordinates and interaction counts.

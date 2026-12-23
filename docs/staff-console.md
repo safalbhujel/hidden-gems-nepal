@@ -48,6 +48,14 @@ commit;
 - **Accounts** lets the owner suspend and restore user accounts. **Profiles**, **Categories**, **Districts**, **Provinces**, and **Tags** manage their respective records.
 - **Audit log** records database mutations in the same transaction. Auth and object-storage operations record the request and then the provider outcome. If an external request has no recorded outcome, inspect the current account or file state before retrying.
 
+## Account closure requests
+
+In **Settings → Account closure requests**, match the request's account ID to the user in **Supabase → Authentication → Users**. Recheck that the request is still present before closing the account. The member can cancel it from Profile Settings while it is pending.
+
+Review the member's published submissions before closure. Remove any legacy follow-up comments through **Comments**, and review uploaded media for ownership and references. The database removes the profile, saved places, ratings, and closure request when the Auth account is deleted. Submitted places stay in the catalog with their account attribution cleared. Review place text and media for any identifying details that need separate removal.
+
+Process approved closures through Supabase only after verifying the requester and documenting the decision. Transfer site ownership before processing a closure for the current owner account.
+
 Legacy passwords and signing values may still exist in previous Git commits. Rotate any values that were reused, and retire deployments that still run the old panel. Review access to the Git history and take a backup before any separately authorized history cleanup.
 
 [Supabase TOTP setup](https://supabase.com/docs/guides/auth/auth-mfa/totp) · [Storage bucket access](https://supabase.com/docs/guides/storage/buckets/fundamentals)

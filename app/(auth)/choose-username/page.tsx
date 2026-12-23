@@ -10,6 +10,7 @@ import { authDestination, localPath } from '@/lib/security/redirect';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SocialContactFields } from '@/components/profile/SocialContactFields';
 import { AlertCircle, AtSign, Check, Loader2, ArrowRight } from 'lucide-react';
 
 function ChooseUsernameForm() {
@@ -78,7 +79,7 @@ function ChooseUsernameForm() {
 
   const isValidLength = username.length >= 3 && username.length <= 20;
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!isValidLength) {
       setServerError('Username must be between 3 and 20 characters.');
@@ -88,7 +89,7 @@ function ChooseUsernameForm() {
     setIsSubmitting(true);
     setServerError(null);
 
-    const formData = new FormData();
+    const formData = new FormData(e.currentTarget);
     formData.append('username', username);
     formData.append('next', next);
 
@@ -202,6 +203,8 @@ function ChooseUsernameForm() {
             <span className="text-primary">{username || 'yourname'}</span>
           </p>
         </div>
+
+        <SocialContactFields idPrefix="choose-username" disabled={isSubmitting} collapsible />
 
         <Button
           type="submit"

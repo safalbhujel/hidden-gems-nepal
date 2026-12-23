@@ -27,7 +27,7 @@ Users search by mood, category, and vibe using intuitive tags. They explore visu
 "Discover the Nepal that everyone misses."
 
 ## Evidence on Hand
-Live demo at https://hiddengems-nepal.vercel.app. Open source codebase.
+Live demo at https://hidden-gems-nepal.vercel.app. Open source codebase.
 
 ## Product Principles
 1. **Authenticity Over Popularity:** Surface places that are genuinely unique and under-the-radar.

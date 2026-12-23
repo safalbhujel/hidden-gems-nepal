@@ -3,10 +3,11 @@
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
-import { isNewPassword, passwordRequirements } from '@/lib/security/password';
+import { parseSocialContact } from '@/lib/profile-social-contact';
+import { validateNewPassword } from '@/lib/security/password';
 import { allowAuthAttempt, allowUserWrite } from '@/lib/security/rate-limit';
 import { authDestination, localPath } from '@/lib/security/redirect';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server';
 import { validateEmailDomain } from '@/lib/utils/block-burner-emails';
 
 export interface AuthActionResult {
@@ -56,6 +57,8 @@ export async function login(formData: FormData): Promise<LoginResult> {
 export async function saveUsername(formData: FormData): Promise<AuthActionResult> {
   const username = usernameField.safeParse(formData.get('username'));
   if (!username.success) return { error: 'Use 3–20 lowercase letters, numbers, or underscores.' };
+  const socialContact = parseSocialContact(formData, { omitBlank: true });
+  if ('error' in socialContact) return socialContact;
 
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -65,6 +68,7 @@ export async function saveUsername(formData: FormData): Promise<AuthActionResult
   const { error } = await supabase.from('profiles').upsert({
     id: user.id,
     username: username.data,
+    ...socialContact.values,
     updated_at: new Date().toISOString(),
   });
   if (error) return { error: error.code === '23505' ? 'This handle is already taken.' : 'Your username could not be saved.' };
@@ -75,12 +79,6 @@ export async function saveUsername(formData: FormData): Promise<AuthActionResult
   redirect(localPath(destination));
 }
 
-export async function logout() {
-  const supabase = await createSupabaseServerClient();
-  await supabase.auth.signOut();
-  redirect('/');
-}
-
 export async function sendSignupOtpAction(formData: FormData): Promise<AuthActionResult> {
   const email = emailField.safeParse(formData.get('email'));
   if (!email.success) return { error: 'Please enter a valid email address.' };
@@ -89,9 +87,10 @@ export async function sendSignupOtpAction(formData: FormData): Promise<AuthActio
 
   const username = usernameField.safeParse(formData.get('username'));
   if (!username.success) return { error: 'Use 3–20 lowercase letters, numbers, or underscores.' };
-  const password = formData.get('password');
-  if (!isNewPassword(password)) return { error: passwordRequirements };
-  if (password !== formData.get('confirmPassword')) return { error: 'Passwords do not match.' };
+  const newPassword = validateNewPassword(formData.get('password'), formData.get('confirmPassword'));
+  if ('error' in newPassword) return newPassword;
+  const socialContact = parseSocialContact(formData, { omitBlank: true });
+  if ('error' in socialContact) return socialContact;
   if (!await allowAuthAttempt('email-send', email.data)) return tryLater;
 
   const supabase = await createSupabaseServerClient();
@@ -110,8 +109,10 @@ export async function verifyAndCompleteSignupAction(formData: FormData): Promise
   const username = usernameField.safeParse(formData.get('username'));
   const fullName = z.string().trim().max(100).refine((value) => !value.includes('\0')).safeParse(formData.get('fullName') ?? '');
   if (!username.success || !fullName.success) return { error: 'Check your username and display name.' };
-  const password = formData.get('password');
-  if (!isNewPassword(password)) return { error: passwordRequirements };
+  const newPassword = validateNewPassword(formData.get('password'));
+  if ('error' in newPassword) return newPassword;
+  const socialContact = parseSocialContact(formData, { omitBlank: true });
+  if ('error' in socialContact) return socialContact;
   if (!await allowAuthAttempt('email-verify', code.data.email)) return tryLater;
 
   const supabase = await createSupabaseServerClient();
@@ -126,13 +127,14 @@ export async function verifyAndCompleteSignupAction(formData: FormData): Promise
     return { error: 'This account already has a username. Use the sign-in or password reset page.' };
   }
 
-  const { error: passwordError } = await supabase.auth.updateUser({ password });
+  const { error: passwordError } = await supabase.auth.updateUser(newPassword);
   if (passwordError) return { error: 'Your password could not be saved. Choose a different password and try again.' };
 
   const { error: profileError } = await supabase.from('profiles').upsert({
     id: userId,
     username: username.data,
     full_name: fullName.data || username.data,
+    ...socialContact.values,
     updated_at: new Date().toISOString(),
   });
   if (profileError) {
@@ -149,55 +151,62 @@ export async function sendPasswordResetOtpAction(formData: FormData): Promise<Au
   }
 
   const supabase = await createSupabaseServerClient();
-  await supabase.auth.signInWithOtp({ email: email.data, options: { shouldCreateUser: false } });
+  await sendPasswordRecoveryEmail(supabase, email.data);
   // The response is identical for unknown accounts and sending limits.
   return { success: true, email: email.data };
+}
+
+async function sendPasswordRecoveryEmail(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, email: string) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email);
+  if (error) {
+    const code = error.code && /^[a-z0-9_]{1,64}$/.test(error.code) ? error.code : 'request_failed';
+    console.warn('[auth] Password email request failed', { code, status: error.status });
+  }
+  return error;
 }
 
 export async function verifyOtpAndSetPasswordAction(formData: FormData): Promise<AuthActionResult> {
   const code = codeFields.safeParse({ email: formData.get('email'), token: formData.get('token') });
   if (!code.success) return enterCode;
-  const password = formData.get('newPassword');
-  if (!isNewPassword(password)) return { error: passwordRequirements };
-  if (password !== formData.get('confirmPassword')) return { error: 'Passwords do not match.' };
+  const newPassword = validateNewPassword(formData.get('newPassword'), formData.get('confirmPassword'));
+  if ('error' in newPassword) return newPassword;
   if (!await allowAuthAttempt('email-verify', code.data.email)) return tryLater;
 
   const supabase = await createSupabaseServerClient();
-  const { error: otpError } = await supabase.auth.verifyOtp({ ...code.data, type: 'email' });
-  if (otpError) return invalidCode;
+  const { data, error: otpError } = await supabase.auth.verifyOtp({ ...code.data, type: 'recovery' });
+  if (otpError || !data.user) return invalidCode;
 
-  const { error } = await supabase.auth.updateUser({ password });
+  const { error } = await supabase.auth.updateUser(newPassword);
   if (error) return { error: 'Your password could not be changed. Choose a different password and request a new code.' };
-  redirect('/profile');
+  return { success: true };
 }
 
 export async function sendProfilePasswordOtpAction(): Promise<AuthActionResult> {
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getActiveUser(supabase);
   if (!user?.email) return { error: 'You must be logged in to update your password.' };
   const email = user.email.toLowerCase();
   if (!await allowAuthAttempt('email-send', email)) return tryLater;
 
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-  if (error) return { error: 'The verification email could not be sent. Try again later.' };
+  const error = await sendPasswordRecoveryEmail(supabase, email);
+  if (error) return error.status === 429 ? tryLater : { error: 'The password code could not be sent. Try again later.' };
   return { success: true, email };
 }
 
 export async function verifyProfilePasswordOtpAction(formData: FormData): Promise<AuthActionResult> {
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getActiveUser(supabase);
   if (!user?.email) return { error: 'You must be logged in to update your password.' };
 
   const code = codeFields.safeParse({ email: user.email, token: formData.get('token') });
   if (!code.success) return enterCode;
-  const password = formData.get('newPassword');
-  if (!isNewPassword(password)) return { error: passwordRequirements };
-  if (password !== formData.get('confirmPassword')) return { error: 'Passwords do not match.' };
+  const newPassword = validateNewPassword(formData.get('newPassword'), formData.get('confirmPassword'));
+  if ('error' in newPassword) return newPassword;
   if (!await allowAuthAttempt('email-verify', code.data.email)) return tryLater;
 
-  const { data, error: otpError } = await supabase.auth.verifyOtp({ ...code.data, type: 'email' });
+  const { data, error: otpError } = await supabase.auth.verifyOtp({ ...code.data, type: 'recovery' });
   if (otpError || data.user?.id !== user.id) return invalidCode;
-  const { error } = await supabase.auth.updateUser({ password });
+  const { error } = await supabase.auth.updateUser(newPassword);
   if (error) return { error: 'Your password could not be changed. Choose a different password and request a new code.' };
   return { success: true, message: 'Password updated successfully.' };
 }
