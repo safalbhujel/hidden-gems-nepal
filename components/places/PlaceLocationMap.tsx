@@ -86,12 +86,13 @@ export function PlaceLocationMap({
       <div style="position:relative;display:flex;flex-direction:column;align-items:center;">
         <div style="position:absolute;top:0;width:44px;height:44px;border-radius:9999px;background:rgba(255,133,0,0.4);animation:ping 2.4s cubic-bezier(0,0,0.2,1) infinite;"></div>
         <div style="position:relative;display:flex;align-items:center;gap:6px;background:linear-gradient(135deg,#FF8500 0%,#E65100 100%);color:#fff;padding:6px 12px;border-radius:9999px;font-size:11px;font-weight:700;border:2px solid rgba(255,255,255,0.9);box-shadow:0 8px 20px rgba(0,0,0,0.4);white-space:nowrap;">
-          <span>${placeName.replace(/[<>&"']/g, '')}</span>
+          <span></span>
         </div>
         <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid #E65100;margin-top:-1px;"></div>
         <div style="width:8px;height:8px;border-radius:9999px;background:#FF8500;border:2px solid #fff;box-shadow:0 0 10px #FF8500;margin-top:1px;"></div>
       </div>
     `;
+    el.querySelector('span')!.textContent = placeName;
 
     const marker = new mapboxgl.Marker({ element: el, anchor: 'bottom' })
       .setLngLat([longitude, latitude])

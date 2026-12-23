@@ -3,6 +3,7 @@ import { placeSearchFilter } from '@/lib/utils/place-search'
 import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { createSupabaseServerClient, getSafeServerUser } from '@/lib/supabase/server'
 import { parsePostgisPoint } from '@/lib/utils/geo'
 import { placeMediaUrl } from '@/lib/utils/place-media'
 import { parseMediaSources } from '@/lib/utils/media'
@@ -29,11 +30,12 @@ import type {
 // Public cards use approved places with their decoded coordinates and interaction counts.
 // ─────────────────────────────────────────────────────────────────────────────
 export async function getPendingPlacePreviews({ categorySlug, districtSlug, search, limit = 24 }: GetPlacesOptions = {}): Promise<PendingPlacePreview[]> {
-  // Keep this projection narrow. Coordinates, notes, media and identity become public on approval.
-  const supabase = createSupabaseAdminClient()
+  const { supabase, user } = await getSafeServerUser()
+  if (!user) return []
   let query = supabase.from('places')
     .select('id,name,categories ( name,icon,slug ),districts ( name,slug )')
     .eq('status', 'PENDING')
+    .eq('submitted_by', user.id)
     .order('created_at', { ascending: false })
     .limit(limit)
 
@@ -53,7 +55,7 @@ export async function getPendingPlacePreviews({ categorySlug, districtSlug, sear
 }
 
 const getUserSavedPlaceIds = cache(async (userId: string): Promise<Set<string>> => {
-  const supabase = createSupabaseAdminClient()
+  const supabase = await createSupabaseServerClient()
   const { data } = await supabase
     .from('saved_places')
     .select('place_id')
@@ -195,7 +197,7 @@ export async function getPlaceBySlug(
   slug: string,
   userId?: string | null
 ): Promise<Place | null> {
-  const supabase = createSupabaseAdminClient()
+  const supabase = await createSupabaseServerClient()
 
   const query = supabase
     .from('places')
@@ -276,7 +278,8 @@ export async function getPlaceBySlug(
     profiles: Array.isArray(r.profiles) ? (r.profiles[0] ?? null) : (r.profiles ?? null),
   }))
 
-  const followUpComments: Review[] = extraComments.map((c) => ({
+  const visibleComments = data.status === 'APPROVED' ? extraComments : extraComments.filter((comment) => comment.user_id === userId)
+  const followUpComments: Review[] = visibleComments.map((c) => ({
     id: c.id,
     place_id: c.place_id,
     user_id: c.user_id,

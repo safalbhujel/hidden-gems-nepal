@@ -43,6 +43,7 @@ import {
   sendProfilePasswordOtpAction,
   verifyProfilePasswordOtpAction,
 } from '@/app/(auth)/actions';
+import { isNewPassword, minimumPasswordLength, passwordRequirements } from '@/lib/security/password';
 import { AvatarCropModal } from './AvatarCropModal';
 import { getProfilePlacePhotos, ProfilePlacePhoto } from './ProfilePlacePhoto';
 import { EditPlaceModal } from '@/components/places/EditPlaceModal';
@@ -267,8 +268,8 @@ export function ProfileDashboard({
       return;
     }
 
-    if (file.size > 12 * 1024 * 1024) {
-      report('error', 'Choose an image no larger than 12 MB.');
+    if (file.size > 3_500_000) {
+      report('error', 'Choose an image no larger than 3.5 MB.');
       return;
     }
 
@@ -355,8 +356,8 @@ export function ProfileDashboard({
       return;
     }
 
-    if (newPasswordInput.length < 6) {
-      setPasswordFeedback({ type: 'error', text: 'New password must be at least 6 characters.' });
+    if (!isNewPassword(newPasswordInput)) {
+      setPasswordFeedback({ type: 'error', text: passwordRequirements });
       return;
     }
 
@@ -681,14 +682,14 @@ export function ProfileDashboard({
                   <div className="space-y-2">
                     <Label htmlFor="profileNewPassword">New password</Label>
                     <div className="relative">
-                      <Input id="profileNewPassword" type={showNewPassword ? 'text' : 'password'} autoComplete="new-password" minLength={6}
+                      <Input id="profileNewPassword" type={showNewPassword ? 'text' : 'password'} autoComplete="new-password" minLength={minimumPasswordLength}
                         value={newPasswordInput} onChange={(e) => setNewPasswordInput(e.target.value)} disabled={isPasswordPending} className="h-11 pe-11" />
                       <button type="button" aria-label={showNewPassword ? 'Hide new password' : 'Show new password'} aria-controls="profileNewPassword"
                         onClick={() => setShowNewPassword((visible) => !visible)} className="profile-password-toggle">
                         {showNewPassword ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
                       </button>
                     </div>
-                    <p className="text-xs text-muted-foreground">At least 6 characters.</p>
+                    <p className="text-xs text-muted-foreground">{passwordRequirements}</p>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="profileConfirmPassword">Repeat password</Label>
@@ -741,7 +742,7 @@ export function ProfileDashboard({
                 <Button type="button" variant="outline" disabled={isSavingAvatar || isUploadingAvatar} onClick={() => avatarFileInputRef.current?.click()} className="h-10">
                   <UploadCloud aria-hidden="true" /> Upload photo
                 </Button>
-                <Dialog.Description className="text-xs text-muted-foreground">JPG, PNG, or WebP, up to 12 MB.</Dialog.Description>
+                <Dialog.Description className="text-xs text-muted-foreground">JPG, PNG, or WebP, up to 3.5 MB.</Dialog.Description>
               </div>
               {!isAutomatic && (
                 <Button type="button" variant="ghost" disabled={isSavingAvatar} onClick={() => void handleSelectAvatar(null)} className="h-10">

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { saveUsername } from '@/app/(auth)/actions';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { authDestination, localPath } from '@/lib/security/redirect';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,16 +15,7 @@ import { AlertCircle, AtSign, Check, Loader2, ArrowRight } from 'lucide-react';
 function ChooseUsernameForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const rawNext = searchParams.get('next');
-  const next =
-    rawNext &&
-    rawNext.startsWith('/') &&
-    !rawNext.startsWith('//') &&
-    rawNext !== '/' &&
-    rawNext !== '/login' &&
-    rawNext !== '/signup'
-      ? rawNext
-      : '/profile';
+  const next = localPath(authDestination(searchParams.get('next'), '/profile'));
 
   const [username, setUsername] = useState('');
   const [initialLoading, setInitialLoading] = useState(true);

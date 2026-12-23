@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useTransition } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { isNewPassword, passwordRequirements } from '@/lib/security/password';
 import {
   sendPasswordResetOtpAction,
   verifyOtpAndSetPasswordAction,
@@ -215,8 +216,8 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    if (newPassword.length < 6) {
-      setServerError('New password must be at least 6 characters.');
+    if (!isNewPassword(newPassword)) {
+      setServerError(passwordRequirements);
       return;
     }
 
@@ -574,7 +575,7 @@ export default function ForgotPasswordPage() {
                   htmlFor="reset-new-password"
                   className="text-xs font-semibold text-foreground/80"
                 >
-                  New Password (min. 6 characters)
+                  New Password (min. 15 characters)
                 </label>
                 <div className="relative">
                   <Input

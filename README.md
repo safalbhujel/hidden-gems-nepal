@@ -114,10 +114,12 @@ Create `.env.local` at the repository root. Use the Supabase project that contai
 
 ```dotenv
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-public-supabase-key
-SUPABASE_SERVICE_ROLE_KEY=your-server-only-supabase-key
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your-key
+SUPABASE_SECRET_KEY=sb_secret_your-key
 MAPBOX_PUBLIC_TOKEN=your-public-mapbox-token
 ```
+
+Set the same variables in your hosting provider. Keep `SUPABASE_SECRET_KEY` server-side. The legacy variable names still work. Restrict the public Mapbox token to your site's URLs in Mapbox. On Vercel the rate limiter uses Vercel's client IP header. On other hosts, set `TRUSTED_CLIENT_IP_HEADER` only if your reverse proxy overwrites that header and the app is reachable exclusively through that proxy. Without a trusted header, anonymous requests use a shared limit.
 
 **3. Run the app**
 

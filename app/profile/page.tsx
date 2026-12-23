@@ -1,4 +1,4 @@
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
@@ -23,17 +23,13 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const initialTab = (await searchParams).tab === 'saved' ? 'saved' : 'submissions';
   const supabase = await createSupabaseServerClient();
 
-  // Validate JWT session with Supabase server
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getActiveUser(supabase);
 
   if (!user) {
     redirect(initialTab === 'saved' ? '/login?redirectedFrom=%2Fprofile%3Ftab%3Dsaved' : '/login');
   }
 
-  // Pending-place images are not exposed by the session client's read policy.
-  // Scope the server reads to this verified user's submissions and bookmarks.
+  // The private bio is read server-side for this verified account.
   const catalog = createSupabaseAdminClient();
 
   // Fetch profile, submitted places, saved places, and user reviews in parallel
@@ -44,7 +40,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       .eq('id', user.id)
       .maybeSingle(),
 
-    catalog
+    supabase
       .from('places')
       .select(`
         id,
@@ -68,7 +64,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       .eq('submitted_by', user.id)
       .order('created_at', { ascending: false }),
 
-    catalog
+    supabase
       .from('saved_places')
       .select(`
         place_id,
@@ -110,7 +106,10 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         <ProfileDashboard
           key={initialTab}
           initialTab={initialTab}
-          user={user}
+          user={{ id: user.id, email: user.email, user_metadata: {
+            username: user.user_metadata?.username,
+            full_name: user.user_metadata?.full_name,
+          } }}
           profile={profileRes.data ? { ...profileRes.data, email: user.email ?? null } : null}
           googleAvatarUrl={getGoogleAvatar(user)}
           submittedPlaces={((placesRes.data ?? []) as unknown as SubmittedPlaceItem[]).map(withMedia)}

@@ -28,6 +28,8 @@ import {
   sendSignupOtpAction,
   verifyAndCompleteSignupAction,
 } from '@/app/(auth)/actions';
+import { authDestination, localPath } from '@/lib/security/redirect';
+import { isNewPassword, passwordRequirements } from '@/lib/security/password';
 
 export type AuthMode = 'login' | 'signup';
 
@@ -58,7 +60,7 @@ export function UnifiedAuthFlow({
 }: UnifiedAuthFlowProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectedFrom = searchParams.get('redirectedFrom') || '/';
+  const redirectedFrom = localPath(authDestination(searchParams.get('redirectedFrom')));
   const urlError = searchParams.get('error');
 
   // Active Mode: 'login' (Sign In) vs 'signup' (Sign Up)
@@ -201,8 +203,8 @@ export function UnifiedAuthFlow({
 
     startTransition(async () => {
       const result = await login(formData);
-      if (!result.destination) {
-        setErrorMsg(result.error ?? 'Sign-in could not be completed.');
+        if (!('destination' in result)) {
+          setErrorMsg(result.error);
         return;
       }
 
@@ -228,8 +230,8 @@ export function UnifiedAuthFlow({
     if (!sanitizedEmail || !cleanUsername || !password || isPending) return;
     setErrorMsg(null);
 
-    if (password.length < 6) {
-      setErrorMsg('Password must be at least 6 characters.');
+    if (!isNewPassword(password)) {
+      setErrorMsg(passwordRequirements);
       return;
     }
 
@@ -886,7 +888,7 @@ export function UnifiedAuthFlow({
                 htmlFor="signup-password-input"
                 className="text-xs font-semibold text-foreground/80"
               >
-                Password (min. 6 characters)
+                Password (min. 15 characters)
               </label>
               <div className="relative">
                 <Input

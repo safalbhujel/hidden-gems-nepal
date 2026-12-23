@@ -1,12 +1,17 @@
 import type { NextRequest } from 'next/server'
-import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { limitPublicRequest } from '@/lib/security/rate-limit'
 import { placeSearchFilter } from '@/lib/utils/place-search'
 
 export async function GET(request: NextRequest) {
   const term = request.nextUrl.searchParams.get('q')?.trim() ?? ''
   if (term.length < 2 || term.length > 100 || !/[\p{L}\p{N}]/u.test(term)) return Response.json([])
 
-  const { data, error } = await createSupabaseAdminClient()
+  const limited = await limitPublicRequest('suggestions', request)
+  if (limited) return limited
+
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase
     .from('places')
     .select('name, slug, districts(name), categories(name)')
     .eq('status', 'APPROVED')

@@ -1,6 +1,9 @@
 'use server';
 
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server';
+import { allowUserWrite } from '@/lib/security/rate-limit';
+import { encodePhoto } from '@/lib/security/upload';
+import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { getGoogleAvatar, NEPAL_AVATAR_PRESETS } from '@/lib/constants/avatars';
 
@@ -30,14 +33,13 @@ async function saveAvatar(
 
 export async function updateAvatar(selection: string | null): Promise<AvatarUpdate> {
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getActiveUser(supabase);
 
   if (!user) {
     return { error: 'You must be logged in to update your avatar.' };
   }
 
+  if (!await allowUserWrite('profile-write', user.id)) return { error: 'Please wait before making more profile changes.' };
   if (selection === null) return saveAvatar(supabase, user.id, getGoogleAvatar(user));
 
   const preset = NEPAL_AVATAR_PRESETS.find(({ url }) => url === selection);
@@ -45,13 +47,9 @@ export async function updateAvatar(selection: string | null): Promise<AvatarUpda
   return saveAvatar(supabase, user.id, preset.url);
 }
 
-const avatarExtensions = new Map([['image/jpeg', 'jpg'], ['image/png', 'png'], ['image/webp', 'webp']]);
-
 export async function uploadAvatar(formData: FormData): Promise<AvatarUpdate> {
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getActiveUser(supabase);
 
   if (!user) {
     return { error: 'You must be logged in to update your avatar.' };
@@ -62,25 +60,19 @@ export async function uploadAvatar(formData: FormData): Promise<AvatarUpdate> {
     return { error: 'Please choose an image file to upload.' };
   }
 
-  // Max 8MB
-  if (file.size > 8 * 1024 * 1024) {
-    return { error: 'Image size must be less than 8MB.' };
-  }
-
-  const fileExt = avatarExtensions.get(file.type);
-  if (!fileExt) return { error: 'Choose a JPG, PNG, or WebP image.' };
-
-  const cleanName = `${user.id}/${crypto.randomUUID()}.${fileExt}`;
-
+  if (!await allowUserWrite('profile-write', user.id)) return { error: 'Please wait before making more profile changes.' };
+  const photo = await encodePhoto(file, 512);
+  if (!photo) return { error: 'Choose a valid JPEG, PNG, or WebP image under 3.5 MB.' };
+  const cleanName = `${user.id}/${crypto.randomUUID()}.webp`;
   const { error: uploadError } = await supabase.storage
     .from('profile-avatars')
-    .upload(cleanName, file, {
-      contentType: file.type,
+    .upload(cleanName, photo, {
+      contentType: 'image/webp',
     });
 
   if (uploadError) {
     console.error('[uploadAvatar] Storage upload error:', uploadError);
-    return { error: uploadError.message || 'Failed to upload image. Please try again.' };
+    return { error: 'Failed to upload image. Please try again.' };
   }
 
   const { data: pubData } = supabase.storage
@@ -94,17 +86,19 @@ export async function uploadAvatar(formData: FormData): Promise<AvatarUpdate> {
 
 export async function updateProfile(formData: FormData): Promise<{ success?: boolean; error?: string }> {
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getActiveUser(supabase);
 
   if (!user) {
     return { error: 'You must be logged in to update your profile.' };
   }
 
-  const rawUsername = formData.get('username')?.toString();
-  const fullName = formData.get('fullName')?.toString().trim();
-  const bio = formData.get('bio')?.toString().trim();
+  const text = (max: number) => z.string().trim().max(max).refine((value) => !value.includes('\0')).nullable();
+  const values = z.object({ username: text(20), fullName: text(150), bio: text(1500) }).safeParse({
+    username: formData.get('username'), fullName: formData.get('fullName'), bio: formData.get('bio'),
+  });
+  if (!values.success) return { error: 'Check the length of your username, name, and bio.' };
+  if (!await allowUserWrite('profile-write', user.id)) return { error: 'Please wait before making more profile changes.' };
+  const { username: rawUsername, fullName, bio } = values.data;
 
   const updates: Record<string, string | null> = {
     updated_at: new Date().toISOString(),
@@ -134,8 +128,8 @@ export async function updateProfile(formData: FormData): Promise<{ success?: boo
     updates.username = cleanUsername;
   }
 
-  if (fullName !== undefined) updates.full_name = fullName;
-  if (bio !== undefined) updates.bio = bio;
+  if (fullName !== null) updates.full_name = fullName;
+  if (bio !== null) updates.bio = bio;
 
   const { error } = await supabase
     .from('profiles')
@@ -144,7 +138,7 @@ export async function updateProfile(formData: FormData): Promise<{ success?: boo
 
   if (error) {
     console.error('[updateProfile] Supabase error:', error);
-    return { error: error.message };
+    return { error: error.code === '23505' ? 'This handle is already taken.' : 'Your profile could not be updated.' };
   }
 
   // Sync auth user metadata

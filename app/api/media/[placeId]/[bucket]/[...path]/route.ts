@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAdmin } from '@/lib/operations/access'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server'
+import { limitPublicRequest } from '@/lib/security/rate-limit'
 import { parseMediaSources } from '@/lib/utils/media'
 import { isPlaceMediaBucket, placeStorageObject } from '@/lib/utils/place-media'
 
@@ -14,19 +15,22 @@ const paramsSchema = z.object({
   path: z.array(z.string().min(1).max(180).regex(/^[a-zA-Z0-9._-]+$/).refine((part) => part !== '.' && part !== '..')).min(2).max(5),
 })
 
-export async function GET(_request: Request, context: RouteContext<'/api/media/[placeId]/[bucket]/[...path]'>) {
+export async function GET(request: Request, context: RouteContext<'/api/media/[placeId]/[bucket]/[...path]'>) {
   const params = paramsSchema.safeParse(await context.params)
   if (!params.success) return unavailable()
   const { placeId, bucket, path } = params.data
+  if (!z.uuid().safeParse(path[0]).success) return unavailable()
+  const limited = await limitPublicRequest('media', request)
+  if (limited) return limited
   try {
     const database = createSupabaseAdminClient()
     const { data: place, error } = await database.from('places').select('id,status,submitted_by,video_url,place_images(image_url)').eq('id', placeId).maybeSingle()
-    if (error || !place || !z.uuid().safeParse(path[0]).success) return unavailable()
+    if (error || !place) return unavailable()
     if (place.status !== 'APPROVED') {
       const supabase = await createSupabaseServerClient()
-      const { data } = await supabase.auth.getUser()
-      if (!data.user) return unavailable()
-      if (data.user.id !== place.submitted_by && !await requireAdmin(supabase).then(() => true, () => false)) return unavailable()
+      const user = await getActiveUser(supabase)
+      if (!user) return unavailable()
+      if (user.id !== place.submitted_by && !await requireAdmin(supabase).then(() => true, () => false)) return unavailable()
     }
     const key = path.join('/')
     const sources = bucket === 'place-images' ? place.place_images.map(({ image_url }) => image_url) : parseMediaSources(place.video_url).map(({ url }) => url)

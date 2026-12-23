@@ -1,9 +1,12 @@
+import 'server-only';
+
 import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { User } from "@supabase/supabase-js";
 import { createTimedSupabaseFetch } from "@/lib/supabase/fetch";
 import { getGoogleAvatar, resolveUserAvatar } from "@/lib/constants/avatars";
+import { getSupabasePublicConfig, supabaseCookieOptions } from "./public-config";
 
 const SUPABASE_AUTH_TIMEOUT_MS = 3500;
 const fetchWithTimeout = createTimedSupabaseFetch({
@@ -17,11 +20,13 @@ const fetchWithTimeout = createTimedSupabaseFetch({
 
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
+  const { url, key } = getSupabasePublicConfig();
 
   return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    url,
+    key,
     {
+      cookieOptions: supabaseCookieOptions,
       global: {
         fetch: fetchWithTimeout,
       },
@@ -42,6 +47,13 @@ export async function createSupabaseServerClient() {
       },
     }
   );
+}
+
+export async function getActiveUser(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>) {
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) return null;
+  const session = await supabase.rpc('ops_active_session');
+  return !session.error && session.data === true ? user : null;
 }
 
 /**
@@ -81,8 +93,7 @@ export const getSafeServerUser = cache(async (): Promise<{
     ]);
 
     return { supabase, user: authResult.data?.user ?? null };
-  } catch (err) {
-    console.warn("[getSafeServerUser] Falling back cleanly:", err);
+  } catch {
     return { supabase, user: null };
   }
 });

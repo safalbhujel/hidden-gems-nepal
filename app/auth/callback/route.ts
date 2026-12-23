@@ -1,116 +1,36 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getGoogleAvatar } from '@/lib/constants/avatars';
+import { authDestination, localPath } from '@/lib/security/redirect';
 
-/**
- * Supabase OAuth Callback Route Handler
- * Exchanges auth code for session tokens, checks for username existence,
- * and forwards to /choose-username or /profile.
- */
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
+  const destination = authDestination(requestUrl.searchParams.get('next'));
+  const redirect = (path: string) => NextResponse.redirect(new URL(path, requestUrl.origin), {
+    headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' },
+  });
+  const failed = () => redirect('/login?error=Sign-in%20could%20not%20be%20completed.');
   const code = requestUrl.searchParams.get('code');
-  const rawNext = requestUrl.searchParams.get('next');
-  const next =
-    rawNext &&
-    rawNext.startsWith('/') &&
-    !rawNext.startsWith('//') &&
-    rawNext !== '/' &&
-    rawNext !== '/login' &&
-    rawNext !== '/signup' &&
-    rawNext !== '/profile'
-      ? rawNext
-      : '/';
-  const error = requestUrl.searchParams.get('error');
-  const errorDescription = requestUrl.searchParams.get('error_description');
+  if (requestUrl.searchParams.has('error')) return failed();
+  if (!code || code.length > 256) return redirect('/login');
 
-  if (error) {
-    console.error('[OAuth Callback] Provider error:', error, errorDescription);
-    const redirectUrl = new URL('/login', requestUrl.origin);
-    redirectUrl.searchParams.set('error', errorDescription || error);
-    return NextResponse.redirect(redirectUrl);
-  }
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error || !data.user) return failed();
 
-  if (code) {
-    try {
-      const supabase = await createSupabaseServerClient();
-      const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-
-      if (!exchangeError) {
-        // Enforce safe relative redirect path to prevent open redirect vulnerabilities
-        const safeNext =
-          next &&
-          next.startsWith('/') &&
-          !next.startsWith('//') &&
-          next !== '/' &&
-          next !== '/login' &&
-          next !== '/signup' &&
-          next !== '/profile'
-            ? next
-            : '/';
-
-        // Check if user has chosen a username
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        let targetUrl = safeNext;
-
-        if (user) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('username, avatar_url')
-            .eq('id', user.id)
-            .maybeSingle();
-
-          // Automatically detect Google profile image on login and make it default
-          const googlePic = getGoogleAvatar(user);
-          if (!profile?.avatar_url && googlePic) {
-            await supabase
-              .from('profiles')
-              .update({
-                avatar_url: googlePic,
-                updated_at: new Date().toISOString(),
-              })
-              .eq('id', user.id)
-              .is('avatar_url', null);
-          }
-
-          const detectedUser = profile?.username || user.user_metadata?.username || user.email?.split('@')[0] || '';
-          const hasUsername = Boolean(profile?.username || user.user_metadata?.username);
-          if (!hasUsername) {
-            targetUrl = `/choose-username?next=${encodeURIComponent(safeNext)}`;
-          } else {
-            const welcomeParam = detectedUser ? `welcome=1&user=${encodeURIComponent(detectedUser)}` : 'welcome=1';
-            targetUrl = targetUrl === '/'
-              ? `/?${welcomeParam}`
-              : `${targetUrl}${targetUrl.includes('?') ? '&' : '?'}${welcomeParam}`;
-          }
-        }
-
-        const forwardedHost = request.headers.get('x-forwarded-host');
-        const isLocalEnv = process.env.NODE_ENV === 'development';
-
-        if (isLocalEnv) {
-          return NextResponse.redirect(new URL(targetUrl, requestUrl.origin));
-        } else if (forwardedHost) {
-          return NextResponse.redirect(`https://${forwardedHost}${targetUrl}`);
-        } else {
-          return NextResponse.redirect(new URL(targetUrl, requestUrl.origin));
-        }
-      }
-
-      console.error('[OAuth Callback] Code exchange error:', exchangeError);
-      const redirectUrl = new URL('/login', requestUrl.origin);
-      redirectUrl.searchParams.set('error', exchangeError.message);
-      return NextResponse.redirect(redirectUrl);
-    } catch (err) {
-      console.error('[OAuth Callback] Unexpected error:', err);
-      const redirectUrl = new URL('/login', requestUrl.origin);
-      redirectUrl.searchParams.set('error', 'Authentication failed unexpectedly. Please try again.');
-      return NextResponse.redirect(redirectUrl);
+    const user = data.user;
+    const { data: profile } = await supabase.from('profiles')
+      .select('username, avatar_url').eq('id', user.id).maybeSingle();
+    const googlePhoto = getGoogleAvatar(user);
+    if (!profile?.avatar_url && googlePhoto) {
+      await supabase.from('profiles').update({ avatar_url: googlePhoto }).eq('id', user.id).is('avatar_url', null);
     }
+    if (!profile?.username) return redirect(`/choose-username?next=${encodeURIComponent(localPath(destination))}`);
+    destination.searchParams.set('welcome', '1');
+    destination.searchParams.set('user', profile.username);
+    return redirect(localPath(destination));
+  } catch {
+    return failed();
   }
-
-  return NextResponse.redirect(new URL('/login', requestUrl.origin));
 }

@@ -17,15 +17,17 @@ const adminFetch = createTimedSupabaseFetch({
  * Bypasses RLS using the SUPABASE_SERVICE_ROLE_KEY to perform content moderation,
  * status transitions, and system telemetry queries.
  */
+export function getSupabaseServerKey() {
+  const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key || key.startsWith('sb_publishable_')) throw new Error('Missing private Supabase key');
+  return key;
+}
+
 export function createSupabaseAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url) throw new Error('Missing Supabase URL');
 
-  if (!url || !serviceKey) {
-    throw new Error('[createSupabaseAdminClient] Missing Supabase configuration');
-  }
-
-  return createClient(url, serviceKey, {
+  return createClient(url, getSupabaseServerKey(), {
     global: {
       fetch: adminFetch,
     },

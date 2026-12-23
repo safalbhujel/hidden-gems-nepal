@@ -105,7 +105,7 @@ export function buildGoogleMapsPinUrl(lat: number, lng: number): string {
  * Returns true only if the string is an external HTTP(S) URL (as opposed to plain address text).
  */
 export function isHttpUrl(value: string | null | undefined): boolean {
-  if (!value) return false;
-  const trimmed = value.trim().toLowerCase();
-  return trimmed.startsWith('https://') || trimmed.startsWith('http://');
+  if (typeof value !== 'string' || value.length > 2048 || !/^https?:\/\//i.test(value.trim()) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return !url.username && !url.password;
 }

@@ -1,6 +1,7 @@
 'use server';
 
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server';
+import { allowUserWrite } from '@/lib/security/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
@@ -14,6 +15,9 @@ import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
 import type { Review } from '@/lib/types/places';
 import { HIDDEN_SCORE_ERROR, parseHiddenScore } from '@/lib/utils/hidden-score';
 import { isWithinNepal } from '@/lib/constants/maps';
+
+const writeLimit = { success: false, error: 'Please wait before making more changes.' };
+const placeSlug = z.string().max(180).regex(/^[a-z0-9_-]+$/i);
 
 const ownerEdit = z.object({
   placeId: z.uuid(),
@@ -75,11 +79,10 @@ export interface DeleteCommentResult {
 
 export async function updatePlaceAction(formData: FormData): Promise<UpdatePlaceResult> {
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getActiveUser(supabase);
 
   if (!user) return { success: false, error: 'Sign in to edit your destination.' };
+  if (!await allowUserWrite('place-write', user.id)) return writeLimit;
   const read = (key: string) => {
     const value = formData.get(key);
     return typeof value === 'string' ? value.trim() || null : null;
@@ -148,13 +151,12 @@ export async function togglePlaceHeartAction(
   }
 
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getActiveUser(supabase);
 
   if (!user) {
     return { success: false, requiresAuth: true, error: 'Sign in to react with a heart.' };
   }
+  if (!await allowUserWrite('place-write', user.id)) return writeLimit;
   if (!await isPublishedPlace(supabase, placeId)) return { success: false, error: 'This destination is unavailable.' };
 
   const res = await toggleHeartInStore(placeId, user.id);
@@ -164,7 +166,7 @@ export async function togglePlaceHeartAction(
 
   revalidatePath('/');
   revalidatePath('/explore');
-  if (slug) revalidatePath(`/places/${slug}`);
+  if (placeSlug.safeParse(slug).success) revalidatePath(`/places/${slug}`);
 
   return {
     success: true,
@@ -185,13 +187,12 @@ export async function togglePlaceSaveAction(
   }
 
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getActiveUser(supabase);
 
   if (!user) {
     return { success: false, requiresAuth: true, error: 'Sign in to save places.' };
   }
+  if (!await allowUserWrite('place-write', user.id)) return writeLimit;
 
   const dbClient = createSupabaseAdminClient();
   const { data: existing } = await dbClient
@@ -216,7 +217,7 @@ export async function togglePlaceSaveAction(
     revalidatePath('/');
     revalidatePath('/explore');
     revalidatePath('/profile');
-    if (slug) revalidatePath(`/places/${slug}`);
+    if (placeSlug.safeParse(slug).success) revalidatePath(`/places/${slug}`);
     return { success: true, saved: false };
   }
 
@@ -233,11 +234,11 @@ export async function togglePlaceSaveAction(
   revalidatePath('/');
   revalidatePath('/explore');
   revalidatePath('/profile');
-  if (slug) revalidatePath(`/places/${slug}`);
+  if (placeSlug.safeParse(slug).success) revalidatePath(`/places/${slug}`);
   return { success: true, saved: true };
 }
 
-const feedbackTarget = z.object({ placeId: z.uuid(), slug: z.string().max(180).optional() });
+const feedbackTarget = z.object({ placeId: z.uuid(), slug: placeSlug.optional() });
 const placeFeedback = z.discriminatedUnion('type', [
   feedbackTarget.extend({ type: z.literal('rating'), rating: z.number().int().min(1).max(5) }),
   feedbackTarget.extend({ type: z.literal('comment'), comment: z.string().trim().min(1).max(4000) }),
@@ -249,10 +250,11 @@ export async function submitPlaceReviewAction(input: z.input<typeof placeFeedbac
 
   const { placeId, slug } = values.data;
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getActiveUser(supabase);
   if (!user) {
     return { success: false, requiresAuth: true, error: 'Please sign in to rate or leave a comment.' };
   }
+  if (!await allowUserWrite('place-write', user.id)) return writeLimit;
   if (!await isPublishedPlace(supabase, placeId)) {
     return { success: false, error: 'This destination is unavailable.' };
   }
@@ -305,7 +307,7 @@ function revalidatePlaceFeedback(slug?: string) {
   revalidatePath('/');
   revalidatePath('/explore');
   revalidatePath('/profile');
-  if (slug) revalidatePath(`/places/${slug}`);
+  if (placeSlug.safeParse(slug).success) revalidatePath(`/places/${slug}`);
 }
 
 /**
@@ -317,20 +319,26 @@ export async function deletePlaceCommentAction(input: {
   source?: 'review' | 'comment';
   slug?: string;
 }): Promise<DeleteCommentResult> {
-  const { placeId, commentId, source = 'review', slug } = input;
+  const target = z.object({
+    placeId: z.uuid(),
+    commentId: z.string().max(80),
+    source: z.enum(['review', 'comment']).default('review'),
+    slug: placeSlug.optional(),
+  }).safeParse(input);
+  if (!target.success) return { success: false, error: 'Missing identifiers.' };
+  const { placeId, commentId, source, slug } = target.data;
   const commentIdSchema = source === 'comment' ? z.union([z.uuid(), z.string().max(80).regex(/^c_\d+_[a-z0-9]+$/)]) : z.uuid();
-  if (!z.uuid().safeParse(placeId).success || !commentIdSchema.safeParse(commentId).success) {
+  if (!commentIdSchema.safeParse(commentId).success) {
     return { success: false, error: 'Missing identifiers.' };
   }
 
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getActiveUser(supabase);
 
   if (!user) {
     return { success: false, error: 'Sign in required.' };
   }
+  if (!await allowUserWrite('place-write', user.id)) return writeLimit;
 
   const userId = user.id;
 

@@ -9,6 +9,7 @@ import { ActionFeedbackProvider } from "@/components/layout/action-feedback";
 import { CookiePreferences } from "@/components/layout/cookie-preferences";
 import { SiteUtilities } from "@/components/layout/site-utilities";
 import { getServerUserProfile } from "@/lib/supabase/server";
+import { headers } from "next/headers";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 
@@ -27,6 +28,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const initialUserProfile = await getServerUserProfile().catch(() => null);
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   const copyrightYear = new Intl.DateTimeFormat("en", {
     year: "numeric",
     timeZone: "Asia/Kathmandu",
@@ -40,6 +42,7 @@ export default async function RootLayout({
     >
       <body className="antialiased">
         <ThemeProvider
+          nonce={nonce}
           attribute="class"
           defaultTheme="light"
           enableSystem={false}

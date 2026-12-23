@@ -2,7 +2,7 @@
 
 import { revalidatePath, updateTag } from 'next/cache'
 import { z } from 'zod'
-import sharp from 'sharp'
+import { encodePhoto, maxUploadBytes, videoExtension } from '@/lib/security/upload'
 import { requireAdmin } from '@/lib/operations/access'
 import { getView, isSection, statuses } from '@/lib/operations/catalog'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -39,9 +39,8 @@ const intent = z.object({
 
 const confirmation = new Set(['delete', 'suspend', 'restore'])
 const revisionSchema = z.tuple([uuid, z.iso.datetime({ offset: true })])
-const MAX_UPLOAD = 3_500_000
-const photoUpload = z.file().min(1).max(MAX_UPLOAD).mime(['image/jpeg', 'image/png', 'image/webp'])
-const videoUpload = z.file().min(1).max(MAX_UPLOAD).mime(['video/mp4', 'video/webm'])
+const photoUpload = z.file().min(1).max(maxUploadBytes).mime(['image/jpeg', 'image/png', 'image/webp'])
+const videoUpload = z.file().min(1).max(maxUploadBytes).mime(['video/mp4', 'video/webm'])
 
 export async function operate(_previous: MutationState, form: FormData): Promise<MutationState> {
   try {
@@ -60,22 +59,11 @@ export async function operate(_previous: MutationState, form: FormData): Promise
       const { data: place } = await supabase.from('places').select('id,submitted_by').eq('id', ids[0]).maybeSingle()
       if (!place || !uuid.safeParse(place.submitted_by).success) return { error: 'The destination needs a valid submission owner.' }
 
-      let bytes = Buffer.from(await file.data.arrayBuffer())
-      const webm = file.data.type === 'video/webm'
-      if (photo) {
-        try {
-          bytes = Buffer.from(await sharp(bytes, { limitInputPixels: 16_000_000 }).rotate().resize({
-            width: 1920, height: 1920, fit: 'inside', withoutEnlargement: true,
-          }).webp({ quality: 83 }).toBuffer())
-        } catch {
-          return { error: 'The file could not be read as a photo.' }
-        }
-      } else if (webm ? bytes.subarray(0, 4).toString('hex') !== '1a45dfa3' : bytes.subarray(4, 8).toString() !== 'ftyp') {
-        return { error: 'The video format does not match the selected file type.' }
-      }
+      const extension = photo ? 'webp' : await videoExtension(file.data)
+      const bytes = photo ? await encodePhoto(file.data) : file.data
+      if (!extension || !bytes) return { error: 'The file could not be read as the selected media type.' }
       const bucket = photo ? 'place-images' : 'place-videos'
       const folder = photo ? `${place.submitted_by}/${place.id}` : String(place.submitted_by)
-      const extension = photo ? 'webp' : webm ? 'webm' : 'mp4'
       const path = `${folder}/${crypto.randomUUID()}.${extension}`
       const audit = await supabase.rpc('ops_external_audit', { p_event: 'asset.upload.requested', p_target: place.id })
       if (audit.error) return { error: 'The upload request could not be recorded.' }

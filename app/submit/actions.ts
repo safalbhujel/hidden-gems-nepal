@@ -1,13 +1,16 @@
 'use server';
 
-import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { detectPlatform, type MediaSource } from '@/lib/utils/media';
 import { placeMediaUrl } from '@/lib/utils/place-media';
 import { DEFAULT_HIDDEN_SCORE, HIDDEN_SCORE_ERROR, parseHiddenScore } from '@/lib/utils/hidden-score';
 import { isHttpUrl } from '@/lib/utils/geo';
 import { isWithinNepal } from '@/lib/constants/maps';
+import { allowUserWrite } from '@/lib/security/rate-limit';
+import { encodePhoto, maxUploadBytes, videoExtension } from '@/lib/security/upload';
 import type { PlaceCardData } from '@/lib/types/places';
 
 export interface SubmitPlaceState {
@@ -17,137 +20,128 @@ export interface SubmitPlaceState {
   submittedPlace?: PlaceCardData;
 }
 
+const plainText = (max: number) => z.string().trim().max(max).refine((value) => !value.includes('\0'));
+const coordinates = z.string().regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i).pipe(z.coerce.number()).nullable();
+const fields = z.object({
+  name: plainText(140).refine(Boolean),
+  category_id: z.uuid().nullable(),
+  district_id: z.uuid().nullable(),
+  description: plainText(6000).refine(Boolean),
+  why_special: plainText(3000).refine(Boolean),
+  address: plainText(2048).nullable(),
+  latitude: coordinates,
+  longitude: coordinates,
+  budget: plainText(150).nullable(),
+  best_season: plainText(150).nullable(),
+  travel_tips: plainText(3000).nullable(),
+});
+const mediaLinks = z.array(z.object({
+  url: z.string().trim().refine(isHttpUrl),
+  title: plainText(150).optional(),
+  author: plainText(150).optional(),
+})).max(12);
+const linkedPhotos = z.array(z.string().trim().refine(isHttpUrl)).max(12);
+
+function parseJsonList(raw: FormDataEntryValue | null) {
+  if (raw === null || raw === '') return [];
+  if (typeof raw !== 'string' || raw.length > 30000) return null;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 export async function submitPlace(formData: FormData): Promise<SubmitPlaceState> {
   const supabase = await createSupabaseServerClient();
+  const user = await getActiveUser(supabase);
+  if (!user) return { error: 'You must be logged in to submit a hidden gem.' };
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { error: 'You must be logged in to submit a hidden gem.' };
-  }
-
-  const name = formData.get('name')?.toString().trim();
-  const category_id = formData.get('category_id')?.toString() || null;
-  const district_id = formData.get('district_id')?.toString() || null;
-  const description = formData.get('description')?.toString().trim();
-  const why_special = formData.get('why_special')?.toString().trim();
-  const address = formData.get('address')?.toString().trim() || null;
-  const latStr = formData.get('latitude')?.toString();
-  const lngStr = formData.get('longitude')?.toString();
-  const budget = formData.get('budget')?.toString() || null;
-  const best_season = formData.get('best_season')?.toString().trim() || null;
-  const travel_tips = formData.get('travel_tips')?.toString().trim() || null;
-  const scoreField = formData.get('hidden_score');
-  const hiddenScore = scoreField === null ? DEFAULT_HIDDEN_SCORE : parseHiddenScore(scoreField);
-
-  if (hiddenScore === null) return { error: HIDDEN_SCORE_ERROR };
-
-  if (!name || !description || !why_special) {
-    return { error: 'Please fill in all required fields (Name, Description, Why Special).' };
-  }
-
-  const latitude = latStr ? parseFloat(latStr) : null;
-  const longitude = lngStr ? parseFloat(lngStr) : null;
-  const hasCoords =
-    latitude !== null &&
-    longitude !== null &&
-    Number.isFinite(latitude) &&
-    Number.isFinite(longitude);
-
-  if ((latStr || lngStr) && (!hasCoords || !isWithinNepal(longitude, latitude))) {
+  const names = ['name', 'category_id', 'district_id', 'description', 'why_special', 'address',
+    'latitude', 'longitude', 'budget', 'best_season', 'travel_tips'];
+  const parsed = fields.safeParse(Object.fromEntries(names.map((name) => {
+    const value = formData.get(name);
+    return [name, typeof value === 'string' ? value.trim() || null : value];
+  })));
+  if (!parsed.success) return { error: 'Check the destination details and map coordinates.' };
+  const { latitude, longitude, address, ...details } = parsed.data;
+  if ((longitude !== null || latitude !== null) &&
+    (longitude === null || latitude === null || !isWithinNepal(longitude, latitude))) {
     return { error: 'Choose a valid map location within Nepal.' };
   }
 
-  // Generate URL slug from name
-  const slugBase = name
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/[\s_-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  const scoreField = formData.get('hidden_score');
+  const hiddenScore = scoreField === null ? DEFAULT_HIDDEN_SCORE : parseHiddenScore(scoreField);
+  if (hiddenScore === null) return { error: HIDDEN_SCORE_ERROR };
 
-  const slug = `${slugBase || 'hidden-gem'}-${Math.random().toString(36).substring(2, 7)}`;
+  const links = mediaLinks.safeParse(parseJsonList(formData.get('media_sources_json')));
+  if (!links.success) return { error: 'Use valid HTTP or HTTPS links for media sources.' };
+  const mediaSources: MediaSource[] = links.data.map((link) => ({ ...link, platform: detectPlatform(link.url) }));
 
-  // PostGIS geography point — stored in `location` column (`places` has no lat/lng columns)
+  let photos = formData.getAll('photos');
+  if (photos.length === 0) {
+    const urls = linkedPhotos.safeParse(parseJsonList(formData.get('image_urls_json')));
+    if (!urls.success) return { error: 'Use valid HTTP or HTTPS photo links.' };
+    photos = [...urls.data, ...formData.getAll('image_files')];
+  }
+  const requestedPhotos = photos.filter((photo) => typeof photo === 'string' ? photo.trim() !== '' : photo.size > 0);
+  const videos = formData.getAll('video_files');
+  if (requestedPhotos.length > 12 || videos.length > 4) return { error: 'Use at most 12 photos and 4 video uploads.' };
+  const uploadedBytes = [...requestedPhotos, ...videos].reduce((size, item) => size + (typeof item === 'string' ? 0 : item.size), 0);
+  if (uploadedBytes > 3_800_000) return { error: 'Use smaller attachments or share a video link.' };
+  if (!await allowUserWrite('place-submit', user.id)) return { error: 'Please wait before submitting another place.' };
+
+  const images: Array<Buffer | string> = [];
+  for (const photo of requestedPhotos) {
+    if (typeof photo === 'string') {
+      if (!isHttpUrl(photo)) return { error: 'Use a valid HTTP or HTTPS photo link.' };
+      images.push(photo.trim());
+    } else {
+      const encoded = await encodePhoto(photo);
+      if (!encoded || encoded.length > maxUploadBytes) return { error: 'Choose a valid JPEG, PNG, or WebP photo under 3.5 MB.' };
+      images.push(encoded);
+    }
+  }
+
+  const videoUploads: Array<{ file: File; extension: string }> = [];
+  for (const file of videos) {
+    const extension = file instanceof File ? await videoExtension(file) : null;
+    if (!extension || typeof file === 'string') return { error: 'Choose a valid MP4, WebM, or MOV video under 3.5 MB.' };
+    videoUploads.push({ file, extension });
+  }
+
+  const slugBase = details.name.toLowerCase().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
+  const slug = `${slugBase || 'hidden-gem'}-${crypto.randomUUID().slice(0, 8)}`;
+  const hasCoords = latitude !== null && longitude !== null;
   const location = hasCoords ? `POINT(${longitude} ${latitude})` : null;
-
-  // ── Parse media sources (social media links, reels, shorts, posts) ────────
-  const mediaSourcesRaw = formData.get('media_sources_json')?.toString();
-  let mediaSources: MediaSource[] = [];
-  if (mediaSourcesRaw) {
-    try {
-      const parsed = JSON.parse(mediaSourcesRaw);
-      if (Array.isArray(parsed)) {
-        mediaSources = parsed
-          .filter((item) => item && typeof item.url === 'string' && item.url.trim())
-          .map((item) => ({
-            url: item.url.trim(),
-            platform: item.platform || detectPlatform(item.url),
-            title: item.title?.trim() || undefined,
-            author: item.author?.trim() || undefined,
-          }));
-      }
-    } catch (e) {
-      console.warn('[submitPlace] Failed to parse media_sources_json:', e);
-    }
-  }
-
   const dbClient = createSupabaseAdminClient();
+  const videoStorage = dbClient.storage.from('place-videos');
+  const uploadedVideos: string[] = [];
 
-  // ── Handle uploaded video files ──────────────────────────────────────────
-  const videoFiles = formData.getAll('video_files') as File[];
-  for (const videoFile of videoFiles) {
-    if (videoFile && typeof videoFile.size === 'number' && videoFile.size > 0) {
-      try {
-        const fileExt = videoFile.name.split('.').pop() || 'mp4';
-        const cleanName = `${user.id}/${Date.now()}-${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
-        const { error: uploadErr } = await dbClient.storage
-          .from('place-videos')
-          .upload(cleanName, videoFile, {
-            contentType: videoFile.type || 'video/mp4',
-            upsert: true,
-          });
-
-        if (!uploadErr) {
-          const { data: pubData } = dbClient.storage
-            .from('place-videos')
-            .getPublicUrl(cleanName);
-          if (pubData?.publicUrl) {
-            mediaSources.push({
-              url: pubData.publicUrl,
-              platform: 'video',
-              title: videoFile.name.replace(/\.[^/.]+$/, ''),
-            });
-          }
-        } else {
-          console.error('[submitPlace] Error uploading video file:', uploadErr);
-        }
-      } catch (err) {
-        console.error('[submitPlace] Video upload exception:', err);
-      }
+  for (const { file, extension } of videoUploads) {
+    const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
+    const { error } = await videoStorage.upload(path, file, { contentType: file.type });
+    if (error) {
+      if (uploadedVideos.length) await videoStorage.remove(uploadedVideos);
+      return { error: 'The video could not be saved. Please try again.' };
     }
+    uploadedVideos.push(path);
+    mediaSources.push({
+      url: videoStorage.getPublicUrl(path).data.publicUrl,
+      platform: 'video',
+      title: file.name.replace(/\.[^/.]+$/, '').slice(0, 150),
+    });
   }
 
-  const video_url = mediaSources.length > 0 ? JSON.stringify(mediaSources) : null;
-
-  // ── Insert place record into database ─────────────────────────────────────
   const { data: insertedPlace, error: insertError } = await dbClient
     .from('places')
     .insert({
-      name,
+      ...details,
       slug,
-      description,
-      why_special,
-      category_id,
-      district_id,
       submitted_by: user.id,
       location,
       map_url: address,
-      video_url,
-      budget,
-      best_season,
-      travel_tips,
+      video_url: mediaSources.length ? JSON.stringify(mediaSources) : null,
       status: 'PENDING',
       hidden_score: hiddenScore,
     })
@@ -176,65 +170,30 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
     .single();
 
   if (insertError || !insertedPlace) {
-    console.error('[submitPlace] Error inserting place:', insertError);
-    return { error: insertError?.message || 'Failed to submit place. Please try again.' };
+    if (uploadedVideos.length && insertError?.code && !insertError.code.startsWith('PGRST')) await videoStorage.remove(uploadedVideos);
+    return { error: 'The place could not be submitted. Please try again.' };
   }
 
-  // ── Handle images: both uploaded files and pasted image URLs ──────────────
-  let photos = formData.getAll('photos');
-  if (photos.length === 0) {
-    const legacyFiles = formData.getAll('image_files');
-    const legacyUrls: string[] = [];
-    try {
-      const storedUrls: unknown = JSON.parse(formData.get('image_urls_json')?.toString() ?? '[]');
-      if (Array.isArray(storedUrls)) legacyUrls.push(...storedUrls.filter((url): url is string => typeof url === 'string'));
-    } catch (e) {
-      console.warn('[submitPlace] Failed to parse image_urls_json:', e);
-    }
-    photos = [...legacyUrls, ...legacyFiles];
-  }
-
+  const imageStorage = dbClient.storage.from('place-images');
   const imageUrlsToInsert: string[] = [];
-  const requestedPhotos = photos.filter((photo) => typeof photo === 'string' ? photo.trim() !== '' : photo.size > 0);
-  for (const photo of requestedPhotos) {
-    if (typeof photo === 'string') {
-      if (isHttpUrl(photo.trim())) imageUrlsToInsert.push(photo.trim());
-    } else if (!photo.type || photo.type.startsWith('image/')) {
-      try {
-        const fileExt = photo.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '') || 'jpg';
-        const cleanName = `${user.id}/${insertedPlace.id}/${Date.now()}-${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
-        const { error: uploadErr } = await dbClient.storage
-          .from('place-images')
-          .upload(cleanName, photo, {
-            contentType: photo.type || 'image/jpeg',
-          });
-
-        if (!uploadErr) {
-          const { data: pubData } = dbClient.storage
-            .from('place-images')
-            .getPublicUrl(cleanName);
-          if (pubData?.publicUrl) {
-            imageUrlsToInsert.push(pubData.publicUrl);
-          }
-        } else {
-          console.error('[submitPlace] Error uploading image:', uploadErr);
-        }
-      } catch (err) {
-        console.error('[submitPlace] Image upload exception:', err);
-      }
+  const uploadedImages: string[] = [];
+  for (const image of images) {
+    if (typeof image === 'string') {
+      imageUrlsToInsert.push(image);
+      continue;
     }
+    const path = `${user.id}/${insertedPlace.id}/${crypto.randomUUID()}.webp`;
+    const { error } = await imageStorage.upload(path, image, { contentType: 'image/webp' });
+    if (error) continue;
+    uploadedImages.push(path);
+    imageUrlsToInsert.push(imageStorage.getPublicUrl(path).data.publicUrl);
   }
-
-  if (imageUrlsToInsert.length > 0) {
-    const imageRows = imageUrlsToInsert.map((url, index) => ({
-      place_id: insertedPlace.id,
-      image_url: url,
-      sort_order: index + 1,
-    }));
-
-    const { error: imgInsertErr } = await dbClient.from('place_images').insert(imageRows);
-    if (imgInsertErr) {
-      console.error('[submitPlace] Error saving place_images:', imgInsertErr);
+  if (imageUrlsToInsert.length) {
+    const { error } = await dbClient.from('place_images').insert(imageUrlsToInsert.map((url, index) => ({
+      place_id: insertedPlace.id, image_url: url, sort_order: index + 1,
+    })));
+    if (error) {
+      if (uploadedImages.length && error.code && !error.code.startsWith('PGRST')) await imageStorage.remove(uploadedImages);
       imageUrlsToInsert.length = 0;
     }
   }
