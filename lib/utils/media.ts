@@ -7,6 +7,7 @@ export type SocialPlatform =
   | 'youtube'
   | 'facebook'
   | 'twitter'
+  | 'vimeo'
   | 'video'
   | 'web';
 
@@ -57,6 +58,7 @@ export function detectPlatform(url: string): SocialPlatform {
   if (matches('facebook.com', 'fb.watch', 'fb.com')) return 'facebook';
   if (matches('twitter.com', 'x.com')) return 'twitter';
   if (/\.(mp4|webm|mov|m4v)$/i.test(pathname)) return 'video';
+  if (matches('vimeo.com')) return 'vimeo';
   return 'web';
 }
 
@@ -72,6 +74,8 @@ export function getPlatformLabel(platform: SocialPlatform): string {
       return 'Facebook Video';
     case 'twitter':
       return 'X (Twitter) Post';
+    case 'vimeo':
+      return 'Vimeo Video';
     case 'video':
       return 'Raw Video Footage';
     default:
@@ -82,29 +86,22 @@ export function getPlatformLabel(platform: SocialPlatform): string {
 export function getPlatformActionText(platform: SocialPlatform): string {
   switch (platform) {
     case 'instagram':
-      return 'View Reel on Instagram';
+      return 'Open in Instagram';
     case 'tiktok':
-      return 'Watch on TikTok';
+      return 'Open in TikTok';
     case 'youtube':
-      return 'Watch on YouTube';
+      return 'Open in YouTube';
     case 'facebook':
-      return 'Watch on Facebook';
+      return 'Open in Facebook';
     case 'twitter':
-      return 'View on X';
+      return 'Open in X';
+    case 'vimeo':
+      return 'Open in Vimeo';
     case 'video':
-      return 'Watch Full Video';
+      return 'Open original video';
     default:
-      return 'Visit Creator Source';
+      return 'Open original link';
   }
-}
-
-export function getYouTubeEmbedUrl(url: string): string | null {
-  if (detectPlatform(url) !== 'youtube') return null;
-  const parsed = new URL(url);
-  const parts = parsed.pathname.split('/');
-  const id = parsed.hostname === 'youtu.be' || parsed.hostname.endsWith('.youtu.be') ? parts[1] :
-    ['embed', 'v', 'shorts'].includes(parts[1]) ? parts[2] : parsed.searchParams.get('v');
-  return id && /^[\w-]{11}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null;
 }
 
 export function parseMediaSources(videoUrl: string | null | undefined): MediaSource[] {

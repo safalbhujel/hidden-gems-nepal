@@ -1,3 +1,5 @@
+import { socialFrameOrigins } from '@/lib/utils/social-embed'
+
 export function contentSecurityPolicy(nonce: string) {
   const development = process.env.NODE_ENV === 'development'
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -13,7 +15,7 @@ export function contentSecurityPolicy(nonce: string) {
     "media-src 'self' https: http: blob:",
     connect.filter(Boolean).join(' '),
     "worker-src 'self' blob:",
-    'frame-src https://www.youtube-nocookie.com',
+    `frame-src ${Object.values(socialFrameOrigins).join(' ')}`,
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",

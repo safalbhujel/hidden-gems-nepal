@@ -7,6 +7,7 @@ import { createSupabaseServerClient, getSafeServerUser } from '@/lib/supabase/se
 import { parsePostgisPoint } from '@/lib/utils/geo'
 import { placeMediaUrl } from '@/lib/utils/place-media'
 import { parseMediaSources } from '@/lib/utils/media'
+import { getShortSocialLink, getSocialEmbed } from '@/lib/utils/social-embed'
 import { z } from 'zod'
 import type { QueryData } from '@supabase/supabase-js'
 import type { SocialContact } from '@/lib/profile-social-contact'
@@ -242,9 +243,9 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
       .eq('slug', slug).eq('my_bookmark.user_id', owner.data).or(`status.eq.APPROVED,submitted_by.eq.${owner.data}`)
     : supabase.from('places').select(authorizedFields).eq('slug', slug).eq('status', 'APPROVED')).single()
 
-  // The public preview exposes only the pending destination's display fields.
-  const { data, error } = visible.error?.code === 'PGRST116'
-    ? await createSupabaseAdminClient().from('places').select(fields)
+  const publicPreview = visible.error?.code === 'PGRST116'
+  const { data, error } = publicPreview
+    ? await createSupabaseAdminClient().from('places').select(`${fields}, video_url`)
       .eq('slug', slug).eq('status', 'PENDING').eq('show_pending_details', true).single()
     : visible
 
@@ -300,12 +301,14 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   )
 
+  // During review, public visitors can see linked social posts. The media route still protects uploaded videos.
+  const mediaSources = parseMediaSources(data.video_url)
+    .filter(({ url }) => !publicPreview || getSocialEmbed(url) || getShortSocialLink(url))
+    .map((source) => ({ ...source, url: placeMediaUrl(data.id, source.url) }))
+
   return {
     ...data,
-    video_url: 'video_url' in data && typeof data.video_url === 'string' && data.video_url ? JSON.stringify(parseMediaSources(data.video_url).map((source) => ({
-      ...source,
-      url: placeMediaUrl(data.id, source.url),
-    }))) : null,
+    video_url: mediaSources.length ? JSON.stringify(mediaSources) : null,
     location: null,
     latitude: coords?.lat ?? null,
     longitude: coords?.lng ?? null,

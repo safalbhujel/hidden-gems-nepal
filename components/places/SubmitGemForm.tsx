@@ -608,7 +608,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Paste a link from Instagram, TikTok, or YouTube, or upload a video. Travelers can click through to see the original post and support the creator.
+            Public videos and posts can play on the place page when the platform allows embedding. Travelers can also open the original link. Uploaded files open to visitors after verification.
           </p>
 
           {/* Social Link Input Box */}

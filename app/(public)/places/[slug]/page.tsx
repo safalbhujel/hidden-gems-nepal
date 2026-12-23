@@ -99,6 +99,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
 
   const place = await getPlaceBySlug(slug, user?.id ?? null)
   if (!place) notFound()
+  const mediaSources = parseMediaSources(place.video_url)
 
   const requestHeaders = await headers()
   const host = requestHeaders.get('host')
@@ -332,12 +333,12 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
             {/* Trip details metadata grid */}
             <PlaceMetadata place={place} />
 
-            {/* Community Footage, Videos & Social Redirects */}
-            {place.video_url && parseMediaSources(place.video_url).length > 0 && (
+            {mediaSources.length > 0 && (
               <>
                 <Separator />
                 <PlaceSocialMediaSources
-                  sources={parseMediaSources(place.video_url)}
+                  key={place.id}
+                  sources={mediaSources}
                   placeName={place.name}
                 />
               </>
