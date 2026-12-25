@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { createMapboxMap, watchMapLoad, type MapLoadStatus } from '@/lib/maps/browser';
 import { MAP_LAYERS, useMapLayers } from '@/lib/maps/layers';
+import { NepalFallbackMap } from '@/components/maps/NepalFallbackMap';
 import {
   buildGoogleMapsDirectionsUrl,
   buildGoogleMapsPinUrl,
@@ -45,8 +46,9 @@ export function PlaceLocationMap({
 }: PlaceLocationMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
-  const { activeLayer, requestedLayer, message: layerMessage, selectLayer, bindLayers } = useMapLayers(mapRef);
-  const [mapStatus, setMapStatus] = useState<MapLoadStatus>(mapboxToken ? 'loading' : 'unavailable');
+  const [mapStatus, setMapStatus] = useState<MapLoadStatus>(mapboxToken ? 'loading' : 'fallback');
+  const { activeLayer, requestedLayer, message: layerMessage, selectLayer, bindLayers } = useMapLayers(mapRef, setMapStatus);
+  const usingFallback = mapStatus === 'fallback';
   const [copiedCoords, setCopiedCoords] = useState(false);
   const report = useActionFeedback();
 
@@ -57,7 +59,7 @@ export function PlaceLocationMap({
     Number.isFinite(longitude);
 
   useEffect(() => {
-    if (!hasValidCoords || !mapContainerRef.current || !mapboxToken) return;
+    if (!hasValidCoords || !mapContainerRef.current || !mapboxToken || usingFallback) return;
 
     const map = createMapboxMap({
       accessToken: mapboxToken,
@@ -69,7 +71,7 @@ export function PlaceLocationMap({
       bearing: -10,
     });
     if (!map) {
-      const frame = window.requestAnimationFrame(() => setMapStatus('unavailable'));
+      const frame = window.requestAnimationFrame(() => setMapStatus('fallback'));
       return () => window.cancelAnimationFrame(frame);
     }
     const stopWatching = watchMapLoad(map, setMapStatus);
@@ -107,7 +109,7 @@ export function PlaceLocationMap({
       map.remove();
       mapRef.current = null;
     };
-  }, [hasValidCoords, latitude, longitude, placeName, mapboxToken, bindLayers, requestedLayer]);
+  }, [hasValidCoords, latitude, longitude, placeName, mapboxToken, bindLayers, requestedLayer, usingFallback]);
 
   const handleCopyCoords = async () => {
     if (!hasValidCoords) return;
@@ -159,10 +161,12 @@ export function PlaceLocationMap({
       {/* Live Mapbox Preview */}
       {hasValidCoords ? (
         <div className="relative h-[300px] sm:h-[340px] w-full overflow-hidden rounded-2xl border border-border bg-muted/30">
-          <div ref={mapContainerRef} inert={mapStatus !== 'ready'} className="h-full w-full" />
-          {mapStatus !== 'ready' && (
+          {usingFallback ? <NepalFallbackMap center={{ lat: latitude, lng: longitude }} zoom={14}
+            position={{ lat: latitude, lng: longitude }} positionLabel={placeName} /> :
+            <div ref={mapContainerRef} inert={mapStatus !== 'ready'} className="h-full w-full" />}
+          {mapStatus === 'loading' && (
             <div className="absolute inset-0 grid place-items-center bg-muted p-6 text-center text-sm text-muted-foreground" role="status">
-              {mapStatus === 'loading' ? 'Loading terrain map…' : 'The map is unavailable. Use the coordinates or directions below.'}
+              Loading terrain map…
             </div>
           )}
 

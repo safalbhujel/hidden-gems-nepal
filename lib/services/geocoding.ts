@@ -140,7 +140,7 @@ export async function forwardGeocode(
   url.searchParams.set('limit', String(limit));
 
   try {
-    const res = await fetch(url.toString(), { next: { revalidate: 3600 } });
+    const res = await fetch(url.toString(), { next: { revalidate: 3600 }, signal: AbortSignal.timeout(4500) });
     if (!res.ok) {
       console.warn(`[forwardGeocode] Mapbox API responded with status ${res.status}`);
       return [];

@@ -21,7 +21,7 @@ function matchesLayerError(error: mapboxgl.ErrorEvent['error'], layer: MapLayer)
     (layer === 'satellite' && /\/mapbox\.satellite\b/.test(error.url))
 }
 
-export function useMapLayers(mapRef: RefObject<mapboxgl.Map | null>) {
+export function useMapLayers(mapRef: RefObject<mapboxgl.Map | null>, onUnavailable: (status: 'fallback') => void) {
   const requestedLayer = useRef<MapLayer>('outdoors')
   const lastReadyLayer = useRef<MapLayer | null>(null)
   const restoring = useRef(false)
@@ -32,8 +32,12 @@ export function useMapLayers(mapRef: RefObject<mapboxgl.Map | null>) {
 
   const restoreLayer = useCallback((map: mapboxgl.Map, failedLayer: MapLayer) => {
     window.clearTimeout(switchTimer.current)
+    if (restoring.current) {
+      onUnavailable('fallback')
+      return
+    }
     const fallback = lastReadyLayer.current === failedLayer ? 'outdoors' : lastReadyLayer.current
-    if (!fallback || fallback === failedLayer || restoring.current) {
+    if (!fallback || fallback === failedLayer) {
       retryRequestedLayer.current = true
       setMessage(`${MAP_LAYERS[failedLayer].label} could not load. Choose a map layer to retry.`)
       return
@@ -42,12 +46,13 @@ export function useMapLayers(mapRef: RefObject<mapboxgl.Map | null>) {
     requestedLayer.current = fallback
     setActiveLayer(fallback)
     setMessage(`${MAP_LAYERS[failedLayer].label} could not load. Returning to ${MAP_LAYERS[fallback].label}.`)
-    switchTimer.current = window.setTimeout(() => {
-      retryRequestedLayer.current = true
-      setMessage('The map layer could not be restored. Choose a layer to retry.')
-    }, 12000)
-    map.setStyle(MAP_LAYERS[fallback].style, styleOptions)
-  }, [])
+    switchTimer.current = window.setTimeout(() => onUnavailable('fallback'), 8000)
+    try {
+      map.setStyle(MAP_LAYERS[fallback].style, styleOptions)
+    } catch {
+      onUnavailable('fallback')
+    }
+  }, [onUnavailable])
 
   const selectLayer = useCallback((layer: MapLayer) => {
     const map = mapRef.current

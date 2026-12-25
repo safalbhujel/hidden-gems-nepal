@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, use, useCallback, useEffect, useId, useRef, useState, type PointerEvent } from 'react'
+import { Suspense, use, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { usePrefersReducedMotion, useSitePreference } from '@/lib/site-preferences'
 import Image, { getImageProps } from 'next/image'
 import Link from 'next/link'
@@ -8,8 +8,8 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, MapPin, Pause, Play } from 'lu
 import { HERO_DEMO_PHOTOS, PHOTO_LICENSES, shuffleHeroSlides, type HeroFrame, type HeroSlide } from '@/lib/utils/hero-photo'
 import { canOptimizePlaceImage } from '@/lib/utils/media'
 
-const SLIDE_DURATION = 1500
-const FLIP_DURATION_MS = 320
+const SLIDE_DURATION = 2200
+const FLIP_DURATION_MS = 600
 const SWIPE_DISTANCE = 42
 const REFRESH_INTERVAL = 60_000
 const HERO_SIZES = '(max-width: 767px) 92vw, (max-width: 1406px) 51vw, 730px'
@@ -337,7 +337,7 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
           onLostPointerCapture={cancelSwipe}
         >
           {isFlipping && previous ? (
-            <div className="home-hero-book">
+            <div className="home-hero-book" style={{ '--hero-page-turn-duration': `${FLIP_DURATION_MS}ms` } as CSSProperties}>
               <div className="home-hero-book-half" data-half="left">
                 <div className="home-hero-book-crop" data-crop="left">
                   <HeroPhotoLayer photo={active.direction === 1 ? previous : active.photo} />
@@ -402,9 +402,12 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
           {!coverOpen && <div ref={coverRef} className="home-hero-cover" onAnimationEnd={(event) => {
             if (event.target === event.currentTarget) setCoverOpen(true)
           }}>
-            <Image src="/icons/hidden-gems-pin.svg" alt="" width={49} height={58} loading="eager" className="home-hero-cover-mark" />
-            <p className="home-hero-cover-title">HiddenGems <em>Nepal</em></p>
-            <p className="home-hero-cover-type">Travel journal</p>
+            <HeroPhotoLayer photo={LEAD_ACTIVE.photo} />
+            <div className="home-hero-cover-content">
+              <Image src="/icons/hidden-gems-pin.svg" alt="" width={49} height={58} loading="eager" className="home-hero-cover-mark" />
+              <p className="home-hero-cover-title">HiddenGems <em>Nepal</em></p>
+              <p className="home-hero-cover-line">Discover the Nepal You’ve Been Missing.</p>
+            </div>
           </div>}
         </div>
       </div>

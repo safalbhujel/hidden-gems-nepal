@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback, useMemo, useId, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import mapboxgl from 'mapbox-gl';
+import type { Map as LeafletMap } from 'leaflet';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -41,6 +42,7 @@ import { canOptimizePlaceImage } from '@/lib/utils/media';
 import { parseCoordinates } from '@/lib/services/geocoding';
 import { createMapboxMap, watchMapLoad, type MapLoadStatus } from '@/lib/maps/browser';
 import { MAP_LAYERS, useMapLayers } from '@/lib/maps/layers';
+import { NepalFallbackMap } from './NepalFallbackMap';
 
 interface ExploreMapProps {
   places: PlaceMapPin[];
@@ -96,11 +98,14 @@ export function ExploreMap({
 }: ExploreMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
+  const fallbackMapRef = useRef<LeafletMap | null>(null);
   const markersRef = useRef(new Map<string, mapboxgl.Marker>());
   const userLocationMarker = useRef<mapboxgl.Marker | null>(null);
   const previewId = useId();
   const searchPanelId = useId();
-  const [mapStatus, setMapStatus] = useState<MapLoadStatus>(mapboxToken ? 'loading' : 'unavailable');
+  const [mapStatus, setMapStatus] = useState<MapLoadStatus>(mapboxToken ? 'loading' : 'fallback');
+  const [fallbackPosition, setFallbackPosition] = useState<{ lat: number; lng: number }>();
+  const usingFallback = mapStatus === 'fallback';
 
   // Search dialogue state & refs
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
@@ -112,7 +117,7 @@ export function ExploreMap({
   const [selectedSlug, setSelectedSlug] = useState(initialSelectedSlug);
   const [isLocating, setIsLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState('');
-  const { activeLayer, requestedLayer, message: layerMessage, selectLayer, bindLayers } = useMapLayers(mapRef);
+  const { activeLayer, requestedLayer, message: layerMessage, selectLayer, bindLayers } = useMapLayers(mapRef, setMapStatus);
   const [activePreset, setActivePreset] = useState<keyof typeof CAMERA_PRESETS | null>(null);
 
   const activePlace = places.find((place) => place.slug === selectedSlug);
@@ -145,20 +150,28 @@ export function ExploreMap({
     (place: PlaceMapPin | null) => {
       setSelectedSlug(place?.slug);
 
-      if (place && mapRef.current) {
+      if (place) {
         setIsSearchOpen(false);
         setActivePreset(null);
         setLocationMessage('');
-        mapRef.current.easeTo({
+        const fallbackMap = fallbackMapRef.current;
+        fallbackMap?.setView([place.latitude, place.longitude], Math.max(fallbackMap.getZoom(), 12));
+        const map = mapRef.current;
+        map?.easeTo({
           center: [place.longitude, place.latitude],
-          zoom: Math.max(mapRef.current.getZoom(), 12),
-          offset: previewOffset(mapRef.current),
+          zoom: Math.max(map.getZoom(), 12),
+          offset: previewOffset(map),
           duration: MAP_CONFIG.animation.easeDuration,
         });
       }
     },
     []
   );
+
+  const handleFallbackSelection = useCallback((slug: string | null) => {
+    handleSelectPlace(places.find((place) => place.slug === slug) ?? null);
+    setIsSearchOpen(false);
+  }, [handleSelectPlace, places]);
 
   // Smooth cinematic flight to a selected gem
   const handleFlyToPlace = useCallback(
@@ -169,6 +182,7 @@ export function ExploreMap({
       setActivePreset(null);
       setLocationMessage('');
 
+      fallbackMapRef.current?.setView([place.latitude, place.longitude], 14);
       const map = mapRef.current;
       if (!map) return;
       map.flyTo({
@@ -195,6 +209,7 @@ export function ExploreMap({
     setActivePreset(null);
     setSelectedSlug(undefined);
     setSearchQuery(`${coords.lat.toFixed(5)}° N, ${coords.lng.toFixed(5)}° E`);
+    fallbackMapRef.current?.setView([coords.lat, coords.lng], 14);
     mapRef.current?.flyTo({
       center: [coords.lng, coords.lat],
       zoom: 14.5,
@@ -207,7 +222,7 @@ export function ExploreMap({
 
   // Zoom map to fit all matching places from search query
   const handleFitAllMatches = useCallback(() => {
-    if (!mapRef.current || filteredPlaces.length === 0) return;
+    if (!filteredPlaces.length) return;
     setIsSearchOpen(false);
 
     if (filteredPlaces.length === 1) {
@@ -217,9 +232,14 @@ export function ExploreMap({
 
     setSelectedSlug(undefined);
     setActivePreset(null);
+    if (fallbackMapRef.current) {
+      fallbackMapRef.current.fitBounds(filteredPlaces.map(({ latitude, longitude }) => [latitude, longitude]), { padding: [45, 65], maxZoom: 13 });
+      return;
+    }
+
     const bounds = new mapboxgl.LngLatBounds();
     filteredPlaces.forEach((p) => bounds.extend([p.longitude, p.latitude]));
-    mapRef.current.fitBounds(bounds, {
+    mapRef.current?.fitBounds(bounds, {
       padding: { top: 100, bottom: 120, left: 60, right: 60 },
       maxZoom: 13,
       duration: 1200,
@@ -245,7 +265,7 @@ export function ExploreMap({
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (mapStatus !== 'ready' || e.defaultPrevented || e.isComposing) return;
+      if (mapStatus === 'loading' || e.defaultPrevented || e.isComposing) return;
       const target = e.target;
       const typing = target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]');
       if (
@@ -287,7 +307,7 @@ export function ExploreMap({
   // Initialize Mapbox map
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (!container || !mapboxToken) return;
+    if (!container || !mapboxToken || usingFallback) return;
 
     const map = createMapboxMap({
       accessToken: mapboxToken,
@@ -303,7 +323,7 @@ export function ExploreMap({
       attributionControl: false,
     });
     if (!map) {
-      const frame = window.requestAnimationFrame(() => setMapStatus('unavailable'));
+      const frame = window.requestAnimationFrame(() => setMapStatus('fallback'));
       return () => window.cancelAnimationFrame(frame);
     }
     mapRef.current = map;
@@ -339,7 +359,7 @@ export function ExploreMap({
       container.replaceChildren();
       mapRef.current = null;
     };
-  }, [handleSelectPlace, bindLayers, mapboxToken, requestedLayer]);
+  }, [handleSelectPlace, bindLayers, mapboxToken, requestedLayer, usingFallback]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -398,7 +418,7 @@ export function ExploreMap({
 
   // "Near Me" GPS Action
   const handleFindNearMe = () => {
-    if (!mapRef.current) return;
+    if (!mapRef.current && !fallbackMapRef.current) return;
     if (!navigator.geolocation) {
       setLocationMessage('Location is unavailable in this browser.');
       return;
@@ -416,11 +436,16 @@ export function ExploreMap({
           return;
         }
 
-        const map = mapRef.current;
-        if (!map) return;
         setIsSearchOpen(false);
         setActivePreset(null);
         setSelectedSlug(undefined);
+        if (fallbackMapRef.current) {
+          setFallbackPosition({ lat: latitude, lng: longitude });
+          fallbackMapRef.current.setView([latitude, longitude], 13);
+          return;
+        }
+        const map = mapRef.current;
+        if (!map) return;
         if (!userLocationMarker.current) {
           const element = document.createElement('div');
           element.className = 'explore-user-location';
@@ -461,6 +486,8 @@ export function ExploreMap({
       essential: false,
     });
   };
+
+  const initialFallbackPlace = usingFallback ? places.find(({ slug }) => slug === initialSelectedSlug) : undefined;
 
   return (
     <div data-map-status={mapStatus} className={`relative flex flex-col overflow-hidden rounded-xl border border-border bg-muted/20 ${className}`}>
@@ -767,22 +794,26 @@ export function ExploreMap({
       </div>
 
       {/* ── Map Container ────────────────────────────────────────────────────── */}
-      <div ref={mapContainerRef} inert={mapStatus !== 'ready'} className="h-full w-full" />
+      {usingFallback ? (
+        <NepalFallbackMap mapRef={fallbackMapRef} points={places} selectedSlug={selectedSlug} onSelect={handleFallbackSelection}
+          position={fallbackPosition} positionLabel="Your current location"
+          center={initialFallbackPlace ? { lat: initialFallbackPlace.latitude, lng: initialFallbackPlace.longitude } : undefined} zoom={14} />
+      ) : <div ref={mapContainerRef} inert={mapStatus !== 'ready'} className="h-full w-full" />}
 
-      {mapStatus !== 'ready' && (
+      {mapStatus === 'loading' && (
         <div className="absolute inset-0 grid place-items-center bg-muted p-6 text-center text-sm text-muted-foreground" role="status">
-          {mapStatus === 'loading' ? 'Loading interactive map…' : 'The map is unavailable. Switch to Grid to browse places.'}
+          Loading interactive map…
         </div>
       )}
 
-      {(locationMessage || layerMessage) && (
+      {(locationMessage || (!usingFallback && layerMessage)) && (
         <div role="status" className="map-interaction absolute left-3 right-16 top-17 z-30 rounded-lg border bg-card px-3 py-2 text-sm sm:right-auto">
           {locationMessage || layerMessage}
         </div>
       )}
 
       {/* ── Floating Map Tools Dock: Layers & Camera Views (Z-Index 20) ────── */}
-      <div className="map-interaction pointer-events-none absolute bottom-9 inset-x-3 sm:inset-x-4 z-20 flex flex-wrap items-center gap-2">
+      {!usingFallback && <div className="map-interaction pointer-events-none absolute bottom-9 inset-x-3 sm:inset-x-4 z-20 flex flex-wrap items-center gap-2">
         {/* Style Layer Toggle (Terrain vs Satellite) */}
         <div role="group" aria-label="Map layers" className="map-tools-group">
           <button
@@ -871,11 +902,11 @@ export function ExploreMap({
             <span>Himalayas</span>
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* ── Instagram / Story Style Floating Place Card ──────────────────────── */}
-      {mapStatus === 'ready' && activePlace && (
-        <div id={previewId} className="absolute bottom-39 inset-x-3 z-30 sm:bottom-24 sm:left-auto sm:right-4 sm:w-[380px] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 duration-200 ease-ui-out">
+      {mapStatus !== 'loading' && activePlace && (
+        <div id={previewId} className={`absolute inset-x-3 z-30 sm:left-auto sm:w-[380px] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 duration-200 ease-ui-out ${usingFallback ? 'bottom-13 right-16' : 'bottom-39 sm:bottom-24 sm:right-4'}`}>
           <div className="relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2 overflow-hidden rounded-2xl border border-border/80 bg-background/95 p-3 text-foreground shadow-[0_20px_40px_-15px_rgba(0,0,0,0.15)] backdrop-blur-xl sm:gap-x-3.5 sm:p-3.5">
             {/* Close Button */}
             <button

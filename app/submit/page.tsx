@@ -33,9 +33,6 @@ export default async function SubmitGemPage() {
           <h1 className="trail-heading">
             Share a Place
           </h1>
-          <p className="mt-2 text-muted-foreground text-sm sm:text-base max-w-xl">
-            Pin the location, describe the place, and add any tips for getting there.
-          </p>
         </div>
       </div>
 

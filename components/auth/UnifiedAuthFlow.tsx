@@ -9,24 +9,21 @@ import {
   ArrowRight,
   Loader2,
   AlertCircle,
-  CheckCircle2,
   Lock,
-  AtSign,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { GoogleIcon } from '@/components/icons/GoogleIcon';
 import { PasswordVisibilityToggle } from '@/components/auth/PasswordVisibilityToggle';
-import { SocialContactFields } from '@/components/profile/SocialContactFields';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
   login,
+  resendSignupOtpAction,
   sendSignupOtpAction,
   verifyAndCompleteSignupAction,
 } from '@/app/(auth)/actions';
 import { authDestination, localPath } from '@/lib/security/redirect';
 import { passwordHint, validateNewPassword } from '@/lib/security/password';
-import { socialContactFields, type SocialContact } from '@/lib/profile-social-contact';
 
 export type AuthMode = 'login' | 'signup';
 
@@ -84,9 +81,7 @@ export function UnifiedAuthFlow({
 
   // Form Fields State
   const [email, setEmail] = useState(initialEmail);
-  const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
-  const [signupSocialContact, setSignupSocialContact] = useState<SocialContact>({});
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
@@ -98,20 +93,7 @@ export function UnifiedAuthFlow({
   const [isPending, startTransition] = useTransition();
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(urlError);
-  const [notificationMsg, setNotificationMsg] = useState<{
-    type: 'success' | 'info';
-    text: string;
-  } | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
-
-  // Auto-dismiss notification after 4.5 seconds
-  useEffect(() => {
-    if (!notificationMsg) return;
-    const timer = setTimeout(() => {
-      setNotificationMsg(null);
-    }, 4500);
-    return () => clearTimeout(timer);
-  }, [notificationMsg]);
 
   // Cooldown countdown effect
   useEffect(() => {
@@ -138,20 +120,11 @@ export function UnifiedAuthFlow({
   // Switch between Sign In and Sign Up modes cleanly
   const switchMode = (newMode: AuthMode) => {
     setErrorMsg(null);
-    setNotificationMsg(null);
     setShowPassword(false);
     setMode(newMode);
-    if (newMode === 'login') {
-      setView('login-credentials');
-      if (typeof window !== 'undefined') {
-        window.history.replaceState({}, '', '/login');
-      }
-    } else {
-      setView('signup-form');
-      if (typeof window !== 'undefined') {
-        window.history.replaceState({}, '', '/signup');
-      }
-    }
+    setView(newMode === 'login' ? 'login-credentials' : 'signup-form');
+    const destination = redirectedFrom === '/' ? '' : `?redirectedFrom=${encodeURIComponent(redirectedFrom)}`;
+    window.history.replaceState(null, '', `/${newMode}${destination}`);
   };
 
   // ── 1. Google OAuth Authentication ─────────────────────────────────────────
@@ -166,13 +139,7 @@ export function UnifiedAuthFlow({
 
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: {
-          redirectTo,
-          queryParams: {
-            access_type: 'offline',
-            prompt: 'consent',
-          },
-        },
+        options: { redirectTo },
       });
 
       if (error) {
@@ -198,32 +165,30 @@ export function UnifiedAuthFlow({
     formData.append('redirectedFrom', redirectedFrom);
 
     startTransition(async () => {
-      const result = await login(formData);
+      try {
+        const result = await login(formData);
         if (!('destination' in result)) {
           setErrorMsg(result.error);
-        return;
+          return;
+        }
+
+        window.dispatchEvent(
+          new CustomEvent('hgn:auth-state-changed', { detail: result.profile })
+        );
+
+        router.replace(result.destination);
+        router.refresh();
+      } catch {
+        setErrorMsg("We couldn't connect. Try again.");
       }
-
-      try {
-        localStorage.setItem('hgn_cached_user', JSON.stringify(result.profile));
-        sessionStorage.setItem('hgn_cached_user', JSON.stringify(result.profile));
-      } catch {}
-      window.dispatchEvent(
-        new CustomEvent('hgn:auth-state-changed', { detail: result.profile })
-      );
-
-      router.push(result.destination);
-      router.refresh();
     });
   };
 
-  // ── 3. Sign Up: Submit Registration Form (Email + Handle + Password) ───────
+  // Email signup
   const handleSignupFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const sanitizedEmail = email.trim().toLowerCase();
-    const cleanUsername = username.trim().toLowerCase().replace(/^@/, '');
-
-    if (!sanitizedEmail || !cleanUsername || !password || isPending) return;
+    if (!sanitizedEmail || !password || isPending) return;
     setErrorMsg(null);
 
     const passwordValidation = validateNewPassword(password);
@@ -232,19 +197,10 @@ export function UnifiedAuthFlow({
       return;
     }
 
-    if (!/^[a-z0-9_]{3,20}$/.test(cleanUsername)) {
-      setErrorMsg(
-        'Username must be 3-20 characters long and contain only lowercase letters, numbers, and underscores (_).'
-      );
-      return;
-    }
-
     const formData = new FormData(e.currentTarget);
-    const contact = Object.fromEntries(socialContactFields.map((field) => [field, String(formData.get(field) ?? '')]));
-    formData.append('email', sanitizedEmail);
-    formData.append('username', cleanUsername);
-    formData.append('password', password);
-    if (fullName.trim()) formData.append('fullName', fullName.trim());
+    formData.set('email', sanitizedEmail);
+    formData.set('password', password);
+    formData.set('fullName', fullName.trim());
 
     startTransition(async () => {
       try {
@@ -252,7 +208,7 @@ export function UnifiedAuthFlow({
         if (res.error) {
           setErrorMsg(res.error);
         } else {
-          setSignupSocialContact(contact);
+          setPassword('');
           setShowPassword(false);
           setView('signup-otp');
           setResendCooldown(60);
@@ -341,54 +297,18 @@ export function UnifiedAuthFlow({
     if (code.length !== 6 || isPending) return;
     setErrorMsg(null);
 
-    const cleanUsername = username.trim().toLowerCase().replace(/^@/, '');
-
     const formData = new FormData();
     formData.append('email', email.trim().toLowerCase());
     formData.append('token', code);
-    formData.append('password', password);
-    formData.append('username', cleanUsername);
-    if (fullName.trim()) formData.append('fullName', fullName.trim());
-    for (const field of socialContactFields) {
-      formData.set(field, signupSocialContact[field] ?? '');
-    }
     formData.append('redirectedFrom', redirectedFrom);
 
     startTransition(async () => {
       try {
         const res = await verifyAndCompleteSignupAction(formData);
-        if (res?.error) {
-          setErrorMsg(res.error);
+        if (res.destination) {
+          window.location.replace(res.destination);
         } else {
-          setNotificationMsg({
-            type: 'success',
-            text: 'Email verified. Welcome to HiddenGems Nepal!',
-          });
-
-          const cleanUser = cleanUsername || email.trim().toLowerCase().split('@')[0];
-          const cachedUser = {
-            username: cleanUser,
-            avatarUrl: null,
-          };
-          try {
-            localStorage.setItem('hgn_cached_user', JSON.stringify(cachedUser));
-            sessionStorage.setItem('hgn_cached_user', JSON.stringify(cachedUser));
-          } catch {}
-          window.dispatchEvent(
-            new CustomEvent('hgn:auth-state-changed', { detail: cachedUser })
-          );
-
-          const targetUrl =
-            redirectedFrom &&
-            redirectedFrom.startsWith('/') &&
-            !redirectedFrom.startsWith('//') &&
-            redirectedFrom !== '/' &&
-            redirectedFrom !== '/login' &&
-            redirectedFrom !== '/signup'
-              ? `${redirectedFrom}${redirectedFrom.includes('?') ? '&' : '?'}welcome=1&user=${encodeURIComponent(cleanUser)}`
-              : `/?welcome=1&user=${encodeURIComponent(cleanUser)}`;
-          router.push(targetUrl);
-          router.refresh();
+          setErrorMsg(res.error ?? 'Email verification could not be completed.');
         }
       } catch {
         setErrorMsg("We couldn't connect. Check your internet and try again.");
@@ -421,10 +341,6 @@ export function UnifiedAuthFlow({
         updated[i] = clean[i] || '';
       }
       setDigits(updated);
-      setNotificationMsg({
-        type: 'info',
-        text: 'Verification code pasted.',
-      });
 
       if (clean.length === 6) {
         submitOtpCode(clean);
@@ -439,32 +355,19 @@ export function UnifiedAuthFlow({
 
   // Resend OTP handler
   const handleResendOtp = () => {
-    if (resendCooldown > 0) {
-      setNotificationMsg({
-        type: 'info',
-        text: 'Please wait before requesting another code.',
-      });
-      return;
-    }
-    if (isPending) return;
+    if (resendCooldown > 0 || isPending) return;
     setErrorMsg(null);
 
     const formData = new FormData();
     formData.append('email', email.trim().toLowerCase());
-    formData.append('username', username.trim().toLowerCase().replace(/^@/, ''));
-    formData.append('password', password);
 
     startTransition(async () => {
       try {
-        const res = await sendSignupOtpAction(formData);
+        const res = await resendSignupOtpAction(formData);
         if (res.error) {
           setErrorMsg(res.error);
         } else {
           setResendCooldown(60);
-          setNotificationMsg({
-            type: 'success',
-            text: 'A fresh verification code is on its way.',
-          });
         }
       } catch {
         setErrorMsg("We couldn't connect. Check your internet and try again.");
@@ -515,14 +418,6 @@ export function UnifiedAuthFlow({
               Sign in
             </h1>
           </div>
-
-          {/* Success / Info Notification Banner */}
-          {notificationMsg && (
-            <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3.5 text-xs text-emerald-600 dark:text-emerald-400 animate-in fade-in-50 duration-200">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="leading-relaxed font-medium">{notificationMsg.text}</span>
-            </div>
-          )}
 
           {/* Error Banner */}
           {errorMsg && (
@@ -703,14 +598,6 @@ export function UnifiedAuthFlow({
             </p>
           </div>
 
-          {/* Success / Info Notification Banner */}
-          {notificationMsg && (
-            <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3.5 text-xs text-emerald-600 dark:text-emerald-400 animate-in fade-in-50 duration-200">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="leading-relaxed font-medium">{notificationMsg.text}</span>
-            </div>
-          )}
-
           {/* Error Banner */}
           {errorMsg && (
             <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
@@ -783,36 +670,13 @@ export function UnifiedAuthFlow({
               <Input
                 id="signup-fullname-input"
                 type="text"
+                maxLength={100}
                 autoComplete="name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 disabled={isPending}
                 className="h-11 rounded-2xl border-border/80 bg-background/70 px-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
               />
-            </div>
-
-            {/* Explorer Handle (@username) */}
-            <div className="space-y-1.5 text-left">
-              <label
-                htmlFor="signup-handle-input"
-                className="text-xs font-semibold text-foreground/80"
-              >
-                Username (@handle)
-              </label>
-              <div className="relative">
-                <AtSign className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="signup-handle-input"
-                  type="text"
-                  required
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                  disabled={isPending}
-                  className="h-11 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
-                />
-              </div>
             </div>
 
             {/* Email Address */}
@@ -863,11 +727,9 @@ export function UnifiedAuthFlow({
               <p id="signup-password-help" className="text-xs text-muted-foreground">{passwordHint}</p>
             </div>
 
-            <SocialContactFields idPrefix="signup" values={signupSocialContact} disabled={isPending} collapsible />
-
             <Button
               type="submit"
-              disabled={isPending || !email.trim() || !username.trim() || !password}
+              disabled={isPending || !email.trim() || !password}
               className="mt-3 h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 ease-ui-out hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
             >
               {isPending ? (
@@ -951,14 +813,6 @@ export function UnifiedAuthFlow({
               </button>
             </p>
           </div>
-
-          {/* Success / Info Notification Banner */}
-          {notificationMsg && (
-            <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3.5 text-xs text-emerald-600 dark:text-emerald-400 animate-in fade-in-50 duration-200">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="leading-relaxed font-medium">{notificationMsg.text}</span>
-            </div>
-          )}
 
           {/* Error Banner */}
           {errorMsg && (

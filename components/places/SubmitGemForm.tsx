@@ -25,10 +25,10 @@ import { PlaceCard } from '@/components/places/PlaceCard';
 import { VerificationBadge } from '@/components/places/PlaceVerification';
 import { HiddenScoreField, VisitSeasonField } from '@/components/places/PlaceVisitFields';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { useActionFeedback } from '@/components/layout/action-feedback';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { preparePlacePhotos } from '@/lib/utils/prepare-place-photos';
+import { isHttpUrl } from '@/lib/utils/geo';
 import {
   detectPlatform,
   getPlatformLabel,
@@ -65,8 +65,6 @@ interface MediaSourceItem {
 }
 
 export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemFormProps) {
-  const report = useActionFeedback();
-
   const [coords, setCoords] = useState<Coordinates>();
   const [address, setAddress] = useState('');
   const [selectedDistrictId, setSelectedDistrictId] = useState('');
@@ -81,13 +79,16 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
   // ── Images State ──────────────────────────────────────────────────────────
   const [images, setImages] = useState<ImageItem[]>([]);
   const [pastedImageUrl, setPastedImageUrl] = useState('');
+  const [photoError, setPhotoError] = useState<string>();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const photoUploadButton = useRef<HTMLButtonElement>(null);
 
   // ── Videos & Social Links State ───────────────────────────────────────────
   const [mediaSources, setMediaSources] = useState<MediaSourceItem[]>([]);
   const [socialLinkInput, setSocialLinkInput] = useState('');
   const [socialTitleInput, setSocialTitleInput] = useState('');
   const [socialAuthorInput, setSocialAuthorInput] = useState('');
+  const [linkError, setLinkError] = useState<string>();
   const videoFileInputRef = useRef<HTMLInputElement>(null);
   const resultRef = useRef<HTMLHeadingElement>(null);
 
@@ -115,6 +116,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
   const handleAddFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
+    setPhotoError(undefined);
 
     const newItems: ImageItem[] = Array.from(files).map((file) => ({
       id: Math.random().toString(36).substring(2, 9),
@@ -131,8 +133,8 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
     const url = pastedImageUrl.trim();
     if (!url) return;
 
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      alert('Please enter a valid image URL starting with http:// or https://');
+    if (!isHttpUrl(url)) {
+      setPhotoError('Enter a valid photo link.');
       return;
     }
 
@@ -145,6 +147,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
       },
     ]);
     setPastedImageUrl('');
+    setPhotoError(undefined);
   };
 
   const handleRemoveImage = (id: string) => {
@@ -173,8 +176,8 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
     const url = socialLinkInput.trim();
     if (!url) return;
 
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      alert('Please enter a valid URL starting with https:// or http://');
+    if (!isHttpUrl(url)) {
+      setLinkError('Enter a valid video or post link.');
       return;
     }
 
@@ -189,6 +192,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
 
     setMediaSources((prev) => [...prev, newItem]);
     setSocialLinkInput('');
+    setLinkError(undefined);
     setSocialTitleInput('');
     setSocialAuthorInput('');
   };
@@ -223,8 +227,13 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (submissionLocked.current) return;
-    submissionLocked.current = true;
     setErrorMessage(null);
+    if (!images.length) {
+      setPhotoError('Add at least one place photo.');
+      photoUploadButton.current?.focus();
+      return;
+    }
+    submissionLocked.current = true;
 
     const formData = new FormData(e.currentTarget);
     if (coords) {
@@ -270,7 +279,6 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
           await new Promise<void>((resolve) => window.setTimeout(resolve, 240));
         }
         setIsSuccess(true);
-        report('success', 'Thanks for sharing a place!');
       }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'The submission could not be sent. Please try again.');
@@ -295,7 +303,6 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
             {' '}Travelers can see the details while our team checks them.
           </p>
           <div className="mt-4"><VerificationBadge pending /></div>
-          {submittedPlace?.cover_image_url && <p className="mt-3 text-sm text-muted-foreground">Your cover photo can also appear in the homepage rotation.</p>}
           {uploadWarning && <p role="status" className="mt-3 text-sm font-medium text-primary-ink">{uploadWarning}</p>}
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             {submittedPlace && (
@@ -357,7 +364,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
       {/* ── Section 1: Location Identity ─────────────────────────────────── */}
       <div inert={isSubmitting} className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
         <h3 className="text-lg font-bold flex items-center gap-2 text-foreground">
-          <span>1. Place Details</span>
+          <span>Place details</span>
         </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -404,7 +411,6 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
             name="description"
             required
             rows={4}
-            placeholder="Tell travelers how to reach this spot, what the path looks like, and what to expect when they get there…"
             className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
@@ -460,37 +466,20 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
 
       {/* ── Section 3: Visual Documentation & Media Sources ─────────────── */}
       <div inert={isSubmitting} className="rounded-xl border bg-card p-4 sm:p-6 space-y-6">
-        <div>
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
-              <span>3. Photos and Videos</span>
-            </h3>
-            <span className="text-xs text-muted-foreground font-medium">
-              {images.length} photos · {mediaSources.length} links
-            </span>
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">
-            Add your own photos, upload a video, or paste links from Instagram, TikTok, or YouTube to credit the creator.
-          </p>
-        </div>
-
         {/* ── Subsection A: Photos (Upload & URL) ───────────────────────────── */}
         <div className="space-y-4 rounded-xl border border-border/70 bg-background/50 p-4">
-          <div className="flex items-center justify-between">
-            <Label className="text-sm font-semibold flex items-center gap-1.5">
-              <UploadCloud className="h-4 w-4 text-primary" />
-              <span>Place Photos & Gallery</span>
-            </Label>
-            <span className="text-xs text-muted-foreground">Multiple photos supported</span>
-          </div>
+          <h3 className="text-lg font-bold text-foreground">Photos <span className="text-xs font-medium text-muted-foreground">(required)</span></h3>
+          {photoError && <p id="place-photo-error" role="alert" className="text-sm text-destructive">{photoError}</p>}
 
           {/* Action Row: File Upload Dropzone + URL Input */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* File Upload Button / Area */}
             <button
+              ref={photoUploadButton}
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex flex-col items-center justify-center border-2 border-dashed border-border/80 hover:border-primary/50 hover:bg-primary/5 rounded-xl p-4 text-center cursor-pointer transition-colors"
+              aria-describedby={photoError ? 'place-photo-error' : undefined}
+              className="flex scroll-mt-28 flex-col items-center justify-center border-2 border-dashed border-border/80 hover:border-primary/50 hover:bg-primary/5 rounded-xl p-4 text-center cursor-pointer transition-colors"
             >
               <UploadCloud aria-hidden="true" className="mb-1 size-6 text-primary-ink" />
               <span className="text-sm font-semibold text-foreground">Upload photos</span>
@@ -507,12 +496,13 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
 
             {/* Paste Image URL Input */}
             <div className="flex flex-col justify-center border border-border/80 rounded-xl p-4 bg-card/60 space-y-2">
-              <Label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+              <Label htmlFor="place-photo-link" className="text-xs font-medium text-muted-foreground flex items-center gap-1">
                 <Link2 className="h-3 w-3" />
                 <span>Or paste an image web link</span>
               </Label>
               <div className="flex gap-2">
                 <Input
+                  id="place-photo-link"
                   value={pastedImageUrl}
                   onChange={(e) => setPastedImageUrl(e.target.value)}
                   className="text-xs h-9"
@@ -599,24 +589,17 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
 
         {/* ── Subsection B: Videos & Social Media Post Redirecters ──────────── */}
         <div className="space-y-4 rounded-xl border border-border/70 bg-background/50 p-4">
-          <div className="flex items-center justify-between">
-            <Label className="text-sm font-semibold flex items-center gap-1.5">
-              <Film className="h-4 w-4 text-primary" />
-              <span>Social Media Posts, Reels & Videos</span>
-            </Label>
-            <span className="text-xs text-muted-foreground">Multiple links & videos allowed</span>
-          </div>
-
-          <p className="text-xs text-muted-foreground">
-            Public videos and posts can play on the place page when the platform allows embedding. Travelers can also open the original link. Uploaded files open to visitors after verification.
-          </p>
+          <h3 className="flex items-center gap-1.5 text-lg font-bold text-foreground">
+            <Film aria-hidden="true" className="h-4 w-4 text-primary" />
+            Videos and links <span className="text-xs font-medium text-muted-foreground">(optional)</span>
+          </h3>
 
           {/* Social Link Input Box */}
           <div className="rounded-xl border border-border/80 bg-card/60 p-4 space-y-3">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <Label htmlFor="social_url" className="text-xs font-semibold text-foreground">
-                  Post or Video URL *
+                  Video or post link
                 </Label>
                 {socialLinkInput && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
@@ -628,9 +611,15 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
               <Input
                 id="social_url"
                 value={socialLinkInput}
-                onChange={(e) => setSocialLinkInput(e.target.value)}
+                onChange={(e) => {
+                  setSocialLinkInput(e.target.value);
+                  setLinkError(undefined);
+                }}
+                aria-invalid={Boolean(linkError)}
+                aria-describedby={linkError ? 'place-video-link-error' : undefined}
                 className="text-xs h-9"
               />
+              {linkError && <p id="place-video-link-error" role="alert" className="text-sm text-destructive">{linkError}</p>}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -755,7 +744,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
 
       {/* ── Section 4: Travel Tips & Costs ─────────────────────────── */}
       <div inert={isSubmitting} className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
-        <h3 className="text-lg font-bold text-foreground">4. Travel Tips & Costs</h3>
+          <h3 className="text-lg font-bold text-foreground">Travel tips and costs</h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">

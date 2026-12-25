@@ -13,12 +13,11 @@ import { SmartSearchBar } from '@/components/search/SmartSearchBar'
 import { FeaturedGemsClient } from '@/components/places/FeaturedGemsClient'
 import { PlaceCardSkeleton } from '@/components/places/PlaceCard'
 import { getHomePlaceGroups, getCategories, getDistricts, getPlacesForCards } from '@/lib/queries/places'
-import { getSafeServerUser, getServerUserProfile } from '@/lib/supabase/server'
+import { getSafeServerUser } from '@/lib/supabase/server'
 import { CategoryIcon } from '@/components/icons/CategoryIcon'
 import { HeroSlideshow } from '@/components/home/HeroSlideshow'
 import { ContributeHeading } from '@/components/home/ContributeHeading'
 import { getHeroSlides } from '@/lib/queries/hero-slides'
-import { WelcomeBanner } from '@/components/home/WelcomeBanner'
 
 // SEO 
 export const metadata = {
@@ -41,8 +40,6 @@ const TRIP_IDEAS = [
 
 interface HomePageProps {
   searchParams?: Promise<{
-    welcome?: string
-    user?: string
     feedPage?: string | string[]
   }>
 }
@@ -64,9 +61,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               <Image src="/icons/hidden-gems-pin.svg" alt="" width={27} height={32} loading="eager" />
               <span>HiddenGems <span>Nepal</span></span>
             </p>
-            <Suspense>
-              <HomeWelcome welcome={Boolean(resolvedParams?.welcome)} />
-            </Suspense>
             <h1 className="home-hero-title">
               Discover the Nepal that <em className="home-hero-highlight">most people miss.</em>
             </h1>
@@ -175,17 +169,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         </div>
       </section>
     </>
-  )
-}
-
-async function HomeWelcome({ welcome }: { welcome: boolean }) {
-  const profile = await getServerUserProfile().catch(() => null)
-  return (
-    <WelcomeBanner
-      initialUsername={profile?.username}
-      initialAvatarUrl={profile?.avatarUrl}
-      isWelcomeRedirect={welcome}
-    />
   )
 }
 

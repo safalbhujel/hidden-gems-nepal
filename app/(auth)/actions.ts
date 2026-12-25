@@ -7,14 +7,18 @@ import { parseSocialContact } from '@/lib/profile-social-contact';
 import { validateNewPassword } from '@/lib/security/password';
 import { allowAuthAttempt, allowUserWrite } from '@/lib/security/rate-limit';
 import { authDestination, localPath } from '@/lib/security/redirect';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { getProfileSetup, profileSetupDestination } from '@/lib/supabase/profile-setup';
 import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server';
 import { validateEmailDomain } from '@/lib/utils/block-burner-emails';
+import { revalidatePath } from 'next/cache';
 
 export interface AuthActionResult {
   success?: boolean;
   error?: string;
   email?: string;
   message?: string;
+  destination?: string;
 }
 
 type LoginResult = { error: string } | { destination: string; profile: { username: string; avatarUrl: string | null } };
@@ -39,44 +43,47 @@ export async function login(formData: FormData): Promise<LoginResult> {
   }
 
   const user = data.user;
-  const { data: profile } = await supabase.from('profiles').select('username, avatar_url').eq('id', user.id).maybeSingle();
-  const handle = profile?.username;
-  const username = handle || credentials.data.email.split('@')[0];
+  const profile = await getProfileSetup(user.id);
+  const username = profile?.username || credentials.data.email.split('@')[0];
   const { avatarUrl } = resolveUserAvatar(profile?.avatar_url, getGoogleAvatar(user));
   const destination = authDestination(formData.get('redirectedFrom'));
-  const profileSummary = { username, avatarUrl };
-
-  if (!handle) {
-    return { destination: `/choose-username?next=${encodeURIComponent(localPath(destination))}`, profile: profileSummary };
-  }
-  destination.searchParams.set('welcome', '1');
-  destination.searchParams.set('user', username);
-  return { destination: localPath(destination), profile: profileSummary };
+  return { destination: profileSetupDestination(profile, localPath(destination)), profile: { username, avatarUrl } };
 }
 
-export async function saveUsername(formData: FormData): Promise<AuthActionResult> {
-  const username = usernameField.safeParse(formData.get('username'));
-  if (!username.success) return { error: 'Use 3–20 lowercase letters, numbers, or underscores.' };
-  const socialContact = parseSocialContact(formData, { omitBlank: true });
-  if ('error' in socialContact) return socialContact;
-
+export async function completeProfileSetup(_previous: AuthActionResult, formData: FormData): Promise<AuthActionResult> {
+  const destination = localPath(authDestination(formData.get('next')));
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getActiveUser(supabase);
   if (!user) redirect('/login');
+
+  const profile = await getProfileSetup(user.id);
+  if (!profile) return { error: 'Your profile could not be loaded. Try again.' };
+  if (profile.profile_setup_completed_at) redirect(destination);
+
+  const now = new Date().toISOString();
+  const updates: Record<string, string | null> = { profile_setup_completed_at: now };
+  if (formData.get('setupAction') !== 'skip') {
+    const input = z.string().trim().safeParse(formData.get('username') ?? '');
+    if (!input.success) return { error: 'Enter a valid username.' };
+    if (input.data) {
+      const username = usernameField.safeParse(input.data);
+      if (!username.success) return { error: 'Use 3–20 lowercase letters, numbers, or underscores.' };
+      updates.username = username.data;
+    }
+    const socialContact = parseSocialContact(formData, { omitBlank: true });
+    if ('error' in socialContact) return socialContact;
+    Object.assign(updates, socialContact.values, { updated_at: now });
+  }
   if (!await allowUserWrite('profile-write', user.id)) return tryLater;
 
-  const { error } = await supabase.from('profiles').upsert({
-    id: user.id,
-    username: username.data,
-    ...socialContact.values,
-    updated_at: new Date().toISOString(),
-  });
-  if (error) return { error: error.code === '23505' ? 'This handle is already taken.' : 'Your username could not be saved.' };
+  const { error } = await createSupabaseAdminClient().from('profiles').update(updates)
+    .eq('id', user.id)
+    .is('profile_setup_completed_at', null);
+  if (error) return { error: error.code === '23505' ? 'This username is already taken.' : 'Your profile could not be saved. Try again.' };
 
-  const destination = authDestination(formData.get('next'));
-  destination.searchParams.set('welcome', '1');
-  destination.searchParams.set('user', username.data);
-  redirect(localPath(destination));
+  revalidatePath('/profile');
+  revalidatePath(`/explorers/${user.id}`);
+  redirect(destination);
 }
 
 export async function sendSignupOtpAction(formData: FormData): Promise<AuthActionResult> {
@@ -85,19 +92,36 @@ export async function sendSignupOtpAction(formData: FormData): Promise<AuthActio
   const validation = validateEmailDomain(email.data);
   if (!validation.isValid) return { error: validation.error ?? 'Please enter a valid email address.' };
 
-  const username = usernameField.safeParse(formData.get('username'));
-  if (!username.success) return { error: 'Use 3–20 lowercase letters, numbers, or underscores.' };
   const newPassword = validateNewPassword(formData.get('password'), formData.get('confirmPassword'));
   if ('error' in newPassword) return newPassword;
-  const socialContact = parseSocialContact(formData, { omitBlank: true });
-  if ('error' in socialContact) return socialContact;
+  const fullName = z.string().trim().max(100).refine((value) => !value.includes('\0')).safeParse(formData.get('fullName') ?? '');
+  if (!fullName.success) return { error: 'Check your display name.' };
   if (!await allowAuthAttempt('email-send', email.data)) return tryLater;
 
   const supabase = await createSupabaseServerClient();
-  const { data: existing } = await supabase.from('profiles').select('id').eq('username', username.data).maybeSingle();
-  if (existing) return { error: 'This handle is already taken.' };
+  const { data, error } = await supabase.auth.signUp({
+    email: email.data,
+    ...newPassword,
+    options: { data: fullName.data ? { full_name: fullName.data } : undefined },
+  });
+  if (error) {
+    if (error.status === 429) return tryLater;
+    if (error.code === 'weak_password') return { error: 'Choose a different password and try again.' };
+    return { error: 'The verification email could not be sent. Try again later.' };
+  }
+  if (data.session) {
+    await supabase.auth.signOut({ scope: 'local' });
+    return { error: 'Email verification is currently unavailable. Try again later.' };
+  }
+  return { success: true, email: email.data };
+}
 
-  const { error } = await supabase.auth.signInWithOtp({ email: email.data, options: { shouldCreateUser: true } });
+export async function resendSignupOtpAction(formData: FormData): Promise<AuthActionResult> {
+  const email = emailField.safeParse(formData.get('email'));
+  if (!email.success) return { error: 'Please enter a valid email address.' };
+  if (!await allowAuthAttempt('email-send', email.data)) return tryLater;
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.resend({ type: 'signup', email: email.data });
   if (error) return error.status === 429 ? tryLater : { error: 'The verification email could not be sent. Try again later.' };
   return { success: true, email: email.data };
 }
@@ -106,41 +130,15 @@ export async function verifyAndCompleteSignupAction(formData: FormData): Promise
   const code = codeFields.safeParse({ email: formData.get('email'), token: formData.get('token') });
   if (!code.success) return enterCode;
 
-  const username = usernameField.safeParse(formData.get('username'));
-  const fullName = z.string().trim().max(100).refine((value) => !value.includes('\0')).safeParse(formData.get('fullName') ?? '');
-  if (!username.success || !fullName.success) return { error: 'Check your username and display name.' };
-  const newPassword = validateNewPassword(formData.get('password'));
-  if ('error' in newPassword) return newPassword;
-  const socialContact = parseSocialContact(formData, { omitBlank: true });
-  if ('error' in socialContact) return socialContact;
   if (!await allowAuthAttempt('email-verify', code.data.email)) return tryLater;
 
   const supabase = await createSupabaseServerClient();
-  const { data: existing } = await supabase.from('profiles').select('id').eq('username', username.data).maybeSingle();
-  if (existing) return { error: 'This handle is already taken.' };
   const { data, error } = await supabase.auth.verifyOtp({ ...code.data, type: 'email' });
-  if (error || !data.user) return invalidCode;
+  if (error || !data.user || !data.session) return invalidCode;
 
-  const userId = data.user.id;
-  const { data: profile } = await supabase.from('profiles').select('username').eq('id', userId).maybeSingle();
-  if (profile?.username) {
-    return { error: 'This account already has a username. Use the sign-in or password reset page.' };
-  }
-
-  const { error: passwordError } = await supabase.auth.updateUser(newPassword);
-  if (passwordError) return { error: 'Your password could not be saved. Choose a different password and try again.' };
-
-  const { error: profileError } = await supabase.from('profiles').upsert({
-    id: userId,
-    username: username.data,
-    full_name: fullName.data || username.data,
-    ...socialContact.values,
-    updated_at: new Date().toISOString(),
-  });
-  if (profileError) {
-    redirect(`/choose-username?next=${encodeURIComponent(localPath(authDestination(formData.get('redirectedFrom'))))}`);
-  }
-  return { success: true, email: code.data.email };
+  const profile = await getProfileSetup(data.user.id);
+  const destination = localPath(authDestination(formData.get('redirectedFrom')));
+  return { success: true, destination: profileSetupDestination(profile, destination) };
 }
 
 export async function sendPasswordResetOtpAction(formData: FormData): Promise<AuthActionResult> {

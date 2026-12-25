@@ -12,11 +12,13 @@ const labels = {
 export function SocialContactFields({
   idPrefix,
   values,
+  onChange,
   disabled,
   collapsible = false,
 }: {
   idPrefix: string;
   values?: SocialContact | null;
+  onChange?: (field: (typeof socialContactFields)[number], value: string) => void;
   disabled: boolean;
   collapsible?: boolean;
 }) {
@@ -42,7 +44,8 @@ export function SocialContactFields({
               id={id}
               name={field}
               type="text"
-              defaultValue={socialContactInput(values, field)}
+              {...(onChange ? { value: values?.[field] ?? '', onChange: (event: React.ChangeEvent<HTMLInputElement>) => onChange(field, event.target.value) }
+                : { defaultValue: socialContactInput(values, field) })}
               placeholder={placeholder}
               maxLength={socialContactInputLimit}
               autoComplete="off"

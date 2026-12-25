@@ -86,6 +86,7 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
     photos = [...urls.data, ...formData.getAll('image_files')];
   }
   const requestedPhotos = photos.filter((photo) => typeof photo === 'string' ? photo.trim() !== '' : photo.size > 0);
+  if (!requestedPhotos.length) return { error: 'Add at least one place photo.' };
   const videos = formData.getAll('video_files');
   if (requestedPhotos.length > 12 || videos.length > 4) return { error: 'Use at most 12 photos and 4 video uploads.' };
   const uploadedBytes = [...requestedPhotos, ...videos].reduce((size, item) => size + (typeof item === 'string' ? 0 : item.size), 0);
@@ -116,14 +117,36 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
   const hasCoords = latitude !== null && longitude !== null;
   const location = hasCoords ? `POINT(${longitude} ${latitude})` : null;
   const dbClient = createSupabaseAdminClient();
+  const placeId = crypto.randomUUID();
+  const imageStorage = dbClient.storage.from('place-images');
   const videoStorage = dbClient.storage.from('place-videos');
+  const uploadedImages: string[] = [];
   const uploadedVideos: string[] = [];
+
+  const imageUrlsToInsert: string[] = [];
+  for (const image of images) {
+    if (typeof image === 'string') {
+      imageUrlsToInsert.push(image);
+      continue;
+    }
+    const path = `${user.id}/${placeId}/${crypto.randomUUID()}.webp`;
+    const { error } = await imageStorage.upload(path, image, { contentType: 'image/webp' });
+    if (error) continue;
+    uploadedImages.push(path);
+    imageUrlsToInsert.push(imageStorage.getPublicUrl(path).data.publicUrl);
+  }
+  if (!imageUrlsToInsert.length) return { error: 'The photos could not be saved. Try uploading a photo again.' };
+
+  const discardUploads = () => Promise.allSettled([
+    ...(uploadedImages.length ? [imageStorage.remove(uploadedImages)] : []),
+    ...(uploadedVideos.length ? [videoStorage.remove(uploadedVideos)] : []),
+  ]);
 
   for (const { file, extension } of videoUploads) {
     const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
     const { error } = await videoStorage.upload(path, file, { contentType: file.type });
     if (error) {
-      if (uploadedVideos.length) await videoStorage.remove(uploadedVideos);
+      await discardUploads();
       return { error: 'The video could not be saved. Please try again.' };
     }
     uploadedVideos.push(path);
@@ -134,21 +157,7 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
     });
   }
 
-  const { data: insertedPlace, error: insertError } = await dbClient
-    .from('places')
-    .insert({
-      ...details,
-      slug,
-      submitted_by: user.id,
-      location,
-      map_url: address,
-      video_url: mediaSources.length ? JSON.stringify(mediaSources) : null,
-      status: 'PENDING',
-      show_pending_details: true,
-      hidden_score: hiddenScore,
-    })
-    .select(
-      `
+  const receiptColumns = `
       id,
       slug,
       name,
@@ -168,40 +177,37 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
       categories ( id, name, icon, slug ),
       districts ( id, name, slug ),
       publisher:profiles!places_submitted_by_fkey ( username, full_name, avatar_url )
-    `
-    )
+    `;
+  const { data, error: insertError, status } = await dbClient
+    .rpc('create_place_submission', {
+      p_place: {
+        id: placeId,
+        ...details,
+        slug,
+        submitted_by: user.id,
+        location,
+        map_url: address,
+        video_url: mediaSources.length ? JSON.stringify(mediaSources) : null,
+        hidden_score: hiddenScore,
+      },
+      p_photos: imageUrlsToInsert,
+    })
+    .select(receiptColumns)
     .single();
 
-  if (insertError || !insertedPlace) {
-    if (uploadedVideos.length && insertError?.code && !insertError.code.startsWith('PGRST')) await videoStorage.remove(uploadedVideos);
-    return { error: 'The place could not be submitted. Please try again.' };
+  let insertedPlace = data;
+  if (!insertedPlace) {
+    if (status >= 400 && status < 500 && insertError?.code !== 'PGRST116') {
+      await discardUploads();
+    } else {
+      // A missing response can follow a committed write. Preserve the uploads while recovering the receipt.
+      const { data: recovered } = await dbClient.from('places').select(receiptColumns).eq('id', placeId).maybeSingle();
+      insertedPlace = recovered;
+    }
+    if (!insertedPlace) return { error: 'The place could not be submitted. Please try again.' };
   }
 
-  const imageStorage = dbClient.storage.from('place-images');
-  const imageUrlsToInsert: string[] = [];
-  const uploadedImages: string[] = [];
-  for (const image of images) {
-    if (typeof image === 'string') {
-      imageUrlsToInsert.push(image);
-      continue;
-    }
-    const path = `${user.id}/${insertedPlace.id}/${crypto.randomUUID()}.webp`;
-    const { error } = await imageStorage.upload(path, image, { contentType: 'image/webp' });
-    if (error) continue;
-    uploadedImages.push(path);
-    imageUrlsToInsert.push(imageStorage.getPublicUrl(path).data.publicUrl);
-  }
-  if (imageUrlsToInsert.length) {
-    const { error } = await dbClient.from('place_images').insert(imageUrlsToInsert.map((url, index) => ({
-      place_id: insertedPlace.id, image_url: url, sort_order: index + 1,
-    })));
-    if (error) {
-      if (uploadedImages.length && error.code && !error.code.startsWith('PGRST')) await imageStorage.remove(uploadedImages);
-      imageUrlsToInsert.length = 0;
-    }
-  }
-
-  if (imageUrlsToInsert.length) updateTag(HERO_SLIDES_TAG);
+  updateTag(HERO_SLIDES_TAG);
   revalidatePath('/explore');
   revalidatePath('/');
   revalidatePath('/profile');
@@ -250,7 +256,7 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
     districts: districtObj
       ? { id: districtObj.id, name: districtObj.name, slug: districtObj.slug }
       : null,
-    cover_image_url: imageUrlsToInsert[0] ? placeMediaUrl(insertedPlace.id, imageUrlsToInsert[0]) : null,
+    cover_image_url: placeMediaUrl(insertedPlace.id, imageUrlsToInsert[0]),
     image_count: imageUrlsToInsert.length,
     image_urls: imageUrlsToInsert.map((url) => placeMediaUrl(insertedPlace.id, url)),
   };

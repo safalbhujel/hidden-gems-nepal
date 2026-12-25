@@ -11,10 +11,12 @@ additional_redirect_urls = [
   "https://hidden-*-gems-nepal-safalbhujels-projects.vercel.app/**",
   "https://hidden-gems-nepal.vercel.app/auth/callback",
 ]
-password_requirements = "lower_upper_letters_digits_symbols"
+minimum_password_length = 6
+password_requirements = ""
 
 [auth.email]
 double_confirm_changes = true
+enable_confirmations = true
 
 [auth.email.template.confirmation]
 subject = "Verify your HiddenGems Nepal email"

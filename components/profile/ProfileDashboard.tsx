@@ -165,7 +165,7 @@ export function ProfileDashboard({
   const [editingPlace, setEditingPlace] = useState<PlaceCardData | null>(null);
 
   // Profile data states
-  const [usernameInput, setUsernameInput] = useState(profile?.username || user.email?.split('@')[0] || '');
+  const [usernameInput, setUsernameInput] = useState(profile?.username || '');
   const [fullNameInput, setFullNameInput] = useState(profile?.full_name || '');
   const [bioInput, setBioInput] = useState(profile?.bio || '');
   const [showBio, setShowBio] = useState(profile?.show_bio ?? false);
@@ -203,11 +203,7 @@ export function ProfileDashboard({
   }, [passwordCooldown]);
 
   // Resolve user info
-  const handle: string =
-    profile?.username ||
-    (typeof user.user_metadata?.username === 'string' ? user.user_metadata.username : '') ||
-    (typeof user.email === 'string' ? user.email.split('@')[0] : '') ||
-    'explorer';
+  const handle = profile?.username;
   const displayName = profile?.full_name?.trim() ||
     (typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name.trim() : '') ||
     'Your profile';
@@ -409,7 +405,7 @@ export function ProfileDashboard({
         </div>
         <div className="profile-identity">
           <div className="relative shrink-0 self-start">
-            <UserAvatar src={currentAvatarUrl} label={`Profile photo for @${handle}`} loading="eager" className="size-20 rounded-2xl ring-4 ring-card sm:size-25" />
+            <UserAvatar src={currentAvatarUrl} label="Your profile photo" loading="eager" className="size-20 rounded-2xl ring-4 ring-card sm:size-25" />
             <button
               type="button"
               onClick={() => setIsAvatarModalOpen(true)}
@@ -421,8 +417,8 @@ export function ProfileDashboard({
             </button>
           </div>
           <div className="min-w-0 self-start pt-1 sm:pt-3">
-              <h1 className="profile-name wrap-anywhere">{displayName}</h1>
-            <button
+            <h1 className="profile-name wrap-anywhere">{displayName}</h1>
+            {handle && <button
               type="button"
               onClick={handleCopyHandle}
               className="mt-1 inline-flex min-h-8 max-w-full cursor-pointer items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-primary-ink"
@@ -430,7 +426,7 @@ export function ProfileDashboard({
             >
               <span className="truncate">@{handle}</span>
               {copiedHandle ? <Check aria-hidden="true" className="size-3.5 shrink-0 text-primary-ink" /> : <Copy aria-hidden="true" className="size-3.5 shrink-0" />}
-            </button>
+            </button>}
             {profile?.bio && <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground wrap-anywhere sm:text-base">{profile.bio}</p>}
           </div>
           <div className="profile-edit-button flex flex-wrap gap-2">
@@ -653,10 +649,10 @@ export function ProfileDashboard({
                 <Button type="button" variant="outline" onClick={() => setIsAvatarModalOpen(true)} className="h-10">Change photo</Button>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="username">Username</Label>
+                <Label htmlFor="username">Username (optional)</Label>
                 <div className="relative">
                   <span aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">@</span>
-                  <Input id="username" value={usernameInput} onChange={(e) => setUsernameInput(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))} aria-describedby="profile-username-help" autoComplete="username" className="h-11 ps-8" maxLength={20} minLength={3} required />
+                  <Input id="username" value={usernameInput} onChange={(e) => setUsernameInput(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))} aria-describedby="profile-username-help" autoComplete="username" className="h-11 ps-8" maxLength={20} minLength={3} />
                 </div>
                 <p id="profile-username-help" className="text-xs text-muted-foreground">3–20 lowercase letters, numbers, or underscores.</p>
               </div>

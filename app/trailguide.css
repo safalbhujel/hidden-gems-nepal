@@ -461,6 +461,23 @@
     pointer-events: none;
   }
 
+  .home-hero-frame-photo::before,
+  .home-hero-book-half::after,
+  .home-hero-book-face::after {
+    position: absolute;
+    z-index: 1;
+    inset: clamp(0.36rem, 0.9vw, 0.75rem);
+    border: 1px solid #fff3d4a8;
+    border-radius: 0.25rem;
+    box-shadow: 0 0 0 1px #271a1254;
+    pointer-events: none;
+    content: "";
+  }
+
+  .home-hero-frame-photo::before { z-index: 2; }
+  .home-hero-book-half[data-half="left"]::after { inset-inline-end: 0; border-inline-end: 0; }
+  .home-hero-book-half[data-half="right"]::after { inset-inline-start: 0; border-inline-start: 0; }
+
   .home-hero-cover { display: none; }
 
   .home-hero-book {
@@ -959,7 +976,7 @@
     transition: transform 180ms var(--ease-ui-out);
   }
 
-  [data-map-status]:not([data-map-status="ready"]) .map-interaction {
+  [data-map-status="loading"] .map-interaction {
     display: none;
   }
 
@@ -1242,6 +1259,43 @@
   height: 2.75rem;
 }
 
+.nepal-fallback-map.leaflet-container {
+  background-color: #eae6d8;
+  background-image: linear-gradient(#b7ad972d 1px, transparent 1px), linear-gradient(90deg, #b7ad972d 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.nepal-fallback-map .leaflet-control-zoom a {
+  width: 2.75rem;
+  height: 2.75rem;
+  line-height: 2.75rem;
+}
+
+.nepal-fallback-map .leaflet-control-attribution {
+  max-width: calc(100vw - 2rem);
+  white-space: normal;
+}
+
+.nepal-fallback-map .nepal-fallback-pin {
+  display: grid;
+  place-items: center;
+}
+
+.nepal-fallback-pin::before {
+  display: block;
+  width: 15px;
+  height: 15px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #b64a08;
+  box-shadow: 0 1px 5px #2c1c1880;
+  content: "";
+}
+
+.nepal-fallback-pin.is-pending::before { background: #896233; }
+.nepal-fallback-pin.is-active::before { width: 22px; height: 22px; background: #ba5000; }
+.nepal-fallback-pin:focus-visible { outline: 2px solid #7c3500; outline-offset: 1px; border-radius: 50%; }
+
 @media (prefers-reduced-motion: no-preference) {
   .site-nav-chevron,
   .site-nav-destination-arrow {
@@ -1254,7 +1308,12 @@
     }
   }
 
-  .home-hero-brand { animation: hero-brand-enter 420ms var(--ease-ui-out) both; }
+  .home-hero-brand { animation: hero-brand-enter 480ms var(--ease-ui-out) both; }
+  .home-hero-title { animation: hero-brand-enter 560ms var(--ease-ui-out) 100ms both; }
+  .home-hero-description { animation: hero-brand-enter 480ms var(--ease-ui-out) 180ms both; }
+  .home-hero-search { animation: hero-brand-enter 480ms var(--ease-ui-out) 260ms both; }
+  .home-hero-search:focus-within { animation: none; }
+  .home-photo { animation: hero-album-enter 560ms var(--ease-ui-out) 60ms both; }
   .home-hero-cover {
     position: absolute;
     z-index: 3;
@@ -1263,64 +1322,87 @@
     place-content: center;
     justify-items: center;
     padding: 1.55rem;
-    border: 1px solid #564a30;
+    overflow: hidden;
+    border: 1px solid #a37647;
     border-radius: inherit;
-    background:
-      linear-gradient(90deg, #0e1510 0, #111e17 2.5%, #c0965940 3.1%, transparent 5%),
-      radial-gradient(ellipse at 48% 22%, #334339, transparent 72%),
-      repeating-linear-gradient(115deg, #1d2c23 0 2px, #202e25 2px 4px);
-    color: #f8e2b0;
+    background: #26332c;
+    color: #fff0cd;
     text-align: center;
     backface-visibility: hidden;
     transform-origin: left center;
     pointer-events: none;
-    animation: hero-book-open 620ms var(--ease-ui-in-out) 800ms both;
+    animation: hero-book-open 620ms var(--ease-ui-in-out) 1100ms both;
+  }
+  .home-hero-cover > .home-hero-image { object-position: 50% 58%; }
+  .home-hero-cover::after {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, #190f08e8 0, #241a10ed 2%, #cf9f635c 2.35%, #1b140dbb 3%, transparent 7%),
+      radial-gradient(ellipse at 50% 52%, #16231bec, #1c2b22d4 52%, #18261b78),
+      repeating-linear-gradient(118deg, #23160927 0 1px, transparent 1px 4px);
+    content: "";
   }
   .home-hero-cover::before {
     position: absolute;
+    z-index: 1;
     inset: clamp(0.65rem, 2vw, 1.45rem);
-    border: 1px solid #c9a56899;
-    outline: 1px solid #c9a56838;
-    outline-offset: 3px;
-    border-radius: calc(var(--radius) / 2);
+    border: 1px solid #e6b980a8;
+    outline: 1px solid #e6b98059;
+    outline-offset: 4px;
+    border-radius: 0.22rem;
     content: "";
   }
+  .home-hero-cover-content {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    justify-items: center;
+    min-width: 0;
+    padding-inline: 0.45rem;
+  }
   .home-hero-cover-mark {
-    width: clamp(1.85rem, 4vw, 3rem);
+    box-sizing: content-box;
+    width: clamp(1.45rem, 3vw, 2.55rem);
     height: auto;
-    margin-bottom: clamp(0.45rem, 1.6vw, 0.95rem);
+    margin-bottom: clamp(0.55rem, 1.7vw, 1.05rem);
+    padding: clamp(0.27rem, 0.8vw, 0.55rem) clamp(0.4rem, 0.9vw, 0.72rem);
+    border: 1px solid #e6b980a8;
+    border-radius: 50%;
+    background: #17241cbb;
     animation: hero-brand-enter 420ms var(--ease-ui-out) 60ms both;
   }
   .home-hero-cover-title {
     font-family: Georgia, "Times New Roman", serif;
-    font-size: clamp(2.15rem, 5.3vw, 5rem);
-    line-height: 0.86;
-    letter-spacing: -0.06em;
+    font-size: clamp(1.8rem, 5.4vw, 5rem);
+    line-height: 0.9;
+    letter-spacing: -0.055em;
     animation: hero-brand-enter 420ms var(--ease-ui-out) 120ms both;
   }
-  .home-hero-cover-title em { display: block; margin-top: 0.12em; font-weight: normal; }
-  .home-hero-cover-type {
-    margin-top: clamp(0.7rem, 2.5vw, 1.5rem);
-    color: #e1c18a;
-    font-size: clamp(0.59rem, 0.9vw, 0.76rem);
-    font-weight: 650;
-    letter-spacing: 0.17em;
-    text-transform: uppercase;
+  .home-hero-cover-title em { display: block; margin-top: 0.13em; color: #f5c88b; font-weight: normal; }
+  .home-hero-cover-line {
+    max-width: 26ch;
+    margin-top: clamp(0.65rem, 2vw, 1.4rem);
+    color: #f5e2bf;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(0.76rem, 1.5vw, 1.14rem);
+    line-height: 1.35;
+    text-wrap: balance;
     animation: hero-brand-enter 420ms var(--ease-ui-out) 180ms both;
   }
   .home-photo:has(.home-hero-cover) .home-photo-footer {
-    animation: hero-caption-enter 200ms var(--ease-ui-out) 1140ms both;
+    animation: hero-caption-enter 200ms var(--ease-ui-out) 1440ms both;
   }
   @media (max-width: 47.99rem) {
     body:has(.home-hero-cover) .site-cookie-banner { visibility: hidden; }
   }
-  .home-hero-book-leaf[data-dir="forward"] { animation: hero-book-flip-forward 320ms var(--ease-ui-out) both; }
-  .home-hero-book-leaf[data-dir="backward"] { animation: hero-book-flip-backward 320ms var(--ease-ui-out) both; }
-  .home-hero-book-spine { animation: hero-book-spine 320ms var(--ease-ui-out) both; }
-  .home-hero-book-shade[data-role="uncover"] { animation: hero-book-shade-out 320ms var(--ease-ui-out) both; }
-  .home-hero-book-shade[data-role="cover"] { animation: hero-book-shade-in 320ms var(--ease-ui-out) both; }
-  .home-hero-book-shade[data-role="leaf-front"] { animation: hero-book-leaf-darken 320ms var(--ease-ui-out) both; }
-  .home-hero-book-shade[data-role="leaf-back"] { animation: hero-book-leaf-brighten 320ms var(--ease-ui-out) both; }
+  .home-hero-book-leaf[data-dir="forward"] { animation: hero-book-flip-forward var(--hero-page-turn-duration) var(--ease-ui-out) both; }
+  .home-hero-book-leaf[data-dir="backward"] { animation: hero-book-flip-backward var(--hero-page-turn-duration) var(--ease-ui-out) both; }
+  .home-hero-book-spine { animation: hero-book-spine var(--hero-page-turn-duration) var(--ease-ui-out) both; }
+  .home-hero-book-shade[data-role="uncover"] { animation: hero-book-shade-out var(--hero-page-turn-duration) var(--ease-ui-out) both; }
+  .home-hero-book-shade[data-role="cover"] { animation: hero-book-shade-in var(--hero-page-turn-duration) var(--ease-ui-out) both; }
+  .home-hero-book-shade[data-role="leaf-front"] { animation: hero-book-leaf-darken var(--hero-page-turn-duration) var(--ease-ui-out) both; }
+  .home-hero-book-shade[data-role="leaf-back"] { animation: hero-book-leaf-brighten var(--hero-page-turn-duration) var(--ease-ui-out) both; }
 
   @media (hover: hover) and (pointer: fine) {
     .home-trip-link img { transition: scale 260ms var(--ease-ui-out); }
@@ -1336,6 +1418,11 @@
 @keyframes hero-caption-enter {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@keyframes hero-album-enter {
+  from { opacity: 0; transform: translateY(3%) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes hero-book-open {

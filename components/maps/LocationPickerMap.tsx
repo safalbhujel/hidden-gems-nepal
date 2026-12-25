@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import mapboxgl from 'mapbox-gl';
+import type { Map as LeafletMap } from 'leaflet';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { useActionFeedback } from '@/components/layout/action-feedback';
 import { createMapboxMap, watchMapLoad, type MapLoadStatus } from '@/lib/maps/browser';
 import { MAP_LAYERS, useMapLayers } from '@/lib/maps/layers';
+import { NepalFallbackMap } from './NepalFallbackMap';
 import {
   Search,
   Navigation,
@@ -83,6 +85,7 @@ export function LocationPickerMap({
 }: LocationPickerMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
+  const fallbackMapRef = useRef<LeafletMap | null>(null);
   const markerRef = useRef<mapboxgl.Marker | null>(null);
 
   // Search dialogue container & input refs
@@ -93,6 +96,7 @@ export function LocationPickerMap({
   const onChangeRef = useRef(onChange);
   const onLocationDetailsRef = useRef(onLocationDetails);
   const positionRef = useRef(value);
+  const [initialFallbackCenter] = useState(() => value ?? { lng: 85.32486, lat: 27.712728 });
   const reverseGeocodeRevision = useRef(0);
 
   useEffect(() => {
@@ -110,8 +114,9 @@ export function LocationPickerMap({
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
-  const { activeLayer, requestedLayer, message: layerMessage, selectLayer, bindLayers } = useMapLayers(mapRef);
-  const [mapStatus, setMapStatus] = useState<MapLoadStatus>(mapboxToken ? 'loading' : 'unavailable');
+  const [mapStatus, setMapStatus] = useState<MapLoadStatus>(mapboxToken ? 'loading' : 'fallback');
+  const { activeLayer, requestedLayer, message: layerMessage, selectLayer, bindLayers } = useMapLayers(mapRef, setMapStatus);
+  const usingFallback = mapStatus === 'fallback';
 
   const [isLocating, setIsLocating] = useState(false);
   const [locationStatus, setLocationStatus] = useState<string | null>(null);
@@ -177,12 +182,20 @@ export function LocationPickerMap({
           duration: 1200,
         });
       }
+      if (flyTo && fallbackMapRef.current) {
+        fallbackMapRef.current.setView([roundedLat, roundedLng], Math.max(fallbackMapRef.current.getZoom(), 14));
+      }
 
       onChangeRef.current?.(position);
       handleReverseGeocode(roundedLng, roundedLat);
     },
     [handleReverseGeocode]
   );
+
+  const handleFallbackPick = useCallback((lng: number, lat: number) => {
+    setPosition(lng, lat);
+    setIsSearchOpen(false);
+  }, [setPosition]);
 
   // Pin directly from detected coordinates
   const handlePinDetectedCoords = useCallback(
@@ -203,7 +216,7 @@ export function LocationPickerMap({
 
   // Initialize Mapbox instance
   useEffect(() => {
-    if (!mapContainerRef.current || !mapboxToken) return;
+    if (!mapContainerRef.current || !mapboxToken || usingFallback) return;
 
     // Kathmandu coordinates matching design reference
     const initialPosition = positionRef.current;
@@ -224,7 +237,7 @@ export function LocationPickerMap({
       attributionControl: false,
     });
     if (!map) {
-      const frame = window.requestAnimationFrame(() => setMapStatus('unavailable'));
+      const frame = window.requestAnimationFrame(() => setMapStatus('fallback'));
       return () => window.cancelAnimationFrame(frame);
     }
 
@@ -341,7 +354,7 @@ export function LocationPickerMap({
       mapRef.current = null;
       markerRef.current = null;
     };
-  }, [setPosition, handleReverseGeocode, invalidateReverseGeocode, mapboxToken, bindLayers, requestedLayer]);
+  }, [setPosition, handleReverseGeocode, invalidateReverseGeocode, mapboxToken, bindLayers, requestedLayer, usingFallback]);
 
   // Sync external value changes
   useEffect(() => {
@@ -389,6 +402,7 @@ export function LocationPickerMap({
       setPosition(lng, lat, true);
       setSearchQuery(result.text);
       setCurrentAddress(result.placeName);
+      onLocationDetailsRef.current?.({ address: result.placeName, district: result.district, placeName: result.text });
       setIsSearchOpen(false);
     },
     [setPosition]
@@ -471,7 +485,9 @@ export function LocationPickerMap({
       setIsSearching(true);
       const results = await forwardGeocode(trimmed, mapboxToken);
       if (!current) return;
-      setSearchResults(results);
+      setSearchResults(results.length ? results : POPULAR_REGIONS
+        .filter(({ name }) => name.toLowerCase().includes(trimmed.toLowerCase()))
+        .map(({ name, coordinates }) => ({ id: name, placeName: name, text: name, coordinates })));
       setIsSearching(false);
     }, 280);
 
@@ -547,7 +563,6 @@ export function LocationPickerMap({
     if (!value) return;
     setIsConfirmed(true);
     setTimeout(() => setIsConfirmed(false), 2500);
-    report('success', 'Pinned location confirmed.');
   };
 
   const handleClearPin = () => {
@@ -564,8 +579,9 @@ export function LocationPickerMap({
 
   // Adjust pin handler (smoothly flies in and focuses onto current pin)
   const handleAdjustPin = () => {
-    if (!value || !mapRef.current) return;
-    mapRef.current.flyTo({
+    if (!value) return;
+    fallbackMapRef.current?.setView([value.lat, value.lng], 15);
+    mapRef.current?.flyTo({
       center: [value.lng, value.lat],
       zoom: 15,
       pitch: 45,
@@ -886,7 +902,6 @@ export function LocationPickerMap({
 
                       <div className="flex items-center justify-between border-t border-zinc-800 bg-zinc-900/60 px-4 py-2 text-[10px] text-zinc-400">
                         <span>↑↓ to navigate · Enter to pin · Esc to close</span>
-                        <span className="font-medium text-[#FF8500]">Mapbox Geocoding</span>
                       </div>
                     </div>
                   ) : null}
@@ -897,7 +912,7 @@ export function LocationPickerMap({
         </div>
 
         {/* ── Floating Top-Right Zoom & Compass Controls Pill ── */}
-        <div className="pointer-events-auto absolute top-3.5 right-3.5 z-30 flex flex-col items-center rounded-2xl border border-zinc-700/70 bg-zinc-950/85 backdrop-blur-xl p-1 shadow-lg">
+        {!usingFallback && <div className="pointer-events-auto absolute top-3.5 right-3.5 z-30 flex flex-col items-center rounded-2xl border border-zinc-700/70 bg-zinc-950/85 backdrop-blur-xl p-1 shadow-lg">
           <button
             type="button"
             onClick={() => mapRef.current?.zoomIn()}
@@ -924,10 +939,10 @@ export function LocationPickerMap({
           >
             <Navigation className="h-4 w-4 -rotate-45" />
           </button>
-        </div>
+        </div>}
 
         {/* ── Vertical Pro Tools Pill (Below Zoom Controls: Perspectives & Landscapes) ── */}
-        <div className="pointer-events-auto absolute top-[138px] right-3.5 z-30 flex flex-col items-center rounded-2xl border border-zinc-700/70 bg-zinc-950/85 backdrop-blur-xl p-1 shadow-lg gap-0.5">
+        {!usingFallback && <div className="pointer-events-auto absolute top-[138px] right-3.5 z-30 flex flex-col items-center rounded-2xl border border-zinc-700/70 bg-zinc-950/85 backdrop-blur-xl p-1 shadow-lg gap-0.5">
           {/* Flat 2D View */}
           <button
             type="button"
@@ -1028,13 +1043,15 @@ export function LocationPickerMap({
           >
             <Sun className="h-4 w-4" />
           </button>
-        </div>
+        </div>}
 
         {/* Map Canvas */}
-        <div ref={mapContainerRef} inert={mapStatus !== 'ready'} className="h-full w-full" />
-        {mapStatus !== 'ready' && (
+        {usingFallback ? <NepalFallbackMap mapRef={fallbackMapRef} center={initialFallbackCenter} zoom={12}
+          position={value} positionLabel="New gem" onPick={handleFallbackPick} /> :
+          <div ref={mapContainerRef} inert={mapStatus !== 'ready'} className="h-full w-full" />}
+        {mapStatus === 'loading' && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center p-8 text-center text-sm text-zinc-200" role="status">
-            {mapStatus === 'loading' ? 'Loading terrain map…' : 'The map is unavailable. Paste latitude and longitude in the search box to pin your spot.'}
+            Loading terrain map…
           </div>
         )}
 
@@ -1062,7 +1079,7 @@ export function LocationPickerMap({
         {layerMessage && mapStatus === 'ready' && <p role="status" className="text-xs text-zinc-300">{layerMessage}</p>}
         <div className="flex flex-wrap items-center gap-2">
           {/* Segmented Map Styles Pill */}
-          <div role="group" aria-label="Map layers" className="flex items-center h-10 rounded-full border border-zinc-700/70 bg-zinc-950/85 backdrop-blur-xl p-1 shadow-lg shrink-0">
+          {!usingFallback && <div role="group" aria-label="Map layers" className="flex items-center h-10 rounded-full border border-zinc-700/70 bg-zinc-950/85 backdrop-blur-xl p-1 shadow-lg shrink-0">
             <button
               type="button"
               onClick={() => selectLayer('outdoors')}
@@ -1105,7 +1122,7 @@ export function LocationPickerMap({
               <Map className="h-3.5 w-3.5" />
               <span>Dark map</span>
             </button>
-          </div>
+          </div>}
 
           {/* My Location Button */}
           <button

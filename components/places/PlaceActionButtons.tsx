@@ -73,7 +73,6 @@ export function HeartReactButton({
         setLiked(res.liked);
         setCount(res.count);
         onChange?.(res.liked, res.count);
-        report('success', res.liked ? 'Heart added.' : 'Heart removed.');
       }
     });
   };
@@ -179,7 +178,6 @@ export function SaveBookmarkButton({
         setSaved(res.saved);
         setConfirmed(res.saved);
         onChange?.(res.saved);
-        report('success', res.saved ? 'Added to your saved places.' : 'Removed from your saved places.');
       }
     });
   };
