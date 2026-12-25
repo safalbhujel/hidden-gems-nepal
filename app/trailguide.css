@@ -442,6 +442,146 @@
     inset: 0;
   }
 
+  .home-hero-book {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    perspective: 1850px;
+    perspective-origin: 50% 50%;
+  }
+
+  .home-hero-book-half,
+  .home-hero-book-leaf,
+  .home-hero-book-face {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+
+  .home-hero-book-half {
+    width: 50%;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  .home-hero-book-half[data-half="left"],
+  .home-hero-book-leaf[data-dir="backward"] {
+    left: 0;
+  }
+
+  .home-hero-book-half[data-half="right"],
+  .home-hero-book-leaf[data-dir="forward"] {
+    left: 50%;
+  }
+
+  .home-hero-book-leaf {
+    width: 50%;
+    z-index: 2;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+
+  .home-hero-book-leaf[data-dir="forward"] {
+    transform-origin: 0% 50%;
+  }
+
+  .home-hero-book-leaf[data-dir="backward"] {
+    transform-origin: 100% 50%;
+  }
+
+  .home-hero-book-face {
+    inset: 0;
+    overflow: hidden;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+  }
+
+  .home-hero-book-face[data-face="front"] {
+    transform: rotateY(0deg) translateZ(1px);
+  }
+
+  .home-hero-book-face[data-face="back"] {
+    transform: rotateY(180deg) translateZ(1px);
+  }
+
+  .home-hero-book-crop {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 200%;
+  }
+
+  .home-hero-book-crop[data-crop="left"] {
+    left: 0;
+  }
+
+  .home-hero-book-crop[data-crop="right"] {
+    right: 0;
+  }
+
+  .home-hero-book-spine {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 2.25rem;
+    z-index: 1;
+    transform: translateX(-50%);
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(20, 14, 10, 0.24) 48%,
+      rgba(20, 14, 10, 0.44) 50%,
+      rgba(20, 14, 10, 0.2) 52%,
+      transparent 100%
+    );
+    pointer-events: none;
+  }
+
+  .home-hero-book-shade {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .home-hero-book-shade[data-shade="spine-left"] {
+    background: linear-gradient(
+      270deg,
+      rgba(16, 11, 8, 0.46) 0%,
+      rgba(16, 11, 8, 0.14) 38%,
+      transparent 72%
+    );
+  }
+
+  .home-hero-book-shade[data-shade="spine-right"] {
+    background: linear-gradient(
+      90deg,
+      rgba(16, 11, 8, 0.46) 0%,
+      rgba(16, 11, 8, 0.14) 38%,
+      transparent 72%
+    );
+  }
+
+  .home-hero-book-shade[data-shade="paper-forward"] {
+    background: linear-gradient(
+      90deg,
+      rgba(16, 11, 8, 0.22) 0%,
+      transparent 28%,
+      rgba(255, 250, 245, 0.14) 94%,
+      rgba(16, 11, 8, 0.18) 100%
+    );
+  }
+
+  .home-hero-book-shade[data-shade="paper-backward"] {
+    background: linear-gradient(
+      270deg,
+      rgba(16, 11, 8, 0.22) 0%,
+      transparent 28%,
+      rgba(255, 250, 245, 0.14) 94%,
+      rgba(16, 11, 8, 0.18) 100%
+    );
+  }
+
   .home-hero-image {
     object-fit: cover;
     object-position: center;
@@ -476,7 +616,10 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .home-hero-frame-photo { transform: none !important; }
+    .home-hero-frame-photo,
+    .home-hero-book-leaf {
+      transform: none !important;
+    }
   }
 
   .home-hero-description {
@@ -1057,6 +1200,13 @@
 
   .home-hero-title { animation: trail-mask-reveal 420ms var(--ease-ui-out) both; }
   .home-hero-description { animation: trail-mask-reveal 360ms var(--ease-ui-out) 55ms both; }
+  .home-hero-book-leaf[data-dir="forward"] { animation: hero-book-flip-forward 350ms var(--ease-ui-out) both; }
+  .home-hero-book-leaf[data-dir="backward"] { animation: hero-book-flip-backward 350ms var(--ease-ui-out) both; }
+  .home-hero-book-spine { animation: hero-book-spine 350ms var(--ease-ui-out) both; }
+  .home-hero-book-shade[data-role="uncover"] { animation: hero-book-shade-out 350ms var(--ease-ui-out) both; }
+  .home-hero-book-shade[data-role="cover"] { animation: hero-book-shade-in 350ms var(--ease-ui-out) both; }
+  .home-hero-book-shade[data-role="leaf-front"] { animation: hero-book-leaf-darken 350ms var(--ease-ui-out) both; }
+  .home-hero-book-shade[data-role="leaf-back"] { animation: hero-book-leaf-brighten 350ms var(--ease-ui-out) both; }
 
   @media (hover: hover) and (pointer: fine) {
     .home-trip-link img { transition: scale 260ms var(--ease-ui-out); }
@@ -1067,4 +1217,40 @@
 @keyframes trail-mask-reveal {
   from { clip-path: inset(0 0 92% 0); }
   to { clip-path: inset(0 -0.12em -0.2em 0); }
+}
+
+@keyframes hero-book-flip-forward {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(-180deg); }
+}
+
+@keyframes hero-book-flip-backward {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(180deg); }
+}
+
+@keyframes hero-book-spine {
+  0%, 100% { opacity: 0; }
+  25%, 70% { opacity: 1; }
+}
+
+@keyframes hero-book-shade-out {
+  0% { opacity: 0.85; }
+  75%, 100% { opacity: 0; }
+}
+
+@keyframes hero-book-shade-in {
+  0%, 35% { opacity: 0; }
+  100% { opacity: 0.72; }
+}
+
+@keyframes hero-book-leaf-darken {
+  0% { opacity: 0; }
+  48% { opacity: 0.9; }
+  100% { opacity: 0.95; }
+}
+
+@keyframes hero-book-leaf-brighten {
+  0%, 48% { opacity: 0.92; }
+  100% { opacity: 0; }
 }

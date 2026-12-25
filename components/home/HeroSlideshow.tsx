@@ -5,11 +5,11 @@ import { usePrefersReducedMotion, useSitePreference } from '@/lib/site-preferenc
 import Image, { getImageProps } from 'next/image'
 import Link from 'next/link'
 import { ArrowUpRight, MapPin } from 'lucide-react'
-import { AnimatePresence, motion, type Variants } from 'motion/react'
 import { HERO_DEMO_PHOTOS, PHOTO_LICENSES, shuffleHeroSlides, type HeroFrame, type HeroSlide } from '@/lib/utils/hero-photo'
 import { canOptimizePlaceImage } from '@/lib/utils/media'
 
-const SLIDE_DURATION = 4500
+const SLIDE_DURATION = 2000
+const FLIP_DURATION_MS = 350
 const SWIPE_DISTANCE = 42
 const REFRESH_INTERVAL = 60_000
 const HERO_SIZES = '(max-width: 767px) 92vw, (max-width: 1406px) 51vw, 730px'
@@ -23,22 +23,37 @@ interface PreparedPhoto {
 
 interface Rotation {
   order: HeroFrame[]
-  active: { frame: HeroFrame; photo: PreparedPhoto; animate: boolean }
+  active: {
+    frame: HeroFrame
+    photo: PreparedPhoto
+    animate: boolean
+    direction: -1 | 1
+  }
+  previous?: PreparedPhoto
+  flipId: number
 }
 
-const LEAD_ACTIVE = { frame: LEAD_PHOTO, photo: { src: LEAD_PHOTO.src, unoptimized: false }, animate: false } as const
-const PHOTO_MOTION: Variants = {
-  enter: (animate: boolean) => ({ opacity: animate ? 0 : 1 }),
-  visible: (animate: boolean) => ({
-    opacity: 1,
-    zIndex: 1,
-    transition: { duration: animate ? 0.26 : 0, ease: [0.23, 1, 0.32, 1] },
-  }),
-  exit: (animate: boolean) => ({
-    opacity: 1,
-    zIndex: 0,
-    transition: { duration: animate ? 0.26 : 0 },
-  }),
+const LEAD_ACTIVE = {
+  frame: LEAD_PHOTO,
+  photo: { src: LEAD_PHOTO.src, unoptimized: false },
+  animate: false,
+  direction: 1 as const,
+}
+
+function HeroPhotoLayer({ photo, priority = false }: { photo: PreparedPhoto; priority?: boolean }) {
+  return (
+    <Image
+      {...PHOTO_OPTIONS}
+      src={photo.src}
+      alt=""
+      unoptimized={photo.unoptimized}
+      draggable={false}
+      loading="eager"
+      decoding="sync"
+      fetchPriority={priority ? 'high' : undefined}
+      className="home-hero-image"
+    />
+  )
 }
 
 async function decodePhoto(src: string, unoptimized = !canOptimizePlaceImage(src)): Promise<PreparedPhoto> {
@@ -71,7 +86,9 @@ function mergeSlides(rotation: Rotation, slides: HeroSlide[]): Rotation {
   })) return rotation
 
   const active = retained.find(({ src }) => src === rotation.active.frame.src)
-  return { order: retained, active: active ? { ...rotation.active, frame: active } : LEAD_ACTIVE }
+  return active
+    ? { order: retained, active: { ...rotation.active, frame: active }, previous: rotation.previous, flipId: rotation.flipId }
+    : { order: retained, active: LEAD_ACTIVE, flipId: rotation.flipId }
 }
 
 export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
@@ -82,7 +99,12 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
   const photoLoads = useRef(new Map<string, Promise<PreparedPhoto | undefined>>())
   const navigation = useRef(0)
   const lastRefresh = useRef(0)
-  const [rotation, setRotation] = useState<Rotation>(() => ({ order: [LEAD_PHOTO, ...(slides.length ? slides : DEMO_PHOTOS)], active: LEAD_ACTIVE }))
+  const [rotation, setRotation] = useState<Rotation>(() => ({
+    order: [LEAD_PHOTO, ...(slides.length ? slides : DEMO_PHOTOS)],
+    active: LEAD_ACTIVE,
+    flipId: 0,
+  }))
+  const [settledFlipId, setSettledFlipId] = useState(0)
   const [inView, setInView] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [hovered, setHovered] = useState(false)
@@ -90,10 +112,11 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
   const [paused, setPaused] = useState(false)
   const reducedMotion = usePrefersReducedMotion()
 
-  const { order, active } = rotation
+  const { order, active, previous, flipId } = rotation
   const activeSlide = active.frame
   const activeIndex = order.findIndex(({ src }) => src === activeSlide.src)
   const multiple = order.length > 1
+  const isFlipping = !reducedMotion && active.animate && Boolean(previous) && flipId !== settledFlipId
 
   const prepare = useCallback((frame: HeroFrame) => {
     const cached = photoLoads.current.get(frame.src)
@@ -128,9 +151,12 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
           const currentFrame = current.order.find((slide) => slide.src === frame.src)
           if (!currentFrame) return current
           const currentOrder = current.order === order ? track : current.order
+          const shouldFlip = animate && currentFrame.src !== current.active.frame.src
           return {
             order: currentOrder.filter((slide) => !failed.has(slide.src) || slide.src === LEAD_PHOTO.src),
-            active: { frame: currentFrame, photo, animate },
+            active: { frame: currentFrame, photo, animate: shouldFlip, direction },
+            previous: shouldFlip ? current.active.photo : undefined,
+            flipId: shouldFlip ? current.flipId + 1 : current.flipId,
           }
         })
         return
@@ -197,6 +223,7 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
       const session = ++playback
       if (document.hidden) return
       void prepare(order[(activeIndex + 1) % order.length])
+      if (order.length > 2) void prepare(order[(activeIndex + 2) % order.length])
       timer = window.setTimeout(() => {
         void advance(1, true, () => session === playback && !document.hidden)
       }, SLIDE_DURATION)
@@ -210,6 +237,15 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
       document.removeEventListener('visibilitychange', schedule)
     }
   }, [activeIndex, advance, autoplay, captionFocused, dragging, hovered, inView, multiple, order, paused, prepare, reducedMotion])
+
+  useEffect(() => {
+    if (!isFlipping) return
+    const target = flipId
+    const fallback = window.setTimeout(() => {
+      setSettledFlipId((current) => (current < target ? target : current))
+    }, FLIP_DURATION_MS + 80)
+    return () => window.clearTimeout(fallback)
+  }, [flipId, isFlipping])
 
   function startSwipe(event: PointerEvent<HTMLDivElement>) {
     if (!multiple || !event.isPrimary || event.button !== 0 || swipe.current) return
@@ -280,29 +316,69 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
           onPointerCancel={cancelSwipe}
           onLostPointerCapture={cancelSwipe}
         >
-          <AnimatePresence initial={false} custom={!reducedMotion && active.animate}>
-            <motion.div
-              key={activeSlide.src}
-              className="home-hero-frame-photo"
-              custom={!reducedMotion && active.animate}
-              variants={PHOTO_MOTION}
-              initial="enter"
-              animate="visible"
-              exit="exit"
-            >
-              <Image
-                {...PHOTO_OPTIONS}
-                src={active.photo.src}
-                alt=""
-                unoptimized={active.photo.unoptimized}
-                draggable={false}
-                loading="eager"
-                decoding="async"
-                fetchPriority={activeSlide.src === LEAD_PHOTO.src ? 'high' : undefined}
-                className="home-hero-image"
-              />
-            </motion.div>
-          </AnimatePresence>
+          {isFlipping && previous ? (
+            <div className="home-hero-book">
+              <div className="home-hero-book-half" data-half="left">
+                <div className="home-hero-book-crop" data-crop="left">
+                  <HeroPhotoLayer photo={active.direction === 1 ? previous : active.photo} />
+                </div>
+                <div
+                  className="home-hero-book-shade"
+                  data-shade="spine-left"
+                  data-role={active.direction === 1 ? 'cover' : 'uncover'}
+                />
+              </div>
+
+              <div className="home-hero-book-half" data-half="right">
+                <div className="home-hero-book-crop" data-crop="right">
+                  <HeroPhotoLayer photo={active.direction === 1 ? active.photo : previous} />
+                </div>
+                <div
+                  className="home-hero-book-shade"
+                  data-shade="spine-right"
+                  data-role={active.direction === 1 ? 'uncover' : 'cover'}
+                />
+              </div>
+
+              <div className="home-hero-book-spine" />
+
+              <div
+                key={flipId}
+                className="home-hero-book-leaf"
+                data-dir={active.direction === 1 ? 'forward' : 'backward'}
+                onAnimationEnd={(event) => {
+                  if (event.target === event.currentTarget) {
+                    setSettledFlipId((current) => (current < flipId ? flipId : current))
+                  }
+                }}
+              >
+                <div className="home-hero-book-face" data-face="front">
+                  <div className="home-hero-book-crop" data-crop={active.direction === 1 ? 'right' : 'left'}>
+                    <HeroPhotoLayer photo={previous} />
+                  </div>
+                  <div
+                    className="home-hero-book-shade"
+                    data-shade={active.direction === 1 ? 'paper-forward' : 'paper-backward'}
+                    data-role="leaf-front"
+                  />
+                </div>
+                <div className="home-hero-book-face" data-face="back">
+                  <div className="home-hero-book-crop" data-crop={active.direction === 1 ? 'left' : 'right'}>
+                    <HeroPhotoLayer photo={active.photo} />
+                  </div>
+                  <div
+                    className="home-hero-book-shade"
+                    data-shade={active.direction === 1 ? 'paper-backward' : 'paper-forward'}
+                    data-role="leaf-back"
+                  />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="home-hero-frame-photo">
+              <HeroPhotoLayer photo={active.photo} priority={activeSlide.src === LEAD_PHOTO.src} />
+            </div>
+          )}
         </div>
       </div>
 
