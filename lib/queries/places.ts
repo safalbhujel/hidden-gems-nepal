@@ -67,6 +67,7 @@ type CardStatus = 'APPROVED' | 'PENDING' | 'ALL'
 function cardQuery(supabase: ServerClient, userId: string | null, home = false, status: CardStatus = 'APPROVED') {
   const table = supabase.from(home ? 'home_place_feed' : 'places')
   const query = (userId ? table.select(MEMBER_CARD_FIELDS) : table.select(CARD_FIELDS))
+    .is('deleted_at', null)
     .not('public_comments.comment', 'is', null)
     .eq('my_rating.user_id', userId ?? '00000000-0000-0000-0000-000000000000')
 
@@ -241,12 +242,12 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
   const visible = await (owner.success
     ? supabase.from('places').select(`${authorizedFields}, my_bookmark:saved_places ( place_id )`)
       .eq('slug', slug).eq('my_bookmark.user_id', owner.data).or(`status.eq.APPROVED,submitted_by.eq.${owner.data}`)
-    : supabase.from('places').select(authorizedFields).eq('slug', slug).eq('status', 'APPROVED')).single()
+    : supabase.from('places').select(authorizedFields).eq('slug', slug).eq('status', 'APPROVED')).is('deleted_at', null).single()
 
   const publicPreview = visible.error?.code === 'PGRST116'
   const { data, error } = publicPreview
     ? await createSupabaseAdminClient().from('places').select(`${fields}, video_url`)
-      .eq('slug', slug).eq('status', 'PENDING').eq('show_pending_details', true).single()
+      .eq('slug', slug).eq('status', 'PENDING').eq('show_pending_details', true).is('deleted_at', null).single()
     : visible
 
   if (error) {
@@ -353,6 +354,7 @@ export async function getPlacesForMap(
     `
     )
     .in('status', verification === 'verified' ? ['APPROVED'] : verification === 'pending' ? ['PENDING'] : ['APPROVED', 'PENDING'])
+    .is('deleted_at', null)
     .not('location', 'is', null)
 
   if (verification === 'pending') query = query.eq('show_pending_details', true)

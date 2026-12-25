@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ArrowRight, ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Plus, Search, Trash2 } from 'lucide-react'
 import { z } from 'zod'
 import { AdminPhoto, type AdminGalleryPhoto } from '@/components/operations/AdminPhoto'
 import { OperationForm } from '@/components/operations/OperationForm'
@@ -12,10 +12,10 @@ import { getExtraCommentsForPlace } from '@/lib/supabase/interactions'
 import { placeSearchFilter } from '@/lib/utils/place-search'
 
 const PAGE_SIZE = 25
-const sortOptions = { updated: 'Last updated', newest: 'Newest first', name: 'Name A–Z', rating: 'Highest rating' } as const
+const sortOptions = { updated: 'Updated', newest: 'Newest first', name: 'Name A–Z', rating: 'Highest rating' } as const
 const sortColumns = { updated: 'updated_at', newest: 'created_at', name: 'name', rating: 'average_rating' } as const
 const querySchema = z.object({
-  q: z.string().trim().max(100).catch(''), id: z.uuid().optional().catch(undefined),
+  q: z.string().trim().max(100).catch(''), id: z.uuid().optional().catch(undefined), moved: z.uuid().optional().catch(undefined),
   place: z.uuid().optional().catch(undefined), district: z.uuid().optional().catch(undefined),
   status: z.enum(statuses).optional().catch(undefined), bucket: z.enum(Object.keys(assetBuckets) as Array<keyof typeof assetBuckets>).catch('place-images'),
   sort: z.enum(['updated', 'newest', 'name', 'rating']).catch('updated'), page: z.coerce.number().int().min(1).max(2000).catch(1),
@@ -62,12 +62,13 @@ export default async function ResourcePage({ params, searchParams }: {
   const { section } = await params
   if (!isSection(section)) notFound()
   const view = getView(section)
+  const isBin = section === 'deleted-places'
   const query = querySchema.parse(await searchParams)
   if (section === 'places' && query.id) redirect(recordHref('places', query.id))
   const offset = (query.page - 1) * PAGE_SIZE
   const filters = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
-    if (key !== 'page' && (key !== 'bucket' || section === 'storage') && (key !== 'sort' || section === 'places') && value) filters.set(key, String(value))
+    if (key !== 'page' && key !== 'moved' && (key !== 'bucket' || section === 'storage') && (key !== 'sort' || section === 'places') && value) filters.set(key, String(value))
   }
   const pageHref = (page: number) => {
     const next = new URLSearchParams(filters)
@@ -93,11 +94,14 @@ export default async function ResourcePage({ params, searchParams }: {
   } else {
     const fields = ['id', ...view.columns]
     if (section === 'places') fields.push('created_at', 'description', 'districts(name)', 'categories(name)', 'publisher:profiles!places_submitted_by_fkey(username,full_name)', 'place_images(id,image_url,sort_order)', 'photo_count:place_images(count)')
-    if (section === 'media' || section === 'reviews') fields.push('places(name)')
+    if (section === 'media') fields.push('places!inner(name)')
+    if (section === 'reviews') fields.push('places(name)')
     let request = supabase.from(view.table).select(fields.join(','))
     if (query.id) request = request.eq('id', query.id)
+    if (section === 'media') request = request.is('places.deleted_at', null)
     if ((section === 'media' || section === 'reviews') && query.place) request = request.eq('place_id', query.place)
     if (section === 'places') {
+      request = request.is('deleted_at', null)
       if (query.status) request = request.eq('status', query.status)
       if (query.district) request = request.eq('district_id', query.district)
       if (query.q) request = request.or(placeSearchFilter(query.q))
@@ -109,6 +113,7 @@ export default async function ResourcePage({ params, searchParams }: {
       const pattern = query.q.replace(/[\\%_*]/g, ' ').trim()
       if (pattern) request = request.ilike(view.searchable, `%${pattern}%`)
     }
+    if (isBin) request = request.not('deleted_at', 'is', null).order('deleted_at', { ascending: false })
     if (section === 'audit') request = request.order('created_at', { ascending: false })
     const result = await request.order('id').range(offset, offset + PAGE_SIZE)
     data = result.data
@@ -120,7 +125,9 @@ export default async function ResourcePage({ params, searchParams }: {
   const hasFilters = Boolean(view.searchable || section === 'users' || section === 'comments' || section === 'storage' || query.place || query.id)
   const createLabel = section === 'places' ? 'Add place' : section === 'media' ? 'Link photo' : 'Add record'
   return <>
+    {isBin && <Link href="/admin/places" className="ops-link ops-record-back"><ArrowLeft size={16} aria-hidden="true" /> Places</Link>}
     <header className="ops-heading"><div><h1>{view.title}</h1><p>{view.description}</p></div></header>
+    {isBin && visibleRows.some(({ id }) => id === query.moved) && <p className="ops-bin-notice" role="status">Place moved to the Deleted bin.</p>}
     {(hasFilters || view.create) && <div className="ops-toolbar">
       {hasFilters && <form className="ops-filters" method="get">
         {view.searchable || section === 'users' ? <label><span className="sr-only">Search {view.title}</span><Search size={16} aria-hidden="true" /><input name="q" defaultValue={query.q} placeholder={section === 'places' ? 'Search name or description' : `Search ${view.title.toLowerCase()}`} maxLength={100} /></label> : null}
@@ -136,24 +143,31 @@ export default async function ResourcePage({ params, searchParams }: {
         {query.place && <Link href={recordHref('places', query.place)} className="ops-link">Open place</Link>}
         {(query.id || query.place || query.q || query.status || query.district || query.sort !== 'updated') && <Link href={`/admin/${section}`} className="ops-link">Clear filters</Link>}
       </form>}
-      {view.create && <Link href={recordHref(section, 'new', section === 'media' && query.place ? { place: query.place } : undefined)} className="ops-button"><Plus size={16} aria-hidden="true" />{createLabel}</Link>}
+      {view.create && <div className="ops-toolbar-actions">
+        {section === 'places' && <Link href="/admin/deleted-places" className="ops-button ops-secondary"><Trash2 size={16} aria-hidden="true" /> Deleted bin</Link>}
+        <Link href={recordHref(section, 'new', section === 'media' && query.place ? { place: query.place } : undefined)} className="ops-button"><Plus size={16} aria-hidden="true" />{createLabel}</Link>
+      </div>}
     </div>}
     {section === 'places' && visibleRows.length > 0 && <OperationForm section={section} operation="moderate" formId="place-batch" label="Update selected" className="ops-batch">
       {visibleRows.map((row) => <input type="hidden" name="revision" value={reviewRevision(row)} key={row.id} />)}
       <label htmlFor="batch-status">Bulk status</label><select id="batch-status" name="status" required defaultValue=""><option value="" disabled>Choose status</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select>
     </OperationForm>}
-    {loadFailed ? <div className="ops-panel" role="alert">Could not load these records.</div> : !rows.length ? <div className="ops-panel">{section === 'comments' && !query.place ? 'Open a place to moderate its comments, or enter its ID.' : 'No records match these filters.'}</div> :
-      <div className="ops-records"><table className="ops-table"><thead><tr>
-        {section === 'places' && <th scope="col"><span className="sr-only">Select place</span></th>}
-        {view.columns.map((column) => <th scope="col" key={column}>{recordLabel(column)}</th>)}
-        <th scope="col"><span className="sr-only">Open record</span></th>
-      </tr></thead><tbody>{visibleRows.map((row) => {
+    {loadFailed ? <div className="ops-panel" role="alert">Could not load these records.</div> : !rows.length ? <div className="ops-panel">
+      {isBin && !query.q && query.page === 1 ? 'The Deleted bin is empty.' : section === 'comments' && !query.place ? 'Open a place to moderate its comments, or enter its ID.' : 'No records match these filters.'}
+    </div> :
+      <div className="ops-records"><table className="ops-table" role="table" aria-label={view.title}><thead role="rowgroup"><tr role="row">
+        {section === 'places' && <th role="columnheader" scope="col"><span className="sr-only">Select place</span></th>}
+        {view.columns.map((column) => <th role="columnheader" scope="col" key={column}>{recordLabel(column)}</th>)}
+        <th role="columnheader" scope="col"><span className="sr-only">{isBin ? 'Restore place' : 'Open record'}</span></th>
+      </tr></thead><tbody role="rowgroup">{visibleRows.map((row) => {
         const context = section === 'comments' && query.place ? { place: query.place } : section === 'storage' && typeof row.name === 'string' ? { bucket: query.bucket, object: row.name } : undefined
-        const href = recordHref(section, row.id, context as Record<string, string> | undefined)
-        return <tr key={row.id}>
-          {section === 'places' && <td data-label="Select"><input type="checkbox" name="id" form="place-batch" value={row.id} aria-label={`Select ${row.name}`} /></td>}
-          {view.columns.map((column) => <td key={column} data-label={recordLabel(column)}><Cell section={section} column={column} row={row} href={href} /></td>)}
-          <td><Link href={href} prefetch={false} className="ops-button ops-secondary ops-manage">Open <ArrowRight size={14} aria-hidden="true" /></Link></td>
+        const href = recordHref(isBin ? 'places' : section, row.id, context as Record<string, string> | undefined)
+        return <tr key={row.id} role="row">
+          {section === 'places' && <td role="cell" className="ops-select-cell"><label><input type="checkbox" name="id" form="place-batch" value={row.id} aria-label={`Select ${row.name}`} /></label></td>}
+          {view.columns.map((column) => <td role="cell" key={column} data-label={recordLabel(column)} className={column === view.key ? 'ops-primary-cell' : column === 'bio' || column === 'target_ids' ? 'ops-wide-cell' : undefined}><Cell section={section} column={column} row={row} href={href} /></td>)}
+          <td role="cell" className="ops-row-action">{isBin ? <OperationForm section={section} operation="restore-place" id={row.id} label={row.id === query.moved ? 'Undo' : 'Restore'}>
+            <input type="hidden" name="deleted_at" value={String(row.deleted_at)} />
+          </OperationForm> : <Link href={href} prefetch={false} className="ops-button ops-secondary ops-manage">Open <ArrowRight size={14} aria-hidden="true" /></Link>}</td>
         </tr>
       })}</tbody></table></div>}
     {(query.page > 1 || rows.length > PAGE_SIZE) && <nav className="ops-pagination" aria-label="Records pages">

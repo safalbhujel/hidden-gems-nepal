@@ -10,11 +10,11 @@ const landscape = HERO_DEMO_PHOTOS.find(({ src }) => src === '/hero/dhakmar.webp
 export default async function ConsoleOverview() {
   const { supabase } = await requireAdminPage()
   const [pending, published, reviews, profiles, submissions, audit] = await Promise.all([
-    supabase.from('places').select('id', { count: 'exact', head: true }).eq('status', 'PENDING'),
-    supabase.from('places').select('id', { count: 'exact', head: true }).eq('status', 'APPROVED'),
+    supabase.from('places').select('id', { count: 'exact', head: true }).eq('status', 'PENDING').is('deleted_at', null),
+    supabase.from('places').select('id', { count: 'exact', head: true }).eq('status', 'APPROVED').is('deleted_at', null),
     supabase.from('reviews').select('id', { count: 'exact', head: true }),
     supabase.from('profiles').select('id', { count: 'exact', head: true }),
-    supabase.from('places').select('id,name,created_at,districts(name)').eq('status', 'PENDING').order('created_at', { ascending: false }).limit(5),
+    supabase.from('places').select('id,name,created_at,districts(name)').eq('status', 'PENDING').is('deleted_at', null).order('created_at', { ascending: false }).limit(5),
     supabase.from('admin_audit_logs').select('id, action, resource, created_at').order('created_at', { ascending: false }).limit(5),
   ])
   const cards = [

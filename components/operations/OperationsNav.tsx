@@ -3,12 +3,12 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { Activity, Camera, Compass, HardDrive, LayoutDashboard, Map, MapPin, Menu, MessageCircle, Settings, Tags, UserRound, Users, Star } from 'lucide-react'
+import { Activity, ArrowUpRight, Camera, Compass, HardDrive, LayoutDashboard, Map, MapPin, Menu, MessageCircle, Settings, Tags, Trash2, UserRound, Users, Star } from 'lucide-react'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { views } from '@/lib/operations/catalog'
 
 const groups = [
-  { name: 'Destinations', links: [['places', MapPin], ['media', Camera], ['storage', HardDrive]] },
+  { name: 'Destinations', links: [['places', MapPin], ['deleted-places', Trash2], ['media', Camera], ['storage', HardDrive]] },
   { name: 'Geography & categories', links: [['categories', Compass], ['districts', Map], ['provinces', Map], ['tags', Tags]] },
   { name: 'Community', links: [['reviews', Star], ['comments', MessageCircle], ['users', Users], ['profiles', UserRound]] },
   { name: 'Console', links: [['audit', Activity], ['settings', Settings]] },
@@ -41,6 +41,9 @@ export function MobileOperationsNav() {
         <header className="ops-drawer-heading"><SheetTitle>Admin menu</SheetTitle></header>
         <div className="ops-drawer-scroll">
           <OperationsNav onNavigate={() => setOpen(false)} />
+          <div className="ops-sidebar-bottom">
+            <Link className="ops-link" href="/" target="_blank" rel="noopener noreferrer" prefetch={false}>View website <ArrowUpRight size={15} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></Link>
+          </div>
         </div>
       </SheetContent>
     </Sheet>

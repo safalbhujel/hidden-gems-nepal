@@ -1,15 +1,15 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } from 'react'
+import { Suspense, use, useCallback, useEffect, useId, useRef, useState, type PointerEvent } from 'react'
 import { usePrefersReducedMotion, useSitePreference } from '@/lib/site-preferences'
 import Image, { getImageProps } from 'next/image'
 import Link from 'next/link'
-import { ArrowUpRight, MapPin } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, MapPin, Pause, Play } from 'lucide-react'
 import { HERO_DEMO_PHOTOS, PHOTO_LICENSES, shuffleHeroSlides, type HeroFrame, type HeroSlide } from '@/lib/utils/hero-photo'
 import { canOptimizePlaceImage } from '@/lib/utils/media'
 
-const SLIDE_DURATION = 2000
-const FLIP_DURATION_MS = 350
+const SLIDE_DURATION = 1500
+const FLIP_DURATION_MS = 320
 const SWIPE_DISTANCE = 42
 const REFRESH_INTERVAL = 60_000
 const HERO_SIZES = '(max-width: 767px) 92vw, (max-width: 1406px) 51vw, 730px'
@@ -91,20 +91,28 @@ function mergeSlides(rotation: Rotation, slides: HeroSlide[]): Rotation {
     : { order: retained, active: LEAD_ACTIVE, flipId: rotation.flipId }
 }
 
-export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
+function CatalogSlides({ slides, onLoad }: { slides: Promise<HeroSlide[]>; onLoad: (slides: HeroSlide[]) => void }) {
+  const catalog = use(slides)
+  useEffect(() => onLoad(catalog), [catalog, onLoad])
+  return null
+}
+
+export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
   const [autoplay] = useSitePreference('photos')
   const instructionsId = useId()
   const sceneRef = useRef<HTMLDivElement>(null)
+  const coverRef = useRef<HTMLDivElement>(null)
   const swipe = useRef<{ id: number; x: number; y: number } | null>(null)
   const photoLoads = useRef(new Map<string, Promise<PreparedPhoto | undefined>>())
   const navigation = useRef(0)
   const lastRefresh = useRef(0)
   const [rotation, setRotation] = useState<Rotation>(() => ({
-    order: [LEAD_PHOTO, ...(slides.length ? slides : DEMO_PHOTOS)],
+    order: [LEAD_PHOTO, ...DEMO_PHOTOS],
     active: LEAD_ACTIVE,
     flipId: 0,
   }))
   const [settledFlipId, setSettledFlipId] = useState(0)
+  const [coverOpen, setCoverOpen] = useState(false)
   const [inView, setInView] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [hovered, setHovered] = useState(false)
@@ -117,6 +125,20 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
   const activeIndex = order.findIndex(({ src }) => src === activeSlide.src)
   const multiple = order.length > 1
   const isFlipping = !reducedMotion && active.animate && Boolean(previous) && flipId !== settledFlipId
+
+  const loadCatalog = useCallback((catalog: HeroSlide[]) => {
+    const live = new Set([...HERO_DEMO_PHOTOS, ...catalog].map(({ src }) => src))
+    for (const src of photoLoads.current.keys()) if (!live.has(src)) photoLoads.current.delete(src)
+    setRotation((current) => mergeSlides(current, catalog))
+  }, [])
+
+  useEffect(() => {
+    const cover = coverRef.current?.getAnimations()[0]
+    if (!cover) return
+    let mounted = true
+    void cover.finished.then(() => { if (mounted) setCoverOpen(true) }, () => {})
+    return () => { mounted = false }
+  }, [])
 
   const prepare = useCallback((frame: HeroFrame) => {
     const cached = photoLoads.current.get(frame.src)
@@ -191,11 +213,7 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
         if (!response.ok) return
         const latest: HeroSlide[] = await response.json()
         if (controller.signal.aborted) return
-        const live = new Set([...HERO_DEMO_PHOTOS, ...latest].map(({ src }) => src))
-        for (const src of photoLoads.current.keys()) {
-          if (!live.has(src)) photoLoads.current.delete(src)
-        }
-        setRotation((current) => mergeSlides(current, latest))
+        loadCatalog(latest)
       } catch {
         // Keep the current rotation when the catalog cannot be reached.
       } finally {
@@ -211,7 +229,7 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
       document.removeEventListener('visibilitychange', refresh)
       request?.abort()
     }
-  }, [inView])
+  }, [inView, loadCatalog])
 
   useEffect(() => {
     if (!multiple || dragging || hovered || captionFocused || paused || reducedMotion || autoplay === 'off' || !inView) return
@@ -224,7 +242,7 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
       if (document.hidden) return
       void prepare(order[(activeIndex + 1) % order.length])
       if (order.length > 2) void prepare(order[(activeIndex + 2) % order.length])
-      timer = window.setTimeout(() => {
+      if (coverOpen) timer = window.setTimeout(() => {
         void advance(1, true, () => session === playback && !document.hidden)
       }, SLIDE_DURATION)
     }
@@ -236,7 +254,7 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', schedule)
     }
-  }, [activeIndex, advance, autoplay, captionFocused, dragging, hovered, inView, multiple, order, paused, prepare, reducedMotion])
+  }, [activeIndex, advance, autoplay, captionFocused, coverOpen, dragging, hovered, inView, multiple, order, paused, prepare, reducedMotion])
 
   useEffect(() => {
     if (!isFlipping) return
@@ -272,6 +290,7 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
   }
 
   function browse(direction: -1 | 1, animate: boolean) {
+    setCoverOpen(true)
     setPaused(true)
     void advance(direction, animate)
   }
@@ -286,7 +305,7 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
       tabIndex={multiple ? 0 : undefined}
       onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
       onPointerLeave={() => setHovered(false)}
-      onFocus={(event) => { if (event.target === event.currentTarget) setPaused(true) }}
+      onFocus={(event) => { setCoverOpen(true); if (event.target === event.currentTarget) setPaused(true) }}
       onKeyDown={(event) => {
         if (!multiple) return
         if (event.key === ' ' && event.target === event.currentTarget && !reducedMotion && autoplay === 'on') {
@@ -299,6 +318,7 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
         }
       }}
     >
+      <Suspense><CatalogSlides slides={slides} onLoad={loadCatalog} /></Suspense>
       {multiple && (
         <p id={instructionsId} className="sr-only">
           Swipe or drag left or right to browse photos. With a keyboard, use the arrow keys to browse.
@@ -379,6 +399,13 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
               <HeroPhotoLayer photo={active.photo} priority={activeSlide.src === LEAD_PHOTO.src} />
             </div>
           )}
+          {!coverOpen && <div ref={coverRef} className="home-hero-cover" onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget) setCoverOpen(true)
+          }}>
+            <Image src="/icons/hidden-gems-pin.svg" alt="" width={49} height={58} loading="eager" className="home-hero-cover-mark" />
+            <p className="home-hero-cover-title">HiddenGems <em>Nepal</em></p>
+            <p className="home-hero-cover-type">Travel journal</p>
+          </div>}
         </div>
       </div>
 
@@ -396,7 +423,7 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
                 {activeSlide.name} <ArrowUpRight aria-hidden="true" className="inline size-3.5" />
               </Link>
               <div className="mt-1 flex flex-wrap items-center gap-2">
-                {activeSlide.district && <p className="text-xs text-[#f4eadb]">{activeSlide.district}</p>}
+                {activeSlide.district && <p className="home-photo-district">{activeSlide.district}</p>}
                 {activeSlide.pending && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-950">Pending verification</span>}
               </div>
             </div>
@@ -412,7 +439,13 @@ export function HeroSlideshow({ slides }: { slides: HeroFrame[] }) {
             </div>
           )}
         </div>
-        {multiple && <p aria-hidden="true" className="home-photo-hint">Swipe or drag</p>}
+        {multiple && <div className="home-photo-controls" role="group" aria-label="Book controls">
+          <button type="button" aria-label="Previous page" title="Previous page" onClick={() => browse(-1, !reducedMotion)}><ChevronLeft aria-hidden="true" size={19} /></button>
+          {!reducedMotion && autoplay === 'on' && <button type="button" aria-label={paused ? 'Play page turns' : 'Pause page turns'} title={paused ? 'Play page turns' : 'Pause page turns'} onClick={() => setPaused((value) => !value)}>
+            {paused ? <Play aria-hidden="true" size={16} /> : <Pause aria-hidden="true" size={16} />}
+          </button>}
+          <button type="button" aria-label="Next page" title="Next page" onClick={() => browse(1, !reducedMotion)}><ChevronRight aria-hidden="true" size={19} /></button>
+        </div>}
       </div>
     </div>
   )

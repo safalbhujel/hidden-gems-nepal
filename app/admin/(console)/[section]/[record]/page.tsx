@@ -20,7 +20,7 @@ import { placeMediaUrl } from '@/lib/utils/place-media'
 
 type Staff = Awaited<ReturnType<typeof requireAdminPage>>
 const placeFields = [
-  ...recordFields('places'), 'location', 'created_at', 'show_pending_details', 'submitted_by', 'video_url',
+  ...recordFields('places'), 'location', 'created_at', 'show_pending_details', 'submitted_by', 'video_url', 'deleted_at',
   'categories(name)', 'districts(name, provinces(name))', 'publisher:profiles!places_submitted_by_fkey(id,username,full_name)',
   'place_images(id,image_url,sort_order,created_at)', 'place_tags(tag_id,tags(name))',
 ].join(',')
@@ -92,7 +92,7 @@ export default async function RecordPage({ params, searchParams }: {
 }) {
   const staff = await requireAdminPage()
   const { section, record } = await params
-  if (!isSection(section)) notFound()
+  if (!isSection(section) || section === 'deleted-places') notFound()
   const view = getView(section)
   const context = contextSchema.parse(await searchParams)
   const back = context.place && (section === 'comments' || section === 'media' || section === 'reviews') ? `/admin/${section}?place=${context.place}` :
@@ -123,7 +123,10 @@ export default async function RecordPage({ params, searchParams }: {
   if (section === 'audit' ? !/^\d{1,18}$/.test(record) : !z.uuid().safeParse(record).success) notFound()
   const [row, options] = await Promise.all([readRecord(staff, section, record, context), getRecordOptions(section)])
   if (!row) notFound()
-  if (section === 'places') return <>{breadcrumb}<PlaceRecord place={row as PlaceAdminRecord} options={options} /></>
+  if (section === 'places') return <>
+    {row.deleted_at ? <Link href="/admin/deleted-places" prefetch={false} className="ops-link ops-record-back"><ArrowLeft size={16} aria-hidden="true" /> Deleted bin</Link> : breadcrumb}
+    <PlaceRecord place={row as PlaceAdminRecord} options={options} />
+  </>
 
   const title = section === 'media' ? 'Gallery photo' : section === 'reviews' ? 'Visitor review' : section === 'comments' ? 'Visitor comment' :
     section === 'audit' ? `Audit entry ${record}` : String(row[view.key] || view.title)

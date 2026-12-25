@@ -14,6 +14,7 @@ export const getHeroSlides = unstable_cache(async (): Promise<HeroSlide[]> => {
     .from('places')
     .select('id, name, slug, status, districts(name), place_images!inner(image_url, sort_order)')
     .in('status', ['APPROVED', 'PENDING'])
+    .is('deleted_at', null)
     .or('status.eq.APPROVED,show_pending_details.eq.true')
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })

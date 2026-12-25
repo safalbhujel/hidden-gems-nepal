@@ -10,6 +10,7 @@ const labels: Record<string, string> = {
   average_rating: 'Rating', review_count: 'Reviews', admin: 'Site owner', changed_fields: 'Changed fields',
   sort_order: 'Display order', banned_until: 'Suspended until', is_active: 'Active', image_url: 'Photo',
   created_at: 'Created', updated_at: 'Updated', actor_id: 'Staff account', request_id: 'Request number',
+  deleted_at: 'Deleted',
   target_ids: 'Affected records', submitted_by: 'Submitted by', map_url: 'Address or map link', user_id: 'Account',
 }
 

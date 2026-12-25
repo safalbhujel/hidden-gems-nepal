@@ -20,6 +20,10 @@ export const views = {
       { name: 'latitude', label: 'Latitude', type: 'number' }, { name: 'longitude', label: 'Longitude', type: 'number' },
     ],
   },
+  'deleted-places': {
+    title: 'Deleted bin', description: 'Restore places to their previous publication status.', table: 'places',
+    key: 'name', searchable: 'name', columns: ['name', 'status', 'deleted_at'],
+  },
   reviews: { title: 'Reviews', description: 'Moderate published ratings and visitor reviews.', table: 'reviews', key: 'comment', searchable: 'comment', columns: ['comment', 'rating', 'place_id', 'created_at'] },
   comments: { title: 'Comments', description: 'Review and remove follow-up comments for a destination.', table: 'comments', key: 'comment', columns: ['comment', 'username', 'created_at'] },
   media: {

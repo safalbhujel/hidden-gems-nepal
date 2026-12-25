@@ -15,6 +15,7 @@ export async function GET(request: NextRequest) {
     .from('places')
     .select('name, slug, districts(name), categories(name)')
     .eq('status', 'APPROVED')
+    .is('deleted_at', null)
     .or(placeSearchFilter(term))
     .limit(8)
     .abortSignal(request.signal)

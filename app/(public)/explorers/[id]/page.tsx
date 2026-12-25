@@ -56,13 +56,14 @@ export default async function ExplorerPage({ params }: ExplorerPageProps) {
     createSupabaseAdminClient().from('places')
       .select('id, name, slug, status, place_images ( image_url, sort_order )', { count: 'exact' })
       .eq('submitted_by', explorer.id).in('status', ['APPROVED', 'PENDING'])
+      .is('deleted_at', null)
       .or('status.eq.APPROVED,show_pending_details.eq.true')
       .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(8),
     supabase.from('places').select('id', { head: true, count: 'exact' })
-      .eq('submitted_by', explorer.id).eq('status', 'APPROVED'),
+      .eq('submitted_by', explorer.id).eq('status', 'APPROVED').is('deleted_at', null),
     supabase.from('reviews')
       .select('id, places!inner ( id )', { head: true, count: 'exact' })
-      .eq('user_id', explorer.id).eq('places.status', 'APPROVED'),
+      .eq('user_id', explorer.id).eq('places.status', 'APPROVED').is('places.deleted_at', null),
     user ? getPlaceContributorContacts(supabase, [explorer.id]) : null,
   ]);
 

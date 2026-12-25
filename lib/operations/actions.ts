@@ -43,7 +43,7 @@ const details = {
 
 const intent = z.object({
   section: z.string().max(30),
-  operation: z.enum(['update','create','delete','moderate','suspend','restore','attach','detach','video','upload-photo','upload-video','set-cover']),
+  operation: z.enum(['update','create','delete','moderate','suspend','restore','restore-place','attach','detach','video','upload-photo','upload-video','set-cover']),
   ids: z.array(uuid).max(50),
 })
 
@@ -55,7 +55,9 @@ const videoUpload = z.file().min(1).max(maxUploadBytes).mime(['video/mp4', 'vide
 export async function operate(_previous: MutationState, form: FormData): Promise<MutationState> {
   const result = await mutate(form)
   const section = form.get('section')
+  if (result.success && form.get('operation') === 'restore-place') redirect(`/admin/places/${form.get('id')}`)
   if (result.success && form.get('operation') === 'delete' && form.get('return_to_list') === 'true' && typeof section === 'string' && isSection(section)) {
+    if (section === 'places') redirect(`/admin/deleted-places?moved=${form.get('id')}`)
     const place = uuid.safeParse(form.get('place_id'))
     if (section === 'media' && place.success) redirect(`/admin/places/${place.data}#place-photos`)
     if ((section === 'comments' || section === 'reviews') && place.success) redirect(`/admin/${section}?place=${place.data}`)
@@ -89,7 +91,7 @@ async function mutate(form: FormData): Promise<MutationState> {
       const photo = operation === 'upload-photo'
       const file = (photo ? photoUpload : videoUpload).safeParse(form.get('upload'))
       if (!file.success) return { error: photo ? 'Choose a JPEG, PNG, or WebP up to 3.5 MB.' : 'Choose an MP4 or WebM up to 3.5 MB.' }
-      const { data: place } = await supabase.from('places').select('id,submitted_by').eq('id', ids[0]).maybeSingle()
+      const { data: place } = await supabase.from('places').select('id,submitted_by').eq('id', ids[0]).is('deleted_at', null).maybeSingle()
       if (!place || !uuid.safeParse(place.submitted_by).success) return { error: 'The destination needs a valid submission owner.' }
 
       const extension = photo ? 'webp' : await videoExtension(file.data)
@@ -206,6 +208,11 @@ async function mutate(form: FormData): Promise<MutationState> {
       if (ids.length !== 1 || !tagId.success) return { error: 'Select a destination and tag.' }
       resource = 'place_tags'
       ids.push(tagId.data)
+    } else if (operation === 'restore-place' && section === 'deleted-places') {
+      const deletedAt = z.iso.datetime({ offset: true }).safeParse(form.get('deleted_at'))
+      if (ids.length !== 1 || !deletedAt.success) return { error: 'Refresh the Deleted bin and select a place to restore.' }
+      action = 'restore'
+      fields.deleted_at = deletedAt.data
     } else if (operation === 'delete' && ['places', 'reviews', 'media', 'categories', 'tags', 'districts', 'provinces'].includes(section)) {
       if (ids.length !== 1) return { error: 'Select one record to delete.' }
     } else {
@@ -218,6 +225,11 @@ async function mutate(form: FormData): Promise<MutationState> {
       if (error.code === '23503') return { error: 'This record is still referenced by another record.' }
       if (error.code === '23505') return { error: 'A record with these details already exists.' }
       return { error: 'The change was rejected.' }
+    }
+    if (resource === 'places' && (action === 'delete' || action === 'restore')) {
+      if (!data) return { error: 'This place changed. Refresh the page and try again.' }
+      revalidateContent(resource)
+      return { success: action === 'delete' ? 'Place moved to the Deleted bin.' : 'Place restored.' }
     }
     revalidateContent(resource)
     return { success: data ? 'Change saved.' : 'No records needed updating.' }

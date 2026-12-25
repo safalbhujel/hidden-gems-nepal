@@ -37,7 +37,7 @@ const ownerEdit = z.object({
   longitude !== null && latitude !== null && isWithinNepal(longitude, latitude));
 
 async function isPublishedPlace(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, id: string) {
-  const { data } = await supabase.from('places').select('id').eq('id', id).eq('status', 'APPROVED').maybeSingle();
+  const { data } = await supabase.from('places').select('id').eq('id', id).eq('status', 'APPROVED').is('deleted_at', null).maybeSingle();
   return Boolean(data);
 }
 
@@ -120,6 +120,7 @@ export async function updatePlaceAction(formData: FormData): Promise<UpdatePlace
     .update(updatePayload)
     .eq('id', placeId)
     .eq('submitted_by', user.id)
+    .is('deleted_at', null)
     .select('slug')
     .maybeSingle();
 
@@ -221,6 +222,7 @@ export async function sharePendingPlaceAction(placeId: string, slug: string) {
   const { data, error } = await createSupabaseAdminClient().from('places')
     .update({ show_pending_details: true })
     .eq('id', target.data.placeId).eq('slug', slug).eq('submitted_by', user.id).eq('status', 'PENDING')
+    .is('deleted_at', null)
     .select('id').maybeSingle();
 
   if (error || !data) return { error: 'Only the author can share a place that is pending verification.' };

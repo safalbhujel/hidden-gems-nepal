@@ -64,6 +64,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         place_images ( image_url, sort_order )
       `)
       .eq('submitted_by', user.id)
+      .is('deleted_at', null)
       .order('created_at', { ascending: false }),
 
     supabase
@@ -85,6 +86,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       `)
       .eq('user_id', user.id)
       .eq('places.status', 'APPROVED')
+      .is('places.deleted_at', null)
       .order('created_at', { ascending: false }),
 
     supabase
@@ -97,6 +99,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     supabase.from('account_closure_requests').select('user_id').eq('user_id', user.id).maybeSingle(),
     supabase.from('places').select('id', { count: 'exact', head: true })
       .eq('submitted_by', user.id).in('status', ['APPROVED', 'PENDING'])
+      .is('deleted_at', null)
       .or('status.eq.APPROVED,show_pending_details.eq.true'),
   ]);
 

@@ -24,7 +24,7 @@ export async function GET(request: Request, context: RouteContext<'/api/media/[p
   if (limited) return limited
   try {
     const database = createSupabaseAdminClient()
-    const { data: place, error } = await database.from('places').select('id,status,show_pending_details,submitted_by,video_url,place_images(image_url)').eq('id', placeId).maybeSingle()
+    const { data: place, error } = await database.from('places').select('id,status,show_pending_details,submitted_by,video_url,place_images(image_url)').eq('id', placeId).is('deleted_at', null).maybeSingle()
     if (error || !place) return unavailable()
     const publicPhoto = bucket === 'place-images' && place.status === 'PENDING' && place.show_pending_details
     if (place.status !== 'APPROVED' && !publicPhoto) {

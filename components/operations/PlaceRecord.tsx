@@ -11,13 +11,26 @@ import { parseMediaSources } from '@/lib/utils/media'
 import { placeMediaUrl } from '@/lib/utils/place-media'
 
 export type PlaceAdminRecord = AdminRecord & {
-  name: string; slug: string; status: string; show_pending_details: boolean; video_url?: string;
+  name: string; slug: string; status: string; show_pending_details: boolean; video_url?: string; deleted_at: string | null;
   categories?: { name: string }; districts?: { name: string; provinces?: { name: string } };
   publisher?: { id: string; full_name?: string; username?: string };
   place_images?: AdminGalleryPhoto[]; place_tags?: { tag_id: string; tags?: { name: string } }[];
 }
 
 export function PlaceRecord({ place, options }: { place: PlaceAdminRecord; options: AdminOptions }) {
+  if (place.deleted_at) return <>
+    <header className="ops-heading ops-record-heading">
+      <div><h1>{place.name}</h1><p>Moved to the Deleted bin on {recordValue(place.deleted_at)}.</p></div>
+    </header>
+    <section className="ops-panel ops-record-section" aria-labelledby="place-restore">
+      <h2 id="place-restore">Restore place</h2>
+      <p>Restoring this place returns it to its previous publication status.</p>
+      <OperationForm section="deleted-places" operation="restore-place" id={place.id} label="Restore place">
+        <input type="hidden" name="deleted_at" value={place.deleted_at} />
+      </OperationForm>
+    </section>
+  </>
+
   const photos = [...(place.place_images ?? [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id.localeCompare(b.id))
   const videos = parseMediaSources(place.video_url)
   const coords = parsePostgisPoint(place.location)
@@ -134,8 +147,8 @@ export function PlaceRecord({ place, options }: { place: PlaceAdminRecord; optio
     </div>
     <section className="ops-panel ops-record-section ops-risk-section" aria-labelledby="place-remove">
       <h2 id="place-remove">Remove place</h2>
-      <p>Delete this destination from HiddenGems Nepal.</p>
-      <OperationForm section="places" id={place.id} label="Delete place" operation="delete" confirm returnToList />
+      <p>Move this place out of the catalog. You can restore it from the Deleted bin at any time.</p>
+      <OperationForm section="places" id={place.id} label="Move to Deleted bin" operation="delete" confirm returnToList />
     </section>
   </>
 }

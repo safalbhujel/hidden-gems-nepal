@@ -19,7 +19,6 @@ import { HeroSlideshow } from '@/components/home/HeroSlideshow'
 import { ContributeHeading } from '@/components/home/ContributeHeading'
 import { getHeroSlides } from '@/lib/queries/hero-slides'
 import { WelcomeBanner } from '@/components/home/WelcomeBanner'
-import { HERO_DEMO_PHOTOS, shuffleHeroSlides } from '@/lib/utils/hero-photo'
 
 // SEO 
 export const metadata = {
@@ -54,39 +53,40 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const feedPage = Number.isInteger(requestedPage) && requestedPage >= 1 && requestedPage <= 2000 ? requestedPage : 1
   const userId = getSafeServerUser().then(({ user }) => user?.id ?? null)
   const placeGroups = userId.then(getHomePlaceGroups).catch(() => null)
+  const heroSlides = getHeroSlides().catch(() => [])
 
   return (
     <>
       <section className="site-shell home-hero">
         <div className="home-hero-frame">
           <div className="home-hero-content">
+            <p className="home-hero-brand">
+              <Image src="/icons/hidden-gems-pin.svg" alt="" width={27} height={32} loading="eager" />
+              <span>HiddenGems <span>Nepal</span></span>
+            </p>
             <Suspense>
               <HomeWelcome welcome={Boolean(resolvedParams?.welcome)} />
             </Suspense>
-
             <h1 className="home-hero-title">
               Discover the Nepal that <em className="home-hero-highlight">most people miss.</em>
             </h1>
             <p className="home-hero-description">
               Find quiet waterfalls, small tea shops, and hilltop viewpoints shared by locals across Nepal.
             </p>
-            <div className="home-hero-search">
-              <SmartSearchBar />
-              <div className="home-hero-links">
-                <Link href="/explore" className={buttonVariants({ className: 'min-h-11 gap-2 px-4' })}>
-                  <Compass aria-hidden="true" className="size-4" /> Browse places
-                </Link>
-                <Link className="home-map-link" href="/explore?view=map#explore-results">
-                  <MapIcon aria-hidden="true" className="size-4" /> Explore the map
-                  <ArrowRight aria-hidden="true" className="motion-arrow size-4" />
-                </Link>
-              </div>
+          </div>
+          <HeroSlideshow slides={heroSlides} />
+          <div className="home-hero-search">
+            <SmartSearchBar />
+            <div className="home-hero-links">
+              <Link href="/explore" className={buttonVariants({ className: 'min-h-11 gap-2 px-4' })}>
+                <Compass aria-hidden="true" className="size-4" /> Browse places
+              </Link>
+              <Link className="home-map-link" href="/explore?view=map#explore-results">
+                <MapIcon aria-hidden="true" className="size-4" /> Explore the map
+                <ArrowRight aria-hidden="true" className="motion-arrow size-4" />
+              </Link>
             </div>
           </div>
-
-          <Suspense fallback={<HeroSlideshow slides={[]} />}>
-            <HomeHeroPhotos />
-          </Suspense>
         </div>
       </section>
 
@@ -176,13 +176,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       </section>
     </>
   )
-}
-
-async function HomeHeroPhotos() {
-  const slides = await getHeroSlides().catch(() => [])
-  const [firstShared, ...shared] = shuffleHeroSlides(slides)
-  const rotation = shuffleHeroSlides([...shared, ...HERO_DEMO_PHOTOS.slice(1)])
-  return <HeroSlideshow slides={firstShared ? [firstShared, ...rotation] : rotation} />
 }
 
 async function HomeWelcome({ welcome }: { welcome: boolean }) {
