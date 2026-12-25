@@ -715,6 +715,27 @@ export function LocationPickerMap({
       </div>
 
       {/* ── 2. Interactive Map Container ───────────────────────────────── */}
+      {!usingFallback && <div className="space-y-2">
+        <div role="group" aria-label="Map layers" className="grid w-full max-w-sm grid-cols-3 gap-1 rounded-full border border-zinc-700/70 bg-zinc-950/85 p-1">
+          {([['outdoors', Mountain], ['satellite', Globe], ['dark', Map]] as const).map(([layer, Icon]) => (
+            <button
+              key={layer}
+              type="button"
+              onClick={() => selectLayer(layer)}
+              aria-pressed={activeLayer === layer}
+              disabled={mapStatus !== 'ready'}
+              className={`flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-full px-1 text-xs font-semibold transition-colors disabled:opacity-60 sm:gap-1.5 sm:px-3 ${
+                activeLayer === layer ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>{MAP_LAYERS[layer].label}</span>
+            </button>
+          ))}
+        </div>
+        {layerMessage && <p role="status" className="text-xs text-zinc-300">{layerMessage}</p>}
+      </div>}
+
       <div className="relative h-[440px] sm:h-[480px] lg:h-[520px] w-full rounded-2xl overflow-hidden border border-zinc-800/90 shadow-inner">
         {/* ── Floating Search Bar Overlay ── */}
         <div className="pointer-events-none absolute inset-x-0 top-3.5 z-30 px-3.5">
@@ -1075,55 +1096,8 @@ export function LocationPickerMap({
 
       </div>
 
-        {/* Map styles and location actions */}
-        {layerMessage && mapStatus === 'ready' && <p role="status" className="text-xs text-zinc-300">{layerMessage}</p>}
+        {/* Location actions */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Segmented Map Styles Pill */}
-          {!usingFallback && <div role="group" aria-label="Map layers" className="flex items-center h-10 rounded-full border border-zinc-700/70 bg-zinc-950/85 backdrop-blur-xl p-1 shadow-lg shrink-0">
-            <button
-              type="button"
-              onClick={() => selectLayer('outdoors')}
-              aria-pressed={activeLayer === 'outdoors'}
-              title="Topographic Terrain"
-              className={`flex items-center gap-1.5 rounded-full h-8 px-3 text-xs font-semibold transition-all cursor-pointer ${
-                activeLayer === 'outdoors'
-                  ? 'bg-white text-zinc-950 shadow-sm font-bold'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              <Mountain className="h-3.5 w-3.5" />
-              <span>Terrain</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => selectLayer('satellite')}
-              aria-pressed={activeLayer === 'satellite'}
-              title="Satellite Imagery"
-              className={`flex items-center gap-1.5 rounded-full h-8 px-3 text-xs font-semibold transition-all cursor-pointer ${
-                activeLayer === 'satellite'
-                  ? 'bg-white text-zinc-950 shadow-sm font-bold'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              <Globe className="h-3.5 w-3.5" />
-              <span>Satellite</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => selectLayer('dark')}
-              aria-pressed={activeLayer === 'dark'}
-              title="Dark Navigation Map"
-              className={`flex items-center gap-1.5 rounded-full h-8 px-3 text-xs font-semibold transition-all cursor-pointer ${
-                activeLayer === 'dark'
-                  ? 'bg-white text-zinc-950 shadow-sm font-bold'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              <Map className="h-3.5 w-3.5" />
-              <span>Dark map</span>
-            </button>
-          </div>}
-
           {/* My Location Button */}
           <button
             type="button"

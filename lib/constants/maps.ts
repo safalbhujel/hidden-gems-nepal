@@ -10,6 +10,7 @@ export const NEPAL_BOUNDS: [[number, number], [number, number]] = [
 
 // Geometric center of Nepal [lng, lat]
 export const NEPAL_CENTER: [number, number] = [84.124, 28.3949];
+export const SATELLITE_IMAGERY_ORIGIN = 'https://gibs.earthdata.nasa.gov';
 
 // Enhanced map configuration with realistic 3D and cinematic feel
 export const MAP_CONFIG = {
@@ -22,7 +23,7 @@ export const MAP_CONFIG = {
 
   // Default photorealistic satellite style, topographic outdoor style, and dark vector style
   style: 'mapbox://styles/mapbox/dark-v11',
-  satelliteStyle: 'mapbox://styles/mapbox/satellite-streets-v12',
+  satelliteStyle: '/maps/satellite-luxury-nepal.json',
   outdoorsStyle: 'mapbox://styles/mapbox/outdoors-v12',
   darkStyle: 'mapbox://styles/mapbox/dark-v11',
 

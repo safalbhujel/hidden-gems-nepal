@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState, type RefObject } from 'react'
 import type mapboxgl from 'mapbox-gl'
-import { MAP_CONFIG, setupEnhancedMap } from '@/lib/constants/maps'
+import { MAP_CONFIG, SATELLITE_IMAGERY_ORIGIN, setupEnhancedMap } from '@/lib/constants/maps'
 
 export const MAP_LAYERS = {
   outdoors: { label: 'Terrain', style: MAP_CONFIG.outdoorsStyle },
@@ -17,8 +17,8 @@ function matchesLayerError(error: mapboxgl.ErrorEvent['error'], layer: MapLayer)
   if (!error || !('url' in error) || typeof error.url !== 'string' || !('status' in error)) return false
   const status = Number(error.status)
   if (![401, 403, 404, 429].includes(status) && !(status >= 500)) return false
-  return error.url.includes(MAP_LAYERS[layer].style.slice('mapbox://styles'.length)) ||
-    (layer === 'satellite' && /\/mapbox\.satellite\b/.test(error.url))
+  const stylePath = MAP_LAYERS[layer].style.replace('mapbox://styles/', '/styles/v1/')
+  return error.url.includes(stylePath) || (layer === 'satellite' && error.url.startsWith(`${SATELLITE_IMAGERY_ORIGIN}/`))
 }
 
 export function useMapLayers(mapRef: RefObject<mapboxgl.Map | null>, onUnavailable: (status: 'fallback') => void) {
