@@ -6,7 +6,7 @@ import { Map as MapIcon } from 'lucide-react';
 import type { PlaceCardData, PlaceMapPin, Category, District } from '@/lib/types/places';
 import { PlaceCard } from '@/components/places/PlaceCard';
 
-const MAP_SIZE = 'h-[min(70dvh,42rem)] min-h-100 w-full';
+const MAP_SIZE = 'h-[min(74dvh,42rem)] min-h-96 w-full sm:h-[min(70dvh,42rem)] sm:min-h-100';
 const ExploreMap = dynamic(() => import('@/components/maps/ExploreMap').then((mod) => mod.ExploreMap), {
   ssr: false,
   loading: () => (
@@ -50,7 +50,7 @@ export function ExploreViewSwitcher({
   const count = viewMode === 'map' ? mapPins.length : places.length + pending.length;
 
   return (
-    <div className="space-y-6">
+    <div className={viewMode === 'map' ? 'space-y-3 sm:space-y-6' : 'space-y-6'}>
       <p role="status" className="text-sm font-medium text-muted-foreground">
         {failed ? 'Places unavailable' : <>Showing <span className="font-bold text-foreground">{count}</span> {count === 1 ? 'place' : 'places'}</>}
       </p>
@@ -89,7 +89,7 @@ export function ExploreViewSwitcher({
           </div>
         )
       ) : (
-        <div className="relative">
+        <div className="relative -mx-2 sm:mx-0">
           <ExploreMap
             mapboxToken={mapboxToken}
             places={mapPins}

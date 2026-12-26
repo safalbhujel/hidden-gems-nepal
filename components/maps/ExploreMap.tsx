@@ -490,11 +490,11 @@ export function ExploreMap({
   const initialFallbackPlace = usingFallback ? places.find(({ slug }) => slug === initialSelectedSlug) : undefined;
 
   return (
-    <div data-map-status={mapStatus} className={`relative flex flex-col overflow-hidden rounded-xl border border-border bg-muted/20 ${className}`}>
+    <div data-map-status={mapStatus} className={`explore-map relative flex flex-col overflow-hidden rounded-xl border border-border bg-muted/20 ${className}`}>
       {/* ── Floating Map Top Controls Overlay (Z-Index 30) ────────────────── */}
-      <div className="map-interaction pointer-events-none absolute inset-x-0 top-3 z-30 px-3 sm:px-4">
+      <div className="map-interaction pointer-events-none absolute inset-x-0 top-2 z-30 px-2 sm:top-3 sm:px-4">
         {/* Row 1: Spacious Search Dialogue Bar + Quick Actions (Desktop & Mobile) */}
-        <div className="flex items-center justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2 sm:gap-2.5">
           {/* Left: Expansive Place Search Bar */}
           <div className="flex items-center gap-2 flex-1 max-w-full lg:max-w-3xl xl:max-w-4xl">
             {/* Search Dialogue Box */}
@@ -505,7 +505,7 @@ export function ExploreMap({
             >
               {/* Search Trigger Bar */}
               <div
-                className={`group relative flex items-center h-11 w-full rounded-2xl border transition-colors duration-200 bg-background/95 dark:bg-background/90 backdrop-blur-xl shadow-[0_8px_25px_rgba(0,0,0,0.10)] ${
+                className={`group relative flex h-10 w-full items-center rounded-xl border bg-background/95 shadow-[0_8px_25px_rgba(0,0,0,0.10)] backdrop-blur-xl transition-colors duration-200 sm:h-11 sm:rounded-2xl dark:bg-background/90 ${
                   isSearchOpen
                     ? 'border-[#FF8500] ring-2 ring-[#FF8500]/25'
                     : 'border-border/80 hover:border-border'
@@ -559,7 +559,7 @@ export function ExploreMap({
 
               {/* ── Floating Search Dialogue Panel ───────────────────────────── */}
               {isSearchOpen && (
-                <div id={searchPanelId} className="absolute top-full left-0 -right-13 mt-2 z-50 max-h-72 overflow-auto rounded-2xl border border-border/80 bg-background/98 dark:bg-background/95 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.25)] motion-safe:animate-in motion-safe:fade-in-0 duration-150 sm:right-0">
+                <div id={searchPanelId} className="absolute top-full left-0 -right-12 mt-2 z-50 max-h-72 overflow-auto rounded-2xl border border-border/80 bg-background/98 dark:bg-background/95 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.25)] motion-safe:animate-in motion-safe:fade-in-0 duration-150 sm:right-0">
                   {/* Exact GPS Coordinate Detection Highlight Card */}
                   {detectedCoords && (
                     <div className="p-3 border-b border-[#FF8500]/30 bg-[#FF8500]/10">
@@ -775,7 +775,7 @@ export function ExploreMap({
               onClick={handleFindNearMe}
               disabled={isLocating}
               aria-label="Near Me"
-              className="size-11 rounded-2xl border border-border/80 bg-background/95 hover:bg-background text-foreground shadow-sm backdrop-blur-xl transition-colors active:scale-[0.98] cursor-pointer sm:w-auto sm:px-3.5"
+              className="size-10 cursor-pointer rounded-xl border border-border/80 bg-background/95 text-foreground shadow-sm backdrop-blur-xl transition-colors hover:bg-background active:scale-[0.98] sm:h-11 sm:w-auto sm:rounded-2xl sm:px-3.5"
             >
               {isLocating ? (
                 <Loader2 className="h-4 w-4 animate-spin text-[#FF8500]" />
@@ -807,13 +807,13 @@ export function ExploreMap({
       )}
 
       {(locationMessage || (!usingFallback && layerMessage)) && (
-        <div role="status" className="map-interaction absolute left-3 right-16 top-17 z-30 rounded-lg border bg-card px-3 py-2 text-sm sm:right-auto">
+        <div role="status" className="map-interaction absolute top-14 right-14 left-2 z-30 rounded-lg border bg-card px-3 py-2 text-sm sm:top-17 sm:right-auto sm:left-3">
           {locationMessage || layerMessage}
         </div>
       )}
 
       {/* ── Floating Map Tools Dock: Layers & Camera Views (Z-Index 20) ────── */}
-      {!usingFallback && <div className="map-interaction pointer-events-none absolute bottom-9 inset-x-3 sm:inset-x-4 z-20 flex flex-wrap items-center gap-2">
+      {!usingFallback && <div className="map-interaction pointer-events-none absolute bottom-6 left-2 right-12 z-20 flex flex-wrap items-center gap-1 sm:inset-x-4 sm:bottom-9 sm:gap-2">
         {/* Style Layer Toggle (Terrain vs Satellite) */}
         <div role="group" aria-label="Map layers" className="map-tools-group">
           <button
@@ -851,7 +851,7 @@ export function ExploreMap({
             className={`map-tool-button ${activeLayer === 'dark' ? 'bg-foreground text-background shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'}`}
           >
             <Moon aria-hidden="true" className="size-3.5" />
-            <span>Dark map</span>
+            <span>Dark<span className="max-sm:sr-only"> map</span></span>
           </button>
         </div>
 
@@ -906,7 +906,7 @@ export function ExploreMap({
 
       {/* ── Instagram / Story Style Floating Place Card ──────────────────────── */}
       {mapStatus !== 'loading' && activePlace && (
-        <div id={previewId} className={`absolute inset-x-3 z-30 sm:left-auto sm:w-[380px] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 duration-200 ease-ui-out ${usingFallback ? 'bottom-13 right-16' : 'bottom-39 sm:bottom-24 sm:right-4'}`}>
+        <div id={previewId} className={`absolute inset-x-3 z-30 sm:left-auto sm:w-[380px] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 duration-200 ease-ui-out ${usingFallback ? 'bottom-13 right-16' : 'bottom-29 sm:bottom-24 sm:right-4'}`}>
           <div className="relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2 overflow-hidden rounded-2xl border border-border/80 bg-background/95 p-3 text-foreground shadow-[0_20px_40px_-15px_rgba(0,0,0,0.15)] backdrop-blur-xl sm:gap-x-3.5 sm:p-3.5">
             {/* Close Button */}
             <button

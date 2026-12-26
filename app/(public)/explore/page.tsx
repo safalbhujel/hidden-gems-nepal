@@ -236,8 +236,8 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
         </nav>
       )}
 
-      <div id="explore-results" className="scroll-mt-24">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div id={viewMode === 'grid' ? 'explore-results' : undefined} className="relative scroll-mt-24">
+        <div className={`flex flex-wrap items-center justify-between gap-3 ${viewMode === 'map' ? 'mb-3 sm:mb-5' : 'mb-5'}`}>
           <VerificationFilters value={verification} links={{
             all: exploreHref(urlParams, { status: undefined }),
             verified: exploreHref(urlParams, { status: 'verified' }),
@@ -245,6 +245,7 @@ async function ExploreContent({ searchParams }: { searchParams: Promise<ExploreP
           }} />
           <div className="ml-auto"><ExploreViewNavigation viewMode={viewMode} gridHref={gridHref} mapHref={mapHref} /></div>
         </div>
+        {viewMode === 'map' && <div id="explore-results" className="sm:absolute sm:inset-x-0 sm:top-0 sm:scroll-mt-24" />}
         <Suspense key={"results-" + urlParams.toString()} fallback={<PlacesGridSkeleton />}>
           <PlacesResults
             search={search}

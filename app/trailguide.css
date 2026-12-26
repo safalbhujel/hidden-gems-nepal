@@ -976,6 +976,27 @@
     transition: color 150ms ease, background-color 150ms ease;
   }
 
+  @media (width < 40rem) {
+    .map-tools-group {
+      padding: 0.125rem;
+      border-radius: var(--radius-md);
+    }
+
+    .map-tool-button {
+      min-width: 2.25rem;
+      min-height: 2.25rem;
+      justify-content: center;
+      padding-inline: 0.1875rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.6875rem;
+      white-space: nowrap;
+    }
+
+    .map-tool-button > svg {
+      display: none;
+    }
+  }
+
   .explore-map-marker {
     width: 2.75rem;
     height: 2.875rem;
@@ -1264,6 +1285,15 @@
   width: 2.75rem;
   height: 2.75rem;
   line-height: 2.75rem;
+}
+
+@media (width < 40rem) {
+  .explore-map[data-map-status] .mapboxgl-ctrl-group > button,
+  .explore-map .nepal-fallback-map .leaflet-control-zoom a {
+    width: 2.25rem;
+    height: 2.25rem;
+    line-height: 2.25rem;
+  }
 }
 
 .nepal-fallback-map .leaflet-control-attribution {
