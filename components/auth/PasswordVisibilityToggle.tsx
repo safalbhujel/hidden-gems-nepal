@@ -1,3 +1,5 @@
+import { Eye, EyeOff } from 'lucide-react';
+
 export function PasswordVisibilityToggle({
   inputId,
   visible,
@@ -7,17 +9,17 @@ export function PasswordVisibilityToggle({
   visible: boolean;
   onToggle: () => void;
 }) {
-  const label = visible ? 'Hide' : 'Show';
+  const Icon = visible ? EyeOff : Eye;
 
   return (
     <button
       type="button"
       aria-controls={inputId}
-      aria-label={`${label} password`}
+      aria-label={visible ? 'Hide password' : 'Show password'}
       onClick={onToggle}
-      className="absolute inset-y-1 end-1 w-13 cursor-pointer rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      className="absolute inset-y-1 end-1 grid w-13 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
     >
-      {label}
+      <Icon aria-hidden="true" className="size-4" />
     </button>
   );
 }

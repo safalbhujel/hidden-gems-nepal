@@ -18,6 +18,7 @@ import {
   getExtraCommentsForPlace,
 } from '@/lib/supabase/interactions'
 import type {
+  AroundNepalPlace,
   Category,
   District,
   GetPlacesOptions,
@@ -141,6 +142,35 @@ export async function getHomePlaceGroups(userId: string | null) {
     recent: ranked((row) => row.created_at, 24),
     topRated: ranked((row) => row.average_rating === null ? null : Number(row.average_rating), 6),
     mostHidden: ranked((row) => row.hidden_score === null ? null : Number(row.hidden_score), 6),
+  }
+}
+
+export async function getAroundNepalPlaces(userId: string | null): Promise<AroundNepalPlace[]> {
+  const supabase = createSupabaseAdminClient()
+  const batchSize = 150
+  const places: AroundNepalPlace[] = []
+  let afterId: string | undefined
+
+  // Use the same public statuses as Community discoveries, including shared pending places.
+  for (;;) {
+    const query = cardQuery(supabase, userId, false, 'ALL').order('id').limit(batchSize)
+    const { data, error } = await (afterId ? query.gt('id', afterId) : query)
+    if (error) throw new Error('Could not load Around Nepal places', { cause: error })
+    if (!data?.length) return places
+
+    for (const place of enrichPlaceCards(data, userId)) {
+      const {
+        id, slug, name, status, description, hidden_score, budget, categories,
+        districts, cover_image_url, is_saved, latitude, longitude,
+      } = place
+      places.push({
+        id, slug, name, status, description, hidden_score, budget, categories,
+        districts, cover_image_url, is_saved, latitude, longitude,
+      })
+    }
+
+    if (data.length < batchSize) return places
+    afterId = data[data.length - 1].id
   }
 }
 

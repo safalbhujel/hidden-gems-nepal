@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition, useEffect, useRef } from 'react';
+import { useState, useTransition, useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -26,6 +26,11 @@ import { authDestination, localPath } from '@/lib/security/redirect';
 import { passwordHint, validateNewPassword } from '@/lib/security/password';
 
 export type AuthMode = 'login' | 'signup';
+
+const authModes = [
+  { value: 'login', label: 'Sign in' },
+  { value: 'signup', label: 'Sign up' },
+] as const;
 
 export type AuthFlowView =
   | 'login-credentials'
@@ -78,6 +83,11 @@ export function UnifiedAuthFlow({
   };
 
   const [view, setView] = useState<AuthFlowView>(computeInitialView);
+  const formPanelId = useId();
+  const signInModeButton = useRef<HTMLButtonElement>(null);
+  const isSignupForm = view === 'signup-form';
+  const showModeSwitch = view === 'login-credentials' || isSignupForm;
+  const selectedMode = isSignupForm ? 'signup' : 'login';
 
   // Form Fields State
   const [email, setEmail] = useState(initialEmail);
@@ -119,10 +129,13 @@ export function UnifiedAuthFlow({
 
   // Switch between Sign In and Sign Up modes cleanly
   const switchMode = (newMode: AuthMode) => {
+    const nextView = newMode === 'login' ? 'login-credentials' : 'signup-form';
+    if (view === nextView || isPending || isGoogleLoading) return;
+
     setErrorMsg(null);
     setShowPassword(false);
     setMode(newMode);
-    setView(newMode === 'login' ? 'login-credentials' : 'signup-form');
+    setView(nextView);
     const destination = redirectedFrom === '/' ? '' : `?redirectedFrom=${encodeURIComponent(redirectedFrom)}`;
     window.history.replaceState(null, '', `/${newMode}${destination}`);
   };
@@ -379,15 +392,10 @@ export function UnifiedAuthFlow({
     <div
       role="region"
       aria-label={mode === 'signup' ? 'Sign up' : 'Sign in'}
-      className="account-panel relative"
+      className={`account-panel relative${showModeSwitch ? ' self-start' : ''}`}
     >
-
-      {/* ════════════════════════════════════════════════════════════════════════
-         VIEW 1: SIGN IN — DIRECT EMAIL + PASSWORD (Instant Login)
-         ════════════════════════════════════════════════════════════════════════ */}
-      {view === 'login-credentials' && (
-        <div className="animate-in fade-in-50 duration-200">
-          {/* Brand Header & Logo */}
+      {showModeSwitch && (
+        <>
           <div className="flex flex-col items-center text-center">
             <Link
               href="/"
@@ -415,10 +423,49 @@ export function UnifiedAuthFlow({
             </Link>
 
             <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground leading-tight">
-              Sign in
+              {isSignupForm ? 'Create your account' : 'Sign in'}
             </h1>
           </div>
 
+          <div
+            role="group"
+            aria-label="Account mode"
+            className="relative isolate mt-5 grid grid-cols-2 rounded-xl border border-border/80 bg-muted p-1"
+          >
+            {authModes.map(({ value, label }) => (
+              <button
+                key={value}
+                ref={value === 'login' ? signInModeButton : undefined}
+                type="button"
+                aria-pressed={selectedMode === value}
+                aria-controls={formPanelId}
+                disabled={isPending || isGoogleLoading}
+                onClick={() => switchMode(value)}
+                className="h-11 cursor-pointer rounded-lg px-2 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default"
+              >
+                {label}
+              </button>
+            ))}
+            <div
+              aria-hidden="true"
+              data-mode={selectedMode}
+              className="auth-mode-highlight pointer-events-none absolute inset-1 grid grid-cols-2 bg-card text-sm font-semibold text-foreground"
+            >
+              {authModes.map(({ value, label }) => (
+                <span key={value} className="grid place-items-center px-2">
+                  {label}
+                </span>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+         VIEW 1: SIGN IN — DIRECT EMAIL + PASSWORD (Instant Login)
+         ════════════════════════════════════════════════════════════════════════ */}
+      {view === 'login-credentials' && (
+        <div id={formPanelId} className="auth-mode-content">
           {/* Error Banner */}
           {errorMsg && (
             <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
@@ -541,19 +588,6 @@ export function UnifiedAuthFlow({
             </Button>
           </form>
 
-          {/* Mode Switcher Footer */}
-          <div className="mt-7 border-t border-border/70 pt-5 text-center">
-            <p className="text-xs text-muted-foreground">
-              New to HiddenGems Nepal?{' '}
-              <button
-                type="button"
-                onClick={() => switchMode('signup')}
-                className="font-semibold text-primary hover:underline cursor-pointer"
-              >
-                Create an account →
-              </button>
-            </p>
-          </div>
         </div>
       )}
 
@@ -561,42 +595,11 @@ export function UnifiedAuthFlow({
          VIEW 2: SIGN UP — STEP 1: REGISTRATION FORM (Email, Handle, Password)
          Flow: email -> password & confirm password -> validate OTP
          ════════════════════════════════════════════════════════════════════════ */}
-      {view === 'signup-form' && (
-        <div className="animate-in fade-in-50 duration-200">
-          {/* Brand Header & Logo */}
-          <div className="flex flex-col items-center text-center">
-            <Link
-              href="/"
-              className="group mb-4 inline-flex items-center justify-center transition-transform duration-200 hover:scale-105 active:scale-95"
-              aria-label="HiddenGems Nepal home"
-            >
-              <Image
-                src="/icons/HiddenGemsNepal_Affinity.svg"
-                alt="HiddenGems Nepal"
-                width={160}
-                height={120}
-                loading="eager"
-                decoding="async"
-                className="h-14 w-auto object-contain drop-shadow-xs dark:hidden"
-              />
-              <Image
-                src="/icons/HiddenGemsNepal_Affinityy.svg"
-                alt="HiddenGems Nepal"
-                width={160}
-                height={120}
-                loading="eager"
-                decoding="async"
-                className="hidden h-14 w-auto object-contain drop-shadow-xs dark:block"
-              />
-            </Link>
-
-            <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground leading-tight">
-              Create your account
-            </h1>
-            <p className="mt-2 text-xs sm:text-sm text-muted-foreground max-w-[320px] mx-auto leading-relaxed">
-              We’ll email you a six-digit verification code.
-            </p>
-          </div>
+      {isSignupForm && (
+        <div id={formPanelId} className="auth-mode-content">
+          <p className="mx-auto mt-3 max-w-[320px] text-center text-xs leading-relaxed text-muted-foreground sm:text-sm">
+            We’ll email you a six-digit verification code.
+          </p>
 
           {/* Error Banner */}
           {errorMsg && (
@@ -608,7 +611,10 @@ export function UnifiedAuthFlow({
                   <div className="mt-1.5 flex items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => switchMode('login')}
+                      onClick={() => {
+                        signInModeButton.current?.focus();
+                        switchMode('login');
+                      }}
                       className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
                     >
                       Sign In with Password →
@@ -746,19 +752,6 @@ export function UnifiedAuthFlow({
             </Button>
           </form>
 
-          {/* Mode Switcher Footer */}
-          <div className="mt-7 border-t border-border/70 pt-5 text-center">
-            <p className="text-xs text-muted-foreground">
-              Already have an account?{' '}
-              <button
-                type="button"
-                onClick={() => switchMode('login')}
-                className="font-semibold text-primary hover:underline cursor-pointer"
-              >
-                Sign in →
-              </button>
-            </p>
-          </div>
         </div>
       )}
 

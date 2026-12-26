@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Popover } from '@base-ui/react/popover';
 import {
   ArrowUpRight, BadgeCheck, Bookmark, ChevronDown, Clock3, Compass, Gem, House, ListFilter,
-  CircleHelp, LogOut, Map as MapIcon, Menu, Mountain, Plus, Settings, Star, UserRound, X,
+  CircleHelp, LogOut, Map as MapIcon, Menu, Plus, Settings, Star, UserRound, X,
 } from 'lucide-react';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { createSupabaseBrowserClient, signOutInBrowser } from '@/lib/supabase/client';
@@ -18,25 +18,17 @@ import { ScrollProgress } from './site-utilities';
 
 const MAP_HREF = '/explore?view=map#explore-results';
 const SAVED_HREF = '/profile?tab=saved';
-const savedDestination = { href: SAVED_HREF, label: 'Saved places', icon: Bookmark };
-const destinations = {
-  explore: [
-    { href: '/explore', label: 'All places', icon: Compass },
-    { href: '/explore#explore-filters', label: 'Categories', icon: ListFilter },
-    { href: '/explore?sort=highest_rated&status=verified', label: 'Top rated', icon: Star },
-    { href: '/explore?sort=most_hidden&status=verified', label: 'Most hidden', icon: Gem },
-    { href: '/explore?status=verified', label: 'Verified places', icon: BadgeCheck },
-    { href: '/explore?status=pending', label: 'Awaiting verification', icon: Clock3 },
-  ],
-  trips: [
-    { href: '/#trip-ideas', label: 'Trip ideas', icon: Mountain },
-    { href: '/#plan-a-visit', label: 'Plan a visit', icon: MapIcon },
-    savedDestination,
-  ],
-};
+const savedDestination = { href: SAVED_HREF, label: 'Saved Gems', icon: Bookmark };
+const exploreDestinations = [
+  { href: '/explore', label: 'All places', icon: Compass },
+  { href: '/explore#explore-filters', label: 'Categories', icon: ListFilter },
+  { href: '/explore?sort=highest_rated&status=verified', label: 'Top rated', icon: Star },
+  { href: '/explore?sort=most_hidden&status=verified', label: 'Most hidden', icon: Gem },
+  { href: '/explore?status=verified', label: 'Verified places', icon: BadgeCheck },
+  { href: '/explore?status=pending', label: 'Awaiting verification', icon: Clock3 },
+];
 
-type NavigationMenu = keyof typeof destinations;
-type Destination = (typeof destinations)[NavigationMenu][number];
+type Destination = (typeof exploreDestinations)[number];
 
 export interface NavbarUserProfile {
   username: string;
@@ -180,13 +172,12 @@ function DestinationLinks({ items, current, onNavigate }: {
 
 function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab }: NavbarFrameProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [openMenu, setOpenMenu] = useState<NavigationMenu | null>(null);
+  const [exploreOpen, setExploreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const onExplore = pathname === '/explore';
   const onMap = onExplore && view === 'map';
-  const tripsHref = pathname === '/profile' && tab === 'saved' ? SAVED_HREF : undefined;
+  const onSaved = pathname === '/profile' && tab === 'saved';
   const section = onMap ? 'map'
-    : tripsHref ? 'trips'
     : onExplore || pathname.startsWith('/places/') ? 'explore'
     : undefined;
   const exploreHref = onExplore && !onMap
@@ -210,7 +201,7 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab 
     function closeHiddenMenu() {
       if (desktop.matches) setMobileMenuOpen(false);
       else {
-        setOpenMenu(null);
+        setExploreOpen(false);
         setAccountOpen(false);
       }
     }
@@ -219,30 +210,7 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab 
   }, []);
 
   const closeMobileMenu = () => setMobileMenuOpen(false);
-  const closeDesktopMenu = () => setOpenMenu(null);
   const closeAccount = () => setAccountOpen(false);
-
-  function renderMenu(name: NavigationMenu, label: string, current?: string) {
-    return (
-      <Popover.Root
-        open={openMenu === name}
-        onOpenChange={(open) => setOpenMenu((previous) => open ? name : previous === name ? null : previous)}
-      >
-        <Popover.Trigger className="site-nav-segment" data-link={name}>
-          {label}
-          <ChevronDown aria-hidden="true" className="site-nav-chevron size-3.5" />
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Backdrop className="site-nav-backdrop" />
-          <Popover.Positioner sideOffset={12} collisionPadding={16} className="z-60 hidden lg:block">
-            <Popover.Popup className="site-nav-popup nav-surface" aria-label={label}>
-              <DestinationLinks items={destinations[name]} current={current} onNavigate={closeDesktopMenu} />
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
-    );
-  }
 
   return (
     <>
@@ -254,11 +222,25 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab 
           </div>
 
           <nav className="site-nav-rail hidden lg:flex" data-section={section} aria-label="Main navigation">
-            {renderMenu('explore', 'Explore', exploreHref)}
+            <Popover.Root open={exploreOpen} onOpenChange={setExploreOpen}>
+              <Popover.Trigger className="site-nav-segment" data-link="explore">
+                Explore <ChevronDown aria-hidden="true" className="site-nav-chevron size-3.5" />
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Backdrop className="site-nav-backdrop" />
+                <Popover.Positioner sideOffset={12} collisionPadding={16} className="z-60 hidden lg:block">
+                  <Popover.Popup className="site-nav-popup nav-surface" aria-label="Explore">
+                    <DestinationLinks items={exploreDestinations} current={exploreHref} onNavigate={() => setExploreOpen(false)} />
+                  </Popover.Popup>
+                </Popover.Positioner>
+              </Popover.Portal>
+            </Popover.Root>
             <Link href={MAP_HREF} prefetch={false} aria-current={onMap ? 'page' : undefined} className="site-nav-segment" data-link="map">
               Interactive Map
             </Link>
-            {renderMenu('trips', 'Plan a Trip', tripsHref)}
+            <Link href={SAVED_HREF} prefetch={false} aria-current={onSaved ? 'page' : undefined} className="site-nav-segment">
+              <Bookmark aria-hidden="true" className="size-4" /> Saved Gems
+            </Link>
             <Link href="/submit" className="nav-share self-center" aria-current={pathname === '/submit' ? 'page' : undefined}>
               <Plus aria-hidden="true" className="size-4 shrink-0" /> Submit a Gem
             </Link>
@@ -274,7 +256,7 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab 
                 <Popover.Positioner align="end" sideOffset={10} className="z-60">
                   <Popover.Popup aria-label="Profile menu" className="nav-surface min-w-46 p-1.5">
                     <DestinationLinks items={accountLinks} current={pathname} onNavigate={closeAccount} />
-                    {userProfile && <DestinationLinks items={[savedDestination]} current={tripsHref} onNavigate={closeAccount} />}
+                    {userProfile && <DestinationLinks items={[savedDestination]} current={onSaved ? SAVED_HREF : undefined} onNavigate={closeAccount} />}
                     <DestinationLinks items={helpLinks} current={pathname} onNavigate={closeAccount} />
                     {userProfile && (
                       <button type="button" onClick={() => { closeAccount(); void onLogout() }} className="nav-menu-item w-full"><LogOut aria-hidden="true" className="size-4" /> Log out</button>
@@ -295,6 +277,9 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab 
         <Link href={MAP_HREF} className="site-dock-item" aria-current={onMap ? 'page' : undefined}>
           <MapIcon aria-hidden="true" className="size-5" /><span>Map</span>
         </Link>
+        <Link href={SAVED_HREF} prefetch={false} className="site-dock-item" aria-label="Saved Gems" aria-current={onSaved ? 'page' : undefined}>
+          <Bookmark aria-hidden="true" className="size-5" /><span>Saved</span>
+        </Link>
         <Link href="/submit" className="site-dock-item site-dock-submit" aria-current={pathname === '/submit' ? 'page' : undefined}>
           <Plus aria-hidden="true" className="size-5" /><span>Submit</span>
         </Link>
@@ -312,14 +297,13 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab 
             <nav className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-4" aria-label="More destinations">
               <div className="grid gap-0.5">
                 <DestinationLinks items={[{ href: '/', label: 'Home', icon: House }, ...accountLinks]} current={pathname} onNavigate={closeMobileMenu} />
-                <DestinationLinks items={destinations.trips} current={tripsHref} onNavigate={closeMobileMenu} />
               </div>
               <details className="rounded-xl border px-2">
                 <summary className="site-nav-disclosure flex min-h-11 cursor-pointer items-center justify-between gap-2 px-2 text-sm font-semibold">
                   Browse by category or ranking <ChevronDown aria-hidden="true" className="site-nav-chevron size-4" />
                 </summary>
                 <div className="grid gap-0.5 pb-2">
-                  <DestinationLinks items={destinations.explore.slice(1)} current={exploreHref} onNavigate={closeMobileMenu} />
+                  <DestinationLinks items={exploreDestinations.slice(1)} current={exploreHref} onNavigate={closeMobileMenu} />
                 </div>
               </details>
               <div className="grid gap-0.5 border-t pt-3">

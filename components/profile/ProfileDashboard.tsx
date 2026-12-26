@@ -563,7 +563,7 @@ export function ProfileDashboard({
       {/* ── Tab Content: Saved Wishlist ──────────────────────────────────── */}
         <Tabs.Panel value="saved" className="profile-panel">
           <div className="profile-section-heading">
-            <h2>Saved places</h2>
+            <h2>Saved Gems</h2>
             <Link href="/explore" className={buttonVariants({ variant: 'outline', className: 'h-10' })}>
               <Compass aria-hidden="true" /> Find places
             </Link>

@@ -108,6 +108,11 @@ export interface PlaceCardData {
 // ─────────────────────────────────────────────────────────────────────────────
 // PlaceMapPin — data shape for interactive Mapbox pins
 // ─────────────────────────────────────────────────────────────────────────────
+export type AroundNepalPlace = Pick<PlaceCardData,
+  'id' | 'slug' | 'name' | 'status' | 'description' | 'hidden_score' | 'budget' |
+  'categories' | 'districts' | 'cover_image_url' | 'is_saved' | 'latitude' | 'longitude'
+>
+
 export interface PlaceMapPin {
   id: string
   slug: string

@@ -3,20 +3,19 @@ import Link from 'next/link'
 import Image from 'next/image'
 import {
   ArrowRight,
-  Bookmark,
   Compass,
   Map as MapIcon,
-  Plus,
 } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import { SmartSearchBar } from '@/components/search/SmartSearchBar'
 import { FeaturedGemsClient } from '@/components/places/FeaturedGemsClient'
 import { PlaceCardSkeleton } from '@/components/places/PlaceCard'
-import { getHomePlaceGroups, getCategories, getDistricts, getPlacesForCards } from '@/lib/queries/places'
+import { getAroundNepalPlaces, getHomePlaceGroups, getCategories, getDistricts, getPlacesForCards } from '@/lib/queries/places'
 import { getSafeServerUser } from '@/lib/supabase/server'
 import { CategoryIcon } from '@/components/icons/CategoryIcon'
 import { HeroSlideshow } from '@/components/home/HeroSlideshow'
 import { ContributeHeading } from '@/components/home/ContributeHeading'
+import { AroundNepal, AroundNepalFallback } from '@/components/home/AroundNepal'
 import { getHeroSlides } from '@/lib/queries/hero-slides'
 
 // SEO 
@@ -32,12 +31,6 @@ const DISTRICTS = [
 
 const RECENT_PLACE_LIMIT = 12
 
-const TRIP_IDEAS = [
-  { title: 'Gokyo Lakes', district: 'solukhumbu', description: 'Glacial lakes and high paths in the Khumbu.', image: '/hero/gokyo-lakes.webp' },
-  { title: 'Patan Durbar Square', district: 'lalitpur', description: 'Courtyards, brick alleys, and Newar architecture.', image: '/hero/patan-durbar-square.webp' },
-  { title: 'Kanyam, Ilam', district: 'ilam', description: 'Green tea gardens and hill roads in eastern Nepal.', image: '/hero/kanyam-tea-gardens.webp' },
-]
-
 interface HomePageProps {
   searchParams?: Promise<{
     feedPage?: string | string[]
@@ -51,6 +44,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const userId = getSafeServerUser().then(({ user }) => user?.id ?? null)
   const placeGroups = userId.then(getHomePlaceGroups).catch(() => null)
   const heroSlides = getHeroSlides().catch(() => [])
+  const aroundPlaces = userId.then(getAroundNepalPlaces).catch(() => null)
 
   return (
     <>
@@ -88,34 +82,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         <HomeDiscovery userId={userId} placeGroups={placeGroups} feedPage={feedPage} />
       </Suspense>
 
-      <section className="site-shell scroll-mt-24 py-12 sm:py-16" id="trip-ideas" aria-labelledby="trip-ideas-heading">
-        <h2 id="trip-ideas-heading" className="trail-heading">Where to go next</h2>
-        <ul className="home-trip-grid mt-6">
-          {TRIP_IDEAS.map(({ title, district, description, image }, index) => (
-            <li key={district} className={index === 0 ? 'home-trip-feature' : undefined}>
-              <Link href={`/explore?district=${district}`} className="home-trip-link group">
-                <Image
-                  src={image}
-                  loading="lazy"
-                  decoding="async"
-                  alt=""
-                  fill
-                  sizes={index === 0 ? '(max-width: 767px) 94vw, (max-width: 1280px) 54vw, 690px' : '(max-width: 639px) 94vw, (max-width: 1280px) 45vw, 525px'}
-                  className="object-cover"
-                />
-                <span className="absolute inset-0 bg-linear-to-t from-black/95 via-black/40 to-transparent" />
-                <span className="relative flex items-end justify-between gap-2">
-                  <span>
-                    <span className="home-trip-title block font-semibold tracking-tight">{title}</span>
-                    <span className="mt-1 block text-sm text-white/90">{description}</span>
-                  </span>
-                  <ArrowRight aria-hidden="true" className="motion-arrow size-5 shrink-0" />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <Suspense fallback={<AroundNepalFallback />}>
+        <HomeAroundNepal places={aroundPlaces} userId={userId} />
+      </Suspense>
 
       <section className="home-districts" aria-labelledby="home-districts">
         <div className="site-shell home-district-layout">
@@ -136,25 +105,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         </div>
       </section>
 
-      <section className="site-shell scroll-mt-24 py-12 sm:py-16" id="plan-a-visit" aria-labelledby="plan-a-visit-heading">
-        <h2 id="plan-a-visit-heading" className="trail-heading">Plan a visit</h2>
-        <ul className="mt-5 grid gap-3 sm:grid-cols-3">
-          {[
-            { title: 'Get your bearings', description: 'See shared places on the terrain map before choosing a route.', href: '/explore?view=map#explore-results', icon: MapIcon },
-            { title: 'Save your shortlist', description: 'Bookmark places and find them together when you’re ready to go.', href: '/profile?tab=saved', icon: Bookmark },
-            { title: 'Share what you find', description: 'Add a place with photos, directions, and tips from your visit.', href: '/submit', icon: Plus },
-          ].map(({ title, description, href, icon: Icon }) => (
-            <li key={href}>
-              <Link href={href} className="group block h-full rounded-xl border bg-card p-5 transition-colors hover:border-primary/55">
-                <Icon aria-hidden="true" className="mb-4 size-6 text-primary-ink" />
-                <span className="flex items-center justify-between gap-2 font-semibold">{title}<ArrowRight aria-hidden="true" className="motion-arrow size-4 shrink-0" /></span>
-                <span className="mt-1.5 block text-sm leading-relaxed text-muted-foreground">{description}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
       <section className="site-shell home-contribute">
         <div className="home-contribute-inner">
           <div>
@@ -170,6 +120,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       </section>
     </>
   )
+}
+
+async function HomeAroundNepal({ places, userId }: {
+  places: Promise<Awaited<ReturnType<typeof getAroundNepalPlaces>> | null>
+  userId: Promise<string | null>
+}) {
+  const [entries, owner] = await Promise.all([places, userId])
+  return <AroundNepal places={entries} userId={owner} />
 }
 
 function HomeDiscoveryFallback() {

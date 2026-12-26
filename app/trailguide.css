@@ -706,34 +706,6 @@
     color: hsl(var(--primary-ink));
   }
 
-  .home-trip-grid { display: grid; gap: 0.875rem; }
-  .home-trip-link {
-    position: relative;
-    display: flex;
-    min-height: 13rem;
-    height: 100%;
-    flex-direction: column;
-    justify-content: flex-end;
-    overflow: hidden;
-    border-radius: var(--radius-xl);
-    padding: clamp(1rem, 2vw, 1.5rem);
-    background: #29231b;
-    color: #fffaf5;
-  }
-  .home-trip-feature .home-trip-link { min-height: clamp(16rem, 33vw, 28rem); }
-  .home-trip-title { font-size: 1.25rem; line-height: 1.15; }
-  .home-trip-feature .home-trip-title { font-size: clamp(1.5rem, 3vw, 2.25rem); }
-
-  @media (min-width: 40rem) {
-    .home-trip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .home-trip-feature { grid-column: 1 / -1; }
-  }
-
-  @media (min-width: 48rem) {
-    .home-trip-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
-    .home-trip-feature { grid-area: span 2 / 1; }
-  }
-
   .home-photo-footer {
     position: absolute;
     inset: auto clamp(0.75rem, 2vw, 1.5rem) clamp(0.75rem, 2vw, 1.5rem);
@@ -1099,6 +1071,29 @@
     background: hsl(var(--card));
   }
 
+  .auth-mode-highlight {
+    clip-path: inset(0 50% 0 0 round var(--radius));
+  }
+
+  .auth-mode-highlight[data-mode="signup"] {
+    clip-path: inset(0 0 0 50% round var(--radius));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .auth-mode-highlight {
+      transition: clip-path 250ms var(--ease-ui-in-out);
+    }
+  }
+
+  .auth-mode-content {
+    opacity: 1;
+    transition: opacity 200ms var(--ease-ui-out);
+
+    @starting-style {
+      opacity: 0.55;
+    }
+  }
+
   @media (max-width: 79.99rem) {
     .admin-places-table,
     .admin-places-table > thead,
@@ -1405,8 +1400,6 @@
   .home-hero-book-shade[data-role="leaf-back"] { animation: hero-book-leaf-brighten var(--hero-page-turn-duration) var(--ease-ui-out) both; }
 
   @media (hover: hover) and (pointer: fine) {
-    .home-trip-link img { transition: scale 260ms var(--ease-ui-out); }
-    .home-trip-link:hover img { scale: 1.035; }
   }
 }
 
