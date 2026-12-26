@@ -21,11 +21,14 @@ Find quiet waterfalls, small tea shops, and hilltop viewpoints shared by locals 
 
 A community travel guide for the places people usually hear about by word of mouth. Browse for a peaceful walk, a café worth the detour, or a sunset view for the weekend. Place pages bring together photos, a location, and details from people who know the place.
 
-## Why try it?
+# Why try it?
 
-- **Find a place that fits your day.** Browse by district or category, look for something near you, and check the photos and directions before setting out.
-- **Help a local place get discovered.** Share a family-run tea shop, a community homestay, or a viewpoint in your village. A clear photo and useful directions can put it on the map for people who’d never hear about it otherwise.
-- **Pass along what you learned.** A note about the best time to go, typical costs, or where a trail begins makes the next person’s visit easier.
+- ## Find a place that fits your day.
+- Browse by district or category, look for something near you, and check the photos and directions before setting out.
+- ## Help a local place get discovered.
+-  Share a family-run tea shop, a community homestay, or a viewpoint in your village. A clear photo and useful directions can put it on the map for people who’d never hear about it otherwise.
+- ## Pass along what you learned.
+-  A note about the best time to go, typical costs, or where a trail begins makes the next person’s visit easier.
 
 <details>
 <summary><strong>Plan your first outing</strong></summary>
