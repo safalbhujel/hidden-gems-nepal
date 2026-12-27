@@ -6,7 +6,10 @@ import {
 import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowLeft, ArrowRight, ImageOff, MapPin, X } from 'lucide-react'
-import { animate, motion, useInView, useMotionValue, useMotionValueEvent, useTransform, type MotionValue } from 'motion/react'
+import {
+  animate, cancelFrame, cubicBezier, frame, motion, useInView, useMotionValue, useMotionValueEvent, useTransform,
+  type FrameData, type MotionValue,
+} from 'motion/react'
 import { SaveBookmarkButton } from '@/components/places/PlaceActionButtons'
 import { VerificationBadge } from '@/components/places/PlaceVerification'
 import { usePrefersReducedMotion, useSitePreference } from '@/lib/site-preferences'
@@ -16,7 +19,11 @@ import { canOptimizePlaceImage } from '@/lib/utils/media'
 import styles from './around-nepal.module.css'
 
 const MOBILE_QUERY = '(width < 48rem)'
-const ORBIT_STEP_MS = 4400
+const ORBIT_STEP_MS = 3500
+const HOVER_BRAKE_MS = 150
+const HOVER_RESUME_MS = 260
+const brakeEase = cubicBezier(0.23, 1, 0.32, 1)
+const resumeEase = cubicBezier(0.77, 0, 0.175, 1)
 
 function subscribeToMobile(callback: () => void) {
   const query = window.matchMedia(MOBILE_QUERY)
@@ -75,12 +82,11 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
   const stageRef = useRef<HTMLDivElement>(null)
   const previewHeading = useRef<HTMLHeadingElement>(null)
   const drag = useRef<DragStart | null>(null)
-  const mousePosition = useRef<{ x: number; y: number; step: number; card: Element | null } | null>(null)
   const suppressClick = useRef(false)
   const animation = useRef<{ stop: () => void } | null>(null)
   const target = useRef<number | null>(null)
   const centerRef = useRef(0)
-  const direction = useRef(1)
+  const orbitSpeed = useRef(0)
   const phase = useMotionValue(0)
   const count = places.length
   const stageId = useId()
@@ -105,7 +111,7 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
   const slider = mobile || reduced
   const bounded = slider && count < 3
   const previewOpen = selected !== null
-  const autoplay = !slider && count > 1 && photoMotion === 'on' && inView && pageVisible && !hovered &&
+  const autoplay = !slider && count > 1 && photoMotion === 'on' && inView && pageVisible &&
     !keyboardFocused && !previewOpen && !dragging && !aligning
   const current = places[wrapIndex(center, count)]
   const currentIndex = wrapIndex(center, count)
@@ -119,19 +125,38 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
   })
 
   useEffect(() => {
-    if (!autoplay) return
-    let frame: number
-    let previous: number | undefined
-    function advance(now: number) {
-      if (previous !== undefined) {
-        phase.set(phase.get() + direction.current * Math.min(now - previous, 50) / ORBIT_STEP_MS)
-      }
-      previous = now
-      frame = requestAnimationFrame(advance)
+    if (!autoplay) {
+      orbitSpeed.current = 0
+      return
     }
-    frame = requestAnimationFrame(advance)
-    return () => cancelAnimationFrame(frame)
-  }, [autoplay, phase])
+
+    // Keep the current speed when the pointer changes direction across the gallery boundary.
+    const startSpeed = orbitSpeed.current
+    const endSpeed = hovered ? 0 : 1
+    if (startSpeed === 0 && endSpeed === 0) return
+    const duration = hovered ? HOVER_BRAKE_MS : HOVER_RESUME_MS
+    const ease = hovered ? brakeEase : resumeEase
+    let elapsed = 0
+
+    function advance({ delta }: FrameData) {
+      if (drag.current || target.current !== null) {
+        orbitSpeed.current = 0
+        cancelFrame(advance)
+        return
+      }
+
+      elapsed = Math.min(elapsed + delta, duration)
+      const speed = startSpeed + (endSpeed - startSpeed) * ease(elapsed / duration)
+      const averageSpeed = (orbitSpeed.current + speed) / 2
+      orbitSpeed.current = speed
+      phase.set(phase.get() + averageSpeed * delta / ORBIT_STEP_MS)
+
+      if (hovered && elapsed === duration) cancelFrame(advance)
+    }
+
+    frame.update(advance, true)
+    return () => cancelFrame(advance)
+  }, [autoplay, hovered, phase])
 
   useEffect(() => () => animation.current?.stop(), [])
 
@@ -172,7 +197,6 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
   }
 
   function move(step: number, immediate = false) {
-    direction.current = step
     const origin = target.current ?? centerRef.current
     const localIndex = wrapIndex(origin, count)
     const next = bounded ? origin - localIndex + Math.max(0, Math.min(count - 1, localIndex + step)) : origin + step
@@ -193,48 +217,14 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
     stageRef.current?.querySelector<HTMLButtonElement>('[data-current="true"]')?.focus({ preventScroll: true })
   }
 
-  function enterStage(event: PointerEvent<HTMLDivElement>) {
-    if (event.pointerType !== 'mouse') return
-    mousePosition.current = {
-      x: event.clientX,
-      y: event.clientY,
-      step: Math.max(150, event.currentTarget.clientWidth * 0.33),
-      card: null,
-    }
-    setHovered(true)
-  }
-
-  function updatePointer(event: PointerEvent<HTMLDivElement>) {
-    if (event.pointerType !== 'mouse' || mobile) {
-      updateDrag(event)
-      return
-    }
-
-    const previous = mousePosition.current
-    if (!previous) return
-    const dx = event.clientX - previous.x
-    const dy = event.clientY - previous.y
-    const card = event.target instanceof Element ? event.target.closest('button') : null
-    const enteredCard = card !== null && card !== previous.card
-    previous.x = event.clientX
-    previous.y = event.clientY
-    previous.card = card
-
-    // Leave a newly hovered card under the cursor so it can be clicked immediately.
-    if (slider || count < 2 || previewOpen || keyboardFocused || aligning || event.buttons ||
-      enteredCard || dx === 0 || Math.abs(dx) < Math.abs(dy)) return
-
-    direction.current = dx > 0 ? -1 : 1
-    phase.set(phase.get() - dx / previous.step)
-  }
-
   function startDrag(event: PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary || event.button !== 0) return
     suppressClick.current = false
-    if (!mobile || count < 2) return
+    if (count < 2 || (!mobile && event.pointerType !== 'mouse')) return
+    const width = event.currentTarget.clientWidth
     drag.current = {
       pointerId: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp,
-      phase: phase.get(), step: event.currentTarget.clientWidth * 0.65, active: false,
+      phase: phase.get(), step: slider ? width * 0.65 : Math.max(150, width * 0.33), active: false,
     }
   }
 
@@ -292,6 +282,10 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
     }} onFocusCapture={(event) => setKeyboardFocused(event.target.matches(':focus-visible'))}
     onBlurCapture={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocused(false)
+    }} onPointerEnter={(event) => {
+      if (event.pointerType === 'mouse') setHovered(true)
+    }} onPointerLeave={(event) => {
+      if (event.pointerType === 'mouse') setHovered(false)
     }}>
       <div
         ref={stageRef}
@@ -303,14 +297,11 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
         data-dragging={dragging}
         role="group"
         aria-label="Destination photographs"
-        onPointerEnter={enterStage}
         onPointerLeave={(event) => {
-          if (event.pointerType !== 'mouse') return
-          mousePosition.current = null
-          setHovered(false)
+          if (event.pointerType === 'mouse' && !drag.current?.active) finishDrag(event, true)
         }}
         onPointerDown={startDrag}
-        onPointerMove={updatePointer}
+        onPointerMove={updateDrag}
         onPointerUp={(event) => finishDrag(event, false)}
         onPointerCancel={(event) => finishDrag(event, true)}
         onLostPointerCapture={(event) => {

@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState, type PointerEvent } from 'react';
 import Link from 'next/link';
 import { Star, Lock, Clock, Compass, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { PlaceCardData, SortOption, Category, District, VerificationFilter } from '@/lib/types/places';
 import { PlaceCard } from '@/components/places/PlaceCard';
 import { VerificationFilters } from '@/components/places/PlaceVerification';
+import styles from './featured-gems.module.css';
 
 interface FeaturedGemsClientProps {
   recentPlaces: PlaceCardData[] | null;
@@ -40,6 +41,7 @@ export function FeaturedGemsClient({
 }: FeaturedGemsClientProps) {
   const [activeSort, setActiveSort] = useState<SortOption>('newest');
   const [filter, setFilter] = useState<VerificationFilter>('all');
+  const hoveredPhoto = useRef<HTMLImageElement | null>(null);
 
   const places =
     activeSort === 'highest_rated'
@@ -50,14 +52,39 @@ export function FeaturedGemsClient({
 
   function renderCard(place: PlaceCardData) {
     return (
-      <PlaceCard
-        key={place.id}
-        place={place}
-        currentUserId={currentUserId}
-        categories={categories}
-        districts={districts}
-      />
+      <div key={place.id} className={styles.step}>
+        <PlaceCard
+          place={place}
+          currentUserId={currentUserId}
+          categories={categories}
+          districts={districts}
+        />
+      </div>
     );
+  }
+
+  function resetPhoto() {
+    hoveredPhoto.current?.style.removeProperty('--photo-pan-x');
+    hoveredPhoto.current?.style.removeProperty('--photo-pan-y');
+    hoveredPhoto.current = null;
+  }
+
+  function movePhoto(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return;
+
+    const slide = event.target.closest('.gem-photo-slide');
+    const photo = slide?.querySelector('img') ?? null;
+    if (photo !== hoveredPhoto.current) {
+      resetPhoto();
+      hoveredPhoto.current = photo;
+    }
+    if (!slide || !photo) return;
+
+    const { left, top, width, height } = slide.getBoundingClientRect();
+    const x = (event.clientX - left) / width - 0.5;
+    const y = (event.clientY - top) / height - 0.5;
+    photo.style.setProperty('--photo-pan-x', `${x * 4}%`);
+    photo.style.setProperty('--photo-pan-y', `${y * 4}%`);
   }
 
   const mixedFeed = filter === 'all' && activeSort === 'newest';
@@ -100,7 +127,12 @@ export function FeaturedGemsClient({
           <p>{failed ? 'Try reloading the page.' : activeSort === 'highest_rated' && filter !== 'pending' ? 'No rated places yet.' : 'No places in this list yet.'}</p>
         </div>
       ) : (
-        <div className="gem-card-grid">
+        <div
+          className={`gem-card-grid ${styles.ladder}`}
+          onPointerMove={movePhoto}
+          onPointerLeave={resetPhoto}
+          onPointerCancel={resetPhoto}
+        >
           {cards.map(renderCard)}
         </div>
       )}

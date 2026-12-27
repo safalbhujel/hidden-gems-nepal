@@ -1,0 +1,174 @@
+.footer {
+  --footer-glow: 0.24;
+  --footer-line: hsl(var(--foreground) / 0.15);
+  border-block-start: 1px solid hsl(var(--border));
+  background:
+    radial-gradient(ellipse 74% 88% at 96% 102%, hsl(var(--primary) / var(--footer-glow)), transparent 76%),
+    linear-gradient(180deg, hsl(var(--background)), hsl(var(--muted)));
+  color: hsl(var(--foreground));
+}
+
+:global(.dark) .footer { --footer-glow: 0.17; }
+
+.shell { container-type: inline-size; }
+
+.upper {
+  display: grid;
+  gap: clamp(2rem, 5vw, 4rem);
+  padding-block: clamp(2.5rem, 6vw, 6rem) clamp(2.1rem, 4.9vw, 4.75rem);
+}
+
+.lead { align-self: start; }
+
+.contribute {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-block-size: 2.75rem;
+  font-size: clamp(1.95rem, 3.45vw, 3.6rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.055em;
+}
+
+.contribute svg {
+  flex: none;
+  color: hsl(var(--primary-ink));
+}
+
+.contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.1rem;
+  margin-block-start: clamp(0.65rem, 1.4vw, 1.25rem);
+  font-size: 0.875rem;
+  font-style: normal;
+}
+
+.textLink,
+.utility button {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  gap: 0.45rem;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  line-height: 1.35;
+  text-decoration: underline solid transparent;
+  text-underline-offset: 0.23em;
+}
+
+.textLink svg {
+  flex: none;
+  color: hsl(var(--primary-ink));
+}
+
+.textLink:is(:hover, :focus-visible),
+.utility button:is(:hover, :focus-visible) {
+  color: hsl(var(--primary-ink));
+  text-decoration-color: currentColor;
+}
+
+.navigation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: 1.5rem clamp(0.95rem, 2.7vw, 2.75rem);
+}
+
+.group {
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--footer-line);
+  padding-block-start: 0.85rem;
+}
+
+.group:last-child { grid-area: 1 / 2 / span 2; }
+
+.group h2 {
+  margin-block-end: 0.4rem;
+  color: hsl(var(--foreground));
+  font-size: 0.875rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.group ul { font-size: 0.875rem; }
+
+.wordmark {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: clamp(0.5rem, 1.5cqi, 1.5rem);
+  border-block-start: 1px solid var(--footer-line);
+  padding-block: clamp(1.35rem, 3.8vw, 3.75rem) clamp(1.35rem, 2.6vw, 2.85rem);
+}
+
+.brandName {
+  display: flex;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  gap: 0.075em 0.18em;
+  font-size: clamp(1.85rem, 15.2cqi, 5.75rem);
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.065em;
+}
+
+.brandName span { white-space: nowrap; }
+.brandName span:last-child { color: hsl(var(--primary-ink)); }
+
+.mark {
+  flex: none;
+  inline-size: clamp(2rem, 8.1cqi, 6.5rem);
+  block-size: auto;
+  margin-block-end: 0.11em;
+}
+
+.utility {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 1.5rem;
+  border-block-start: 1px solid var(--footer-line);
+  padding-block: 0.55rem 0.85rem;
+  font-size: 0.8125rem;
+}
+
+.utility p { padding-block: 0.55rem 0; }
+
+.utilityLinks {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: clamp(1rem, 3vw, 2rem);
+}
+
+@media (min-width: 43rem) {
+  .navigation { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1.05fr); }
+  .group:last-child { grid-area: auto; }
+  .brandName { font-size: clamp(3.5rem, 10.75cqi, 10rem); }
+  .utility p { padding-block: 0; }
+}
+
+@media (min-width: 61rem) {
+  .upper { grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr); }
+  .contact { flex-direction: column; }
+}
+
+@container (min-width: 72rem) {
+  .navigation { grid-template-columns: minmax(0, 0.85fr) minmax(0, 0.66fr) minmax(0, 1.25fr); }
+
+  .group:last-child ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .textLink,
+  .utility button { transition: color 150ms var(--ease-ui-out), text-decoration-color 150ms var(--ease-ui-out); }
+
+  .contribute svg { transition: transform 160ms var(--ease-ui-out); }
+  .contribute:hover svg { transform: translate(0.2rem, -0.2rem); }
+}

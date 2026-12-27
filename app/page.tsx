@@ -19,7 +19,9 @@ import { CategoryIcon } from '@/components/icons/CategoryIcon'
 import { HeroSlideshow } from '@/components/home/HeroSlideshow'
 import { ContributeHeading } from '@/components/home/ContributeHeading'
 import { AroundNepal, AroundNepalFallback } from '@/components/home/AroundNepal'
+import { DistrictPanorama } from '@/components/home/DistrictPanorama'
 import { getHeroSlides } from '@/lib/queries/hero-slides'
+import featuredStyles from '@/components/places/featured-gems.module.css'
 
 const siteName = 'HiddenGems Nepal'
 const description = 'Explore quiet trails, hilltop viewpoints, and local food across Nepal. Find places on the map and share your own discoveries.'
@@ -116,6 +118,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       </Suspense>
 
       <section className="home-districts" aria-labelledby="home-districts">
+        <DistrictPanorama />
         <div className="site-shell home-district-layout">
           <h2 id="home-districts" className="trail-heading scroll-mt-24">Explore across all 77 districts</h2>
           <ul className="home-district-list">
@@ -162,10 +165,10 @@ function HomeDiscoveryFallback() {
     <section className="site-shell home-featured" aria-busy="true" aria-labelledby="home-featured-loading">
       <h2 id="home-featured-loading" className="trail-heading">Community discoveries</h2>
       <p className="sr-only" role="status">Loading places…</p>
-      <div className="gem-card-grid mt-6">
-        <PlaceCardSkeleton />
-        <div className="hidden sm:block"><PlaceCardSkeleton /></div>
-        <div className="hidden lg:block"><PlaceCardSkeleton /></div>
+      <div className={`gem-card-grid mt-6 ${featuredStyles.ladder}`}>
+        <div className={featuredStyles.step}><PlaceCardSkeleton /></div>
+        <div className={`hidden sm:block ${featuredStyles.step}`}><PlaceCardSkeleton /></div>
+        <div className={`hidden lg:block ${featuredStyles.step}`}><PlaceCardSkeleton /></div>
       </div>
     </section>
   )

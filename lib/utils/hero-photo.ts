@@ -21,6 +21,17 @@ export interface HeroSlide extends HeroFrame {
   slug: string
 }
 
+export const DHAKMAR_PHOTO = {
+  src: '/hero/dhakmar.webp',
+  name: 'Dhakmar',
+  district: 'Mustang',
+  credit: {
+    author: 'Nir gurung',
+    source: 'https://commons.wikimedia.org/wiki/File:Dhakmar_village_mustang.jpg',
+    license: 'CC BY 4.0',
+  },
+} satisfies HeroFrame
+
 export const HERO_DEMO_PHOTOS: readonly [HeroFrame, ...HeroFrame[]] = [
   {
     src: '/hero/gokyo-lakes.webp',
@@ -42,16 +53,7 @@ export const HERO_DEMO_PHOTOS: readonly [HeroFrame, ...HeroFrame[]] = [
       license: 'CC BY-SA 4.0',
     },
   },
-  {
-    src: '/hero/dhakmar.webp',
-    name: 'Dhakmar',
-    district: 'Mustang',
-    credit: {
-      author: 'Nir gurung',
-      source: 'https://commons.wikimedia.org/wiki/File:Dhakmar_village_mustang.jpg',
-      license: 'CC BY 4.0',
-    },
-  },
+  DHAKMAR_PHOTO,
   {
     src: '/hero/patan-durbar-square.webp',
     name: 'Patan Durbar Square',

@@ -1,0 +1,123 @@
+.figure {
+  padding-block-start: clamp(1.25rem, 3.6vw, 3.25rem);
+}
+
+.panorama {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  height: clamp(14rem, 30vw, 28rem);
+  overflow: clip;
+  border-radius: var(--radius);
+}
+
+.panel {
+  position: relative;
+  overflow: hidden;
+  background: hsl(var(--border));
+}
+
+.panel[data-panel='left'] { --crop-offset: 0%; }
+.panel[data-panel='center'] { --crop-offset: -100%; }
+.panel[data-panel='right'] { --crop-offset: -200%; }
+
+/* Each panel frames one third of the same photograph. */
+.crop {
+  position: absolute;
+  inset-block: 0;
+  left: var(--crop-offset);
+  width: 300%;
+}
+
+.photo {
+  object-fit: cover;
+  object-position: 50% 58%;
+}
+
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1.25rem;
+  padding-block-start: 0.75rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.location {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+
+.location svg { color: hsl(var(--primary-ink)); }
+
+.credit a {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: --district-panorama) and (view-timeline-inset: 0 20%) and (animation-range: entry 0% entry 100%) {
+    .panorama {
+      view-timeline-name: --district-panorama;
+      /* Let the folded photograph come into view before opening its sides. */
+      view-timeline-inset: 0 clamp(5rem, 22vh, 15rem);
+      perspective: clamp(25rem, 120vw, 90rem);
+    }
+
+    .panel[data-panel='left'] {
+      --fold-angle: -73deg;
+      --fold-range: entry 3% entry 84%;
+      --shade-direction: to right;
+      transform-origin: right center;
+    }
+
+    .panel[data-panel='right'] {
+      --fold-angle: 73deg;
+      --fold-range: entry 17% entry 100%;
+      --shade-direction: to left;
+      transform-origin: left center;
+    }
+
+    .panel[data-panel]:not([data-panel='center']) {
+      animation: unfold auto var(--ease-ui-in-out) both;
+      animation-timeline: --district-panorama;
+      animation-range: var(--fold-range);
+    }
+
+    .panel[data-panel]:not([data-panel='center'])::after {
+      position: absolute;
+      inset: 0;
+      content: '';
+      background: linear-gradient(var(--shade-direction), rgb(29 21 15 / 0.54), rgb(29 21 15 / 0.12));
+      animation: lift-shade auto linear both;
+      animation-timeline: --district-panorama;
+      animation-range: var(--fold-range);
+    }
+
+    .crop {
+      animation: settle-photo auto linear both;
+      animation-timeline: --district-panorama;
+      animation-range: entry 0% entry 100%;
+    }
+  }
+}
+
+@keyframes unfold {
+  from { transform: rotateY(var(--fold-angle)); }
+  to { transform: rotateY(0deg); }
+}
+
+@keyframes lift-shade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes settle-photo {
+  from { transform: scale(1.1) translateY(2%); }
+  to { transform: none; }
+}

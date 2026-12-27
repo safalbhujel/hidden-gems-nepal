@@ -844,7 +844,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
     align-items: start;
     gap: 2rem clamp(2.5rem, 7vw, 7rem);
-    padding-block: clamp(2.5rem, 6vw, 5.5rem);
+    padding-block: clamp(1.85rem, 3.7vw, 3.75rem) clamp(2.5rem, 6vw, 5.5rem);
   }
 
   .home-district-layout .trail-heading {

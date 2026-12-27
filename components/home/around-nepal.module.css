@@ -106,7 +106,6 @@
 
 .cardButton[data-receding='true'] { opacity: 0.75; }
 .cardButton[aria-expanded='true'] { border-color: hsl(var(--primary)); }
-.stage[data-dragging='true'] .cardButton { cursor: grabbing; }
 
 .cardLabel {
   position: absolute;
@@ -269,9 +268,11 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .stage[data-single='false'] { cursor: grab; }
+  .stage[data-dragging='true'], .stage[data-dragging='true'] .cardButton { cursor: grabbing; }
   .iconButton:enabled:hover { background: var(--atlas-surface); border-color: var(--atlas-subtext); }
   .textAction:hover { text-decoration: underline; text-underline-offset: 0.25em; }
-  .cardButton:hover { border-color: hsl(var(--primary)); opacity: 1; }
+  .stage[data-dragging='false'] .cardButton:hover { border-color: hsl(var(--primary)); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -280,7 +281,7 @@
   }
 
   .stage[data-entered='false'] { opacity: 0.86; transform: translateY(10px); }
-  .cardButton { transition: opacity 150ms var(--ease-ui-out); }
+  .cardButton { transition: opacity 150ms var(--ease-ui-out), border-color 160ms var(--ease-ui-out); }
   .preview {
     opacity: 1;
     transform: translateY(0);
