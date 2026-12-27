@@ -25,8 +25,8 @@ const plainText = (max: number) => z.string().trim().max(max).refine((value) => 
 const coordinates = z.string().regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i).pipe(z.coerce.number()).nullable();
 const fields = z.object({
   name: plainText(140).refine(Boolean),
-  category_id: z.uuid().nullable(),
-  district_id: z.uuid().nullable(),
+  category_id: z.uuid(),
+  district_id: z.uuid(),
   description: plainText(6000).refine(Boolean),
   why_special: plainText(3000).refine(Boolean),
   address: plainText(2048).nullable(),

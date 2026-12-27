@@ -16,4 +16,8 @@ function Label({ className, ...props }: React.ComponentProps<"label">) {
   )
 }
 
-export { Label }
+function RequiredMark() {
+  return <span aria-hidden="true" className="text-primary-ink">*</span>
+}
+
+export { Label, RequiredMark }

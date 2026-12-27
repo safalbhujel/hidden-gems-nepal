@@ -137,6 +137,7 @@
 .ops-filters label { display: inline-flex; align-items: center; gap: 8px; color: var(--ops-muted); }
 .ops-filters label svg { flex: none; }
 .ops-filters :is(input, select) { min-width: 0; max-width: 100%; }
+.ops-filter-status { color: var(--ops-muted); font-size: .84rem; }
 .ops-bin-notice { margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--ops-line); border-radius: 10px; background: var(--ops-tint); }
 :is(.ops-root, .ops-drawer) :is(input:not([type=checkbox]):not([type=hidden]):not([type=radio]),textarea,select) {
   border: 1px solid var(--ops-line);
@@ -268,7 +269,7 @@
   .ops-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .ops-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ops-filters > label, .ops-filters > input:not([type=hidden]) { grid-column: 1 / -1; }
-  .ops-filters > .ops-button { width: 100%; }
+  .ops-filter-status { grid-column: 1 / -1; }
   .ops-filters > .ops-link { min-height: 44px; }
   .ops-toolbar-actions { margin-inline-start: 0; }
   .ops-toolbar-actions > .ops-button { flex: 1 1 auto; }

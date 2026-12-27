@@ -13,11 +13,11 @@ import {
   deleteExtraCommentForPlace,
 } from '@/lib/supabase/interactions';
 import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
-import type { Review } from '@/lib/types/places';
+import type { PlaceCardData, Review } from '@/lib/types/places';
 import { HIDDEN_SCORE_ERROR, parseHiddenScore } from '@/lib/utils/hidden-score';
 import { isWithinNepal } from '@/lib/constants/maps';
 
-const writeLimit = { success: false, error: 'Please wait before making more changes.' };
+const writeLimit = { success: false, error: 'Please wait before making more changes.' } as const;
 const placeSlug = z.string().max(180).regex(/^[a-z0-9_-]+$/i);
 
 const ownerEdit = z.object({
@@ -41,11 +41,12 @@ async function isPublishedPlace(supabase: Awaited<ReturnType<typeof createSupaba
   return Boolean(data);
 }
 
-export interface UpdatePlaceResult {
-  success: boolean;
-  message?: string;
-  error?: string;
-}
+export type UpdatedPlace = Omit<z.infer<typeof ownerEdit>, 'placeId'> &
+  Pick<PlaceCardData, 'status' | 'categories' | 'districts'> & { hidden_score?: number };
+
+type UpdatePlaceResult =
+  | { success: true; message: string; place: UpdatedPlace }
+  | { success: false; error: string };
 
 export interface HeartActionResult {
   success: boolean;
@@ -95,33 +96,27 @@ export async function updatePlaceAction(formData: FormData): Promise<UpdatePlace
     map_url: read('map_url'), latitude: read('latitude'), longitude: read('longitude'),
   });
   if (!parsed.success) return { success: false, error: 'Check the destination fields and map coordinates.' };
-  const { placeId, latitude, longitude, ...details } = parsed.data;
+  const { placeId, latitude, longitude, why_special, ...details } = parsed.data;
   const scoreField = formData.get('hidden_score');
   const hiddenScore = scoreField === null ? undefined : parseHiddenScore(scoreField);
   if (hiddenScore === null) return { success: false, error: HIDDEN_SCORE_ERROR };
-  const updatePayload: Record<string, unknown> = {
-    ...details,
-    status: 'PENDING',
-    updated_at: new Date().toISOString(),
-  };
-
-  if (hiddenScore !== undefined) updatePayload.hidden_score = hiddenScore;
-  if (
-    latitude !== null &&
-    longitude !== null &&
-    Number.isFinite(latitude) &&
-    Number.isFinite(longitude)
-  ) {
-    updatePayload.location = `POINT(${longitude} ${latitude})`;
-  }
+  const status = 'PENDING';
+  const score = hiddenScore === undefined ? {} : { hidden_score: hiddenScore };
 
   const { data: updated, error: updateError } = await createSupabaseAdminClient()
     .from('places')
-    .update(updatePayload)
+    .update({
+      ...details,
+      ...score,
+      ...(why_special === null ? {} : { why_special }),
+      status,
+      updated_at: new Date().toISOString(),
+      location: latitude === null || longitude === null ? null : `POINT(${longitude} ${latitude})`,
+    })
     .eq('id', placeId)
     .eq('submitted_by', user.id)
     .is('deleted_at', null)
-    .select('slug')
+    .select('slug, why_special, categories ( id, name, icon, slug ), districts ( id, name, slug )')
     .maybeSingle();
 
   if (updateError || !updated) {
@@ -134,11 +129,22 @@ export async function updatePlaceAction(formData: FormData): Promise<UpdatePlace
   revalidatePath(`/places/${updated.slug}`);
   revalidatePath('/');
   revalidatePath('/profile');
+  revalidatePath(`/explorers/${user.id}`);
   revalidatePath('/admin', 'layout');
 
   return {
     success: true,
     message: 'Place details updated and sent for review.',
+    place: {
+      ...details,
+      ...score,
+      status,
+      why_special: updated.why_special,
+      latitude,
+      longitude,
+      categories: Array.isArray(updated.categories) ? updated.categories[0] ?? null : updated.categories,
+      districts: Array.isArray(updated.districts) ? updated.districts[0] ?? null : updated.districts,
+    },
   };
 }
 

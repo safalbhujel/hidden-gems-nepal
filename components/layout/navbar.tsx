@@ -174,6 +174,7 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const onHome = pathname === '/';
   const onExplore = pathname === '/explore';
   const onMap = onExplore && view === 'map';
   const onSaved = pathname === '/profile' && tab === 'saved';
@@ -222,6 +223,7 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab 
           </div>
 
           <nav className="site-nav-rail hidden lg:flex" data-section={section} aria-label="Main navigation">
+            <Link href="/" aria-current={onHome ? 'page' : undefined} className="site-nav-segment">Home</Link>
             <Popover.Root open={exploreOpen} onOpenChange={setExploreOpen}>
               <Popover.Trigger className="site-nav-segment" data-link="explore">
                 Explore <ChevronDown aria-hidden="true" className="site-nav-chevron size-3.5" />
@@ -271,6 +273,9 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab 
       </header>
 
       <nav className="site-mobile-dock lg:hidden" aria-label="Main navigation" data-print-hide>
+        <Link href="/" className="site-dock-item" aria-current={onHome ? 'page' : undefined}>
+          <House aria-hidden="true" className="size-5" /><span>Home</span>
+        </Link>
         <Link href="/explore" className="site-dock-item" aria-current={section === 'explore' ? 'page' : undefined}>
           <Compass aria-hidden="true" className="size-5" /><span>Explore</span>
         </Link>
@@ -296,7 +301,7 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab 
             </div>
             <nav className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-4" aria-label="More destinations">
               <div className="grid gap-0.5">
-                <DestinationLinks items={[{ href: '/', label: 'Home', icon: House }, ...accountLinks]} current={pathname} onNavigate={closeMobileMenu} />
+                <DestinationLinks items={accountLinks} current={pathname} onNavigate={closeMobileMenu} />
               </div>
               <details className="rounded-xl border px-2">
                 <summary className="site-nav-disclosure flex min-h-11 cursor-pointer items-center justify-between gap-2 px-2 text-sm font-semibold">

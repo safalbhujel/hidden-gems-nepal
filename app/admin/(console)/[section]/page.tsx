@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Plus, Search, Trash2 
 import { z } from 'zod'
 import { AdminPhoto, type AdminGalleryPhoto } from '@/components/operations/AdminPhoto'
 import { OperationForm } from '@/components/operations/OperationForm'
+import { ResourceFilters } from '@/components/operations/ResourceFilters'
 import { requireAdminPage } from '@/lib/operations/access'
 import { getView, isSection, statuses, type Section } from '@/lib/operations/catalog'
 import { assetBuckets, recordHref, recordLabel, recordValue, reviewRevision, type AdminRecord } from '@/lib/operations/records'
@@ -123,26 +124,25 @@ export default async function ResourcePage({ params, searchParams }: {
   const visibleRows = rows.slice(0, PAGE_SIZE)
   const districts = await districtOptions
   const hasFilters = Boolean(view.searchable || section === 'users' || section === 'comments' || section === 'storage' || query.place || query.id)
+  const canClearFilters = Boolean(query.id || query.place || query.q || query.status || query.district || query.sort !== 'updated' || query.bucket !== 'place-images')
   const createLabel = section === 'places' ? 'Add place' : section === 'media' ? 'Link photo' : 'Add record'
   return <>
     {isBin && <Link href="/admin/places" className="ops-link ops-record-back"><ArrowLeft size={16} aria-hidden="true" /> Places</Link>}
     <header className="ops-heading"><div><h1>{view.title}</h1><p>{view.description}</p></div></header>
     {isBin && visibleRows.some(({ id }) => id === query.moved) && <p className="ops-bin-notice" role="status">Place moved to the Deleted bin.</p>}
     {(hasFilters || view.create) && <div className="ops-toolbar">
-      {hasFilters && <form className="ops-filters" method="get">
+      {hasFilters && <ResourceFilters key={section} action={`/admin/${section}`} appliedFilters={filters.toString()} canClear={canClearFilters}>
         {view.searchable || section === 'users' ? <label><span className="sr-only">Search {view.title}</span><Search size={16} aria-hidden="true" /><input name="q" defaultValue={query.q} placeholder={section === 'places' ? 'Search name or description' : `Search ${view.title.toLowerCase()}`} maxLength={100} /></label> : null}
         {section === 'places' && <>
           <select aria-label="Publication status" name="status" defaultValue={query.status ?? ''}><option value="">All statuses</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select>
           <select aria-label="District" name="district" defaultValue={query.district ?? ''}><option value="">All districts</option>{districts.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}</select>
           <select aria-label="Sort places" name="sort" defaultValue={query.sort}>{Object.entries(sortOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         </>}
-        {section === 'comments' && <input name="place" aria-label="Destination ID" placeholder="Destination ID" defaultValue={query.place} required />}
+        {section === 'comments' && <input name="place" aria-label="Destination ID" placeholder="Destination ID" defaultValue={query.place} maxLength={36} pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" />}
         {section === 'storage' && <select aria-label="Storage bucket" name="bucket" defaultValue={query.bucket}>{Object.entries(assetBuckets).map(([bucket, label]) => <option key={bucket} value={bucket}>{label}</option>)}</select>}
         {(section === 'media' || section === 'reviews') && query.place && <input name="place" type="hidden" value={query.place} />}
-        {(view.searchable || ['users', 'comments', 'storage'].includes(section)) && <button className="ops-button ops-secondary">Apply filters</button>}
         {query.place && <Link href={recordHref('places', query.place)} className="ops-link">Open place</Link>}
-        {(query.id || query.place || query.q || query.status || query.district || query.sort !== 'updated') && <Link href={`/admin/${section}`} className="ops-link">Clear filters</Link>}
-      </form>}
+      </ResourceFilters>}
       {view.create && <div className="ops-toolbar-actions">
         {section === 'places' && <Link href="/admin/deleted-places" className="ops-button ops-secondary"><Trash2 size={16} aria-hidden="true" /> Deleted bin</Link>}
         <Link href={recordHref(section, 'new', section === 'media' && query.place ? { place: query.place } : undefined)} className="ops-button"><Plus size={16} aria-hidden="true" />{createLabel}</Link>

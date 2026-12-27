@@ -22,11 +22,13 @@ import type { Category, District, PlaceCardData } from '@/lib/types/places';
 import { LocationPickerMap, type Coordinates, type LocationDetails } from '@/components/maps/LocationPickerMap';
 import { submitPlace } from '@/app/submit/actions';
 import { PlaceCard } from '@/components/places/PlaceCard';
+import { PlaceEditTrigger } from '@/components/places/PlaceEditTrigger';
+import { SubmissionOptions } from '@/components/places/SubmissionOptions';
 import { VerificationBadge } from '@/components/places/PlaceVerification';
 import { HiddenScoreField, VisitSeasonField } from '@/components/places/PlaceVisitFields';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Label, RequiredMark } from '@/components/ui/label';
 import { preparePlacePhotos } from '@/lib/utils/prepare-place-photos';
 import { isHttpUrl } from '@/lib/utils/geo';
 import {
@@ -306,9 +308,17 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
           {uploadWarning && <p role="status" className="mt-3 text-sm font-medium text-primary-ink">{uploadWarning}</p>}
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             {submittedPlace && (
-              <Link href={`/places/${encodeURIComponent(submittedPlace.slug)}`} className={buttonVariants({ className: 'min-h-11 gap-2 px-4 font-semibold' })}>
-                View your place <ArrowUpRight aria-hidden="true" />
-              </Link>
+              <>
+                <Link href={`/places/${encodeURIComponent(submittedPlace.slug)}`} className={buttonVariants({ className: 'min-h-11 gap-2 px-4 font-semibold' })}>
+                  View your place <ArrowUpRight aria-hidden="true" />
+                </Link>
+                <PlaceEditTrigger
+                  place={submittedPlace}
+                  categories={categories}
+                  districts={districts}
+                  onSaved={(place) => setSubmittedPlace((current) => current && { ...current, ...place })}
+                />
+              </>
             )}
             <Link href="/profile" className={buttonVariants({ variant: 'outline', className: 'min-h-11 px-4' })}>
               Track in My places
@@ -338,13 +348,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
           <div className="space-y-3">
             <h3 className="text-sm font-semibold">Place preview</h3>
             <div className="max-w-md mx-auto">
-              <PlaceCard
-                place={submittedPlace}
-                currentUserId={submittedPlace.submitted_by}
-                categories={categories}
-                districts={districts}
-                defaultExpanded
-              />
+              <PlaceCard place={submittedPlace} defaultExpanded />
             </div>
           </div>
         )}
@@ -354,6 +358,11 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
 
   return (
     <form onSubmit={handleSubmit} data-submitting={isSubmitting} className="space-y-8 data-[submitting=true]:cursor-progress">
+      <section inert={isSubmitting} aria-labelledby="submission-options-heading" className="space-y-3">
+        <h2 id="submission-options-heading" className="text-lg font-bold">How would you like to start?</h2>
+        <SubmissionOptions formHref="#place-details" />
+      </section>
+
       {errorMessage && (
         <div role="alert" className="flex items-center gap-2 rounded-xl border border-destructive/20 bg-destructive/10 p-4 text-sm text-destructive">
           <AlertCircle aria-hidden="true" className="h-5 w-5 shrink-0" />
@@ -363,13 +372,14 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
 
       {/* ── Section 1: Location Identity ─────────────────────────────────── */}
       <div inert={isSubmitting} className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
-        <h3 className="text-lg font-bold flex items-center gap-2 text-foreground">
-          <span>Place details</span>
-        </h3>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="place-details" tabIndex={-1} className="text-lg font-bold text-foreground">Place details</h2>
+          <p className="text-xs text-muted-foreground">Fields marked with an asterisk are required.</p>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="name">Place Name *</Label>
+            <Label htmlFor="name">Place Name <RequiredMark /></Label>
             <Input
               id="name"
               name="name"
@@ -378,7 +388,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="category_id">Category *</Label>
+            <Label htmlFor="category_id">Category <RequiredMark /></Label>
             <select
               id="category_id"
               name="category_id"
@@ -396,7 +406,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="why_special">What makes this place special? *</Label>
+          <Label htmlFor="why_special">What makes this place special? <RequiredMark /></Label>
           <Input
             id="why_special"
             name="why_special"
@@ -405,7 +415,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="description">Description & How to get there *</Label>
+          <Label htmlFor="description">Description & How to get there <RequiredMark /></Label>
           <textarea
             id="description"
             name="description"
@@ -444,7 +454,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="district_id">District *</Label>
+            <Label htmlFor="district_id">District <RequiredMark /></Label>
             <select
               id="district_id"
               name="district_id"
@@ -468,7 +478,10 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
       <div inert={isSubmitting} className="rounded-xl border bg-card p-4 sm:p-6 space-y-6">
         {/* ── Subsection A: Photos (Upload & URL) ───────────────────────────── */}
         <div className="space-y-4 rounded-xl border border-border/70 bg-background/50 p-4">
-          <h3 className="text-lg font-bold text-foreground">Photos <span className="text-xs font-medium text-muted-foreground">(required)</span></h3>
+          <div>
+            <h3 className="text-lg font-bold text-foreground">Photos <RequiredMark /></h3>
+            <p id="place-photo-hint" className="mt-1 text-sm text-muted-foreground">Add at least one photo.</p>
+          </div>
           {photoError && <p id="place-photo-error" role="alert" className="text-sm text-destructive">{photoError}</p>}
 
           {/* Action Row: File Upload Dropzone + URL Input */}
@@ -478,7 +491,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
               ref={photoUploadButton}
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              aria-describedby={photoError ? 'place-photo-error' : undefined}
+              aria-describedby={photoError ? 'place-photo-error' : 'place-photo-hint'}
               className="flex scroll-mt-28 flex-col items-center justify-center border-2 border-dashed border-border/80 hover:border-primary/50 hover:bg-primary/5 rounded-xl p-4 text-center cursor-pointer transition-colors"
             >
               <UploadCloud aria-hidden="true" className="mb-1 size-6 text-primary-ink" />
@@ -648,7 +661,7 @@ export function SubmitGemForm({ categories, districts, mapboxToken }: SubmitGemF
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               {/* Optional Video Upload trigger */}
               <div className="flex items-center gap-2">
                 <input

@@ -5,14 +5,16 @@ import { Dialog } from '@base-ui/react/dialog';
 import { LoaderCircle, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { RequiredMark } from '@/components/ui/label';
 import { useActionFeedback } from '@/components/layout/action-feedback';
 import { HiddenScoreField, VisitSeasonField } from '@/components/places/PlaceVisitFields';
-import { updatePlaceAction } from '@/app/places/actions';
+import { updatePlaceAction, type UpdatedPlace } from '@/app/places/actions';
 import type { Category, District, PlaceCardData, Place } from '@/lib/types/places';
 
 interface EditPlaceModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSaved?: (place: UpdatedPlace) => void;
   place: PlaceCardData | Place;
   categories?: Category[];
   districts?: District[];
@@ -25,7 +27,7 @@ export function EditPlaceModal(props: EditPlaceModalProps) {
   return props.isOpen ? <OpenPlaceEditor key={props.place.id} {...props} /> : null;
 }
 
-function OpenPlaceEditor({ onClose, place, categories = [], districts = [] }: EditPlaceModalProps) {
+function OpenPlaceEditor({ onClose, onSaved, place, categories = [], districts = [] }: EditPlaceModalProps) {
   const router = useRouter();
   const report = useActionFeedback();
   const editorId = useId();
@@ -33,6 +35,7 @@ function OpenPlaceEditor({ onClose, place, categories = [], districts = [] }: Ed
   const [error, setError] = useState<string | null>(null);
   const categoryId = place.category_id ?? place.categories?.id ?? '';
   const districtId = place.district_id ?? place.districts?.id ?? '';
+  const hasHighlight = Boolean(place.why_special?.trim());
 
   function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -44,7 +47,8 @@ function OpenPlaceEditor({ onClose, place, categories = [], districts = [] }: Ed
       try {
         const result = await updatePlaceAction(data);
         if (result.success) {
-          report('success', result.message ?? 'Place changes saved.');
+          onSaved?.(result.place);
+          report('success', result.message);
           onClose();
           router.refresh();
         } else {
@@ -76,8 +80,9 @@ function OpenPlaceEditor({ onClose, place, categories = [], districts = [] }: Ed
           <form onSubmit={save} aria-busy={pending}>
             <fieldset disabled={pending} className="min-w-0 space-y-5">
               <input type="hidden" name="placeId" value={place.id} />
+              <p className="text-xs text-muted-foreground">Fields marked with an asterisk are required.</p>
               <label className={fieldClass}>
-                Place name
+                Place name <RequiredMark />
                 <input name="name" required defaultValue={place.name} className={inputClass} />
               </label>
 
@@ -105,12 +110,12 @@ function OpenPlaceEditor({ onClose, place, categories = [], districts = [] }: Ed
               </div>
 
               <div className={fieldClass}>
-                <label htmlFor={editorId + '-description'}>Description</label>
+                <label htmlFor={editorId + '-description'}>Description <RequiredMark /></label>
                 <textarea id={editorId + '-description'} name="description" required defaultValue={place.description ?? ''} rows={3} className={inputClass} />
               </div>
               <div className={fieldClass}>
-                <label htmlFor={editorId + '-highlight'}>What makes it special?</label>
-                <textarea id={editorId + '-highlight'} name="why_special" defaultValue={place.why_special ?? ''} rows={2} className={inputClass} />
+                <label htmlFor={editorId + '-highlight'}>What makes it special? {hasHighlight && <RequiredMark />}</label>
+                <textarea id={editorId + '-highlight'} name="why_special" required={hasHighlight} defaultValue={place.why_special ?? ''} rows={2} className={inputClass} />
               </div>
 
               <div className="space-y-4 border-t pt-5">

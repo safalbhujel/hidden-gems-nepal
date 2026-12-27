@@ -1,15 +1,18 @@
 import { Suspense } from 'react'
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import Image from 'next/image'
 import {
   ArrowRight,
   Compass,
   Map as MapIcon,
+  MessageSquareText,
 } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import { SmartSearchBar } from '@/components/search/SmartSearchBar'
 import { FeaturedGemsClient } from '@/components/places/FeaturedGemsClient'
 import { PlaceCardSkeleton } from '@/components/places/PlaceCard'
+import { SubmissionOptions } from '@/components/places/SubmissionOptions'
 import { getAroundNepalPlaces, getHomePlaceGroups, getCategories, getDistricts, getPlacesForCards } from '@/lib/queries/places'
 import { getSafeServerUser } from '@/lib/supabase/server'
 import { CategoryIcon } from '@/components/icons/CategoryIcon'
@@ -18,10 +21,33 @@ import { ContributeHeading } from '@/components/home/ContributeHeading'
 import { AroundNepal, AroundNepalFallback } from '@/components/home/AroundNepal'
 import { getHeroSlides } from '@/lib/queries/hero-slides'
 
-// SEO 
-export const metadata = {
-  description:
-    'Find quiet waterfalls, small tea shops, hilltop viewpoints, and peaceful spots across all 77 districts of Nepal. Shared by locals who walk these trails every day.',
+const siteName = 'HiddenGems Nepal'
+const description = 'Explore quiet trails, hilltop viewpoints, and local food across Nepal. Find places on the map and share your own discoveries.'
+const previewImage = {
+  url: '/hero/hidden-gems-nepal-preview.jpg',
+  width: 1200,
+  height: 630,
+  type: 'image/jpeg',
+  alt: 'HiddenGems Nepal over a photo of the turquoise Gokyo Lakes and Himalayan peaks in Solukhumbu.',
+}
+
+export const metadata: Metadata = {
+  description,
+  alternates: { canonical: '/' },
+  openGraph: {
+    type: 'website',
+    url: '/',
+    siteName,
+    title: siteName,
+    description,
+    images: [previewImage],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: siteName,
+    description,
+    images: [previewImage],
+  },
 }
 
 const DISTRICTS = [
@@ -69,9 +95,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               <Link href="/explore" className={buttonVariants({ className: 'min-h-11 gap-2 px-4' })}>
                 <Compass aria-hidden="true" className="size-4" /> Browse places
               </Link>
-              <Link className="home-map-link" href="/explore?view=map#explore-results">
+              <Link className="home-hero-link" href="/explore?view=map#explore-results">
                 <MapIcon aria-hidden="true" className="size-4" /> Explore the map
                 <ArrowRight aria-hidden="true" className="motion-arrow size-4" />
+              </Link>
+              <Link className="home-hero-link" href="#share-a-place">
+                <MessageSquareText aria-hidden="true" className="size-4" /> Try the submission prompt
               </Link>
             </div>
           </div>
@@ -105,17 +134,15 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         </div>
       </section>
 
-      <section className="site-shell home-contribute">
-        <div className="home-contribute-inner">
-          <div>
+      <section className="site-shell home-contribute" aria-label="Share a place">
+        <div id="share-a-place" className="home-contribute-inner" tabIndex={-1}>
+          <div className="home-contribute-intro">
             <ContributeHeading />
             <p>
-              Tell us about your favorite tea shop, peaceful trail, or sunset spot. Help other travelers find places they will love.
+              Want to share it? Start with what you know, or try the submission prompt for a quick first draft.
             </p>
           </div>
-          <Link href="/submit" className={buttonVariants({ variant: 'secondary', className: 'h-12 gap-3 px-5' })}>
-            Share a Place <ArrowRight aria-hidden="true" className="motion-arrow size-4" />
-          </Link>
+          <SubmissionOptions formHref="/submit" />
         </div>
       </section>
     </>
