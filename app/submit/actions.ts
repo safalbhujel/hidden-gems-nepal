@@ -19,6 +19,7 @@ export interface SubmitPlaceState {
   success?: boolean;
   warning?: string;
   submittedPlace?: PlaceCardData;
+  submittedMedia?: MediaSource[];
 }
 
 const plainText = (max: number) => z.string().trim().max(max).refine((value) => !value.includes('\0'));
@@ -265,5 +266,9 @@ export async function submitPlace(formData: FormData): Promise<SubmitPlaceState>
   const warning = missingPhotos > 0
     ? `${missingPhotos} ${missingPhotos === 1 ? 'photo could' : 'photos could'} not be saved with this place.`
     : undefined;
-  return { success: true, submittedPlace, warning };
+  const submittedMedia = mediaSources.map((source) => ({
+    ...source,
+    url: placeMediaUrl(insertedPlace.id, source.url),
+  }));
+  return { success: true, submittedPlace, submittedMedia, warning };
 }

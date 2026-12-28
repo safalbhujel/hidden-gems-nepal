@@ -300,9 +300,18 @@
 
 @media (width < 48rem) {
   .section { --atlas-height: clamp(16rem, 76vw, 23rem); }
-  .stage { --step: 65cqw; touch-action: pan-y pinch-zoom; }
-  .ellipses { display: none; }
-  .orbitCard { width: 66cqw; max-width: 21rem; aspect-ratio: 5 / 4; }
+  .stage {
+    --orbit-x: 31cqw;
+    --orbit-y: clamp(3.25rem, 15cqw, 6rem);
+    --step: 65cqw;
+    touch-action: pan-y pinch-zoom;
+  }
+  .orbitCard { width: 33cqw; max-width: 10rem; }
+  .stage:is([data-slider='true'], [data-single='true']) .orbitCard {
+    width: 66cqw;
+    max-width: 21rem;
+    aspect-ratio: 5 / 4;
+  }
   .cardLabel { font-size: 0.86rem; }
   .controls { margin-bottom: 0.6rem; }
 }

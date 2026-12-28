@@ -114,8 +114,9 @@
   letter-spacing: -0.065em;
 }
 
-.brandName span { white-space: nowrap; }
-.brandName span:last-child { color: hsl(var(--primary-ink)); }
+.brandWord { white-space: nowrap; }
+.brandWord:last-child { color: hsl(var(--primary-ink)); }
+.brandLetter { position: relative; display: inline-block; }
 
 .mark {
   flex: none;
@@ -146,7 +147,7 @@
 @media (min-width: 43rem) {
   .navigation { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1.05fr); }
   .group:last-child { grid-area: auto; }
-  .brandName { font-size: clamp(3.5rem, 10.75cqi, 10rem); }
+  .brandName { font-size: clamp(3.5rem, 10.55cqi, 10rem); }
   .utility p { padding-block: 0; }
 }
 
@@ -171,4 +172,32 @@
 
   .contribute svg { transition: transform 160ms var(--ease-ui-out); }
   .contribute:hover svg { transform: translate(0.2rem, -0.2rem); }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .brandName[data-revealed='true'] .brandLetter {
+    --letter-delay: calc(var(--letter-index) * 84ms);
+    animation: footer-letter-in 560ms var(--ease-ui-out) var(--letter-delay) both;
+  }
+
+  .brandName[data-revealed='true'] .brandLetter::after {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    content: attr(data-letter);
+    color: transparent;
+    background: linear-gradient(110deg, transparent 34%, hsl(var(--primary) / 0.82) 50%, transparent 66%) 100% 0 / 270% 100% no-repeat;
+    background-clip: text;
+    animation: footer-letter-shimmer 900ms linear calc(680ms + var(--letter-delay)) both;
+  }
+}
+
+@keyframes footer-letter-in {
+  from { transform: translateY(0.3em); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes footer-letter-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
 }

@@ -14,7 +14,8 @@ export default async function ConsoleOverview() {
     supabase.from('places').select('id', { count: 'exact', head: true }).eq('status', 'APPROVED').is('deleted_at', null),
     supabase.from('reviews').select('id', { count: 'exact', head: true }),
     supabase.from('profiles').select('id', { count: 'exact', head: true }),
-    supabase.from('places').select('id,name,created_at,districts(name)').eq('status', 'PENDING').is('deleted_at', null).order('created_at', { ascending: false }).limit(5),
+    supabase.from('places').select('id,name,districts(name)').eq('status', 'PENDING').is('deleted_at', null)
+      .order('updated_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(5),
     supabase.from('admin_audit_logs').select('id, action, resource, created_at').order('created_at', { ascending: false }).limit(5),
   ])
   const cards = [

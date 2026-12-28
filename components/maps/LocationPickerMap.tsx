@@ -60,6 +60,7 @@ export interface LocationDetails {
 interface LocationPickerMapProps {
   mapboxToken?: string;
   value?: Coordinates;
+  geocodeInitialValue?: boolean;
   onChange?: (coords: Coordinates | undefined) => void;
   onLocationDetails?: (details: LocationDetails) => void;
   className?: string;
@@ -79,6 +80,7 @@ const POPULAR_REGIONS = [
 export function LocationPickerMap({
   mapboxToken,
   value,
+  geocodeInitialValue = true,
   onChange,
   onLocationDetails,
   className = '',
@@ -341,7 +343,7 @@ export function LocationPickerMap({
       const position = positionRef.current;
       if (position) {
         marker.setLngLat([position.lng, position.lat]).addTo(map);
-        if (position === initialPosition) handleReverseGeocode(position.lng, position.lat);
+        if (geocodeInitialValue && position === initialPosition) handleReverseGeocode(position.lng, position.lat);
       }
     });
 
@@ -354,7 +356,7 @@ export function LocationPickerMap({
       mapRef.current = null;
       markerRef.current = null;
     };
-  }, [setPosition, handleReverseGeocode, invalidateReverseGeocode, mapboxToken, bindLayers, requestedLayer, usingFallback]);
+  }, [setPosition, handleReverseGeocode, invalidateReverseGeocode, mapboxToken, geocodeInitialValue, bindLayers, requestedLayer, usingFallback]);
 
   // Sync external value changes
   useEffect(() => {

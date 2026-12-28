@@ -1,15 +1,19 @@
 'use client';
 
-import { useId, useState, useTransition } from 'react';
-import { Dialog } from '@base-ui/react/dialog';
-import { LoaderCircle, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
+import { Dialog } from '@base-ui/react/dialog';
+import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { RequiredMark } from '@/components/ui/label';
 import { useActionFeedback } from '@/components/layout/action-feedback';
-import { HiddenScoreField, VisitSeasonField } from '@/components/places/PlaceVisitFields';
-import { updatePlaceAction, type UpdatedPlace } from '@/app/places/actions';
+import { getEditablePlace, type EditablePlace, type UpdatedPlace } from '@/app/places/actions';
 import type { Category, District, PlaceCardData, Place } from '@/lib/types/places';
+
+const PlaceForm = dynamic(
+  () => import('@/components/places/SubmitGemForm').then((module) => module.SubmitGemForm),
+  { loading: () => <p role="status" className="text-sm text-muted-foreground">Loading editor…</p> },
+);
 
 interface EditPlaceModalProps {
   isOpen: boolean;
@@ -20,9 +24,6 @@ interface EditPlaceModalProps {
   districts?: District[];
 }
 
-const inputClass = 'min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm font-normal transition-colors focus:border-ring';
-const fieldClass = 'block min-w-0 space-y-2 text-sm font-medium';
-
 export function EditPlaceModal(props: EditPlaceModalProps) {
   return props.isOpen ? <OpenPlaceEditor key={props.place.id} {...props} /> : null;
 }
@@ -30,135 +31,57 @@ export function EditPlaceModal(props: EditPlaceModalProps) {
 function OpenPlaceEditor({ onClose, onSaved, place, categories = [], districts = [] }: EditPlaceModalProps) {
   const router = useRouter();
   const report = useActionFeedback();
-  const editorId = useId();
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const categoryId = place.category_id ?? place.categories?.id ?? '';
-  const districtId = place.district_id ?? place.districts?.id ?? '';
-  const hasHighlight = Boolean(place.why_special?.trim());
+  const [editable, setEditable] = useState<EditablePlace | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  function save(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending) return;
-    setError(null);
-    const data = new FormData(event.currentTarget);
-
-    startTransition(async () => {
-      try {
-        const result = await updatePlaceAction(data);
-        if (result.success) {
-          onSaved?.(result.place);
-          report('success', result.message);
-          onClose();
-          router.refresh();
-        } else {
-          setError(result.error ?? 'Failed to save your changes.');
-        }
-      } catch {
-        setError('Could not save your changes. Please try again.');
-      }
+  useEffect(() => {
+    let active = true;
+    getEditablePlace(place.id).then((data) => {
+      if (!active) return;
+      if (data) setEditable(data);
+      else setLoadFailed(true);
+    }).catch(() => {
+      if (active) setLoadFailed(true);
     });
-  }
+    return () => { active = false; };
+  }, [place.id]);
 
   return (
-    <Dialog.Root open onOpenChange={(open) => { if (!open && !pending) onClose(); }}>
+    <Dialog.Root open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/55" />
-        <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(40rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 space-y-5 overflow-y-auto overscroll-contain rounded-xl border bg-card p-5 text-foreground shadow-xl motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 duration-200 ease-ui-out sm:p-6">
+        <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(54rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 space-y-5 overflow-y-auto overscroll-contain rounded-xl border bg-card p-4 text-foreground shadow-xl sm:p-6">
           <div className="flex items-start justify-between gap-4 border-b pb-4">
             <div className="min-w-0">
               <Dialog.Title className="text-xl font-semibold tracking-tight">Edit place</Dialog.Title>
-              <Dialog.Description className="mt-1 break-words text-sm text-muted-foreground">{place.name}</Dialog.Description>
+              <Dialog.Description className="mt-1 wrap-anywhere text-sm text-muted-foreground">{editable?.name ?? place.name}</Dialog.Description>
             </div>
-            <Dialog.Close disabled={pending} aria-label="Close edit place" render={<Button variant="ghost" size="icon-lg" />}>
+            <Dialog.Close disabled={saving} aria-label="Close edit place" render={<Button variant="ghost" size="icon-lg" />}>
               <X aria-hidden="true" />
             </Dialog.Close>
           </div>
 
-          {error && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm">{error}</p>}
-
-          <form onSubmit={save} aria-busy={pending}>
-            <fieldset disabled={pending} className="min-w-0 space-y-5">
-              <input type="hidden" name="placeId" value={place.id} />
-              <p className="text-xs text-muted-foreground">Fields marked with an asterisk are required.</p>
-              <label className={fieldClass}>
-                Place name <RequiredMark />
-                <input name="name" required defaultValue={place.name} className={inputClass} />
-              </label>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className={fieldClass}>
-                  Category
-                  <select name="category_id" defaultValue={categoryId} className={inputClass}>
-                    <option value="">Select a category</option>
-                    {categoryId && !categories.some(({ id }) => id === categoryId) && (
-                      <option value={categoryId}>{place.categories?.name ?? 'Saved category'}</option>
-                    )}
-                    {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-                  </select>
-                </label>
-                <label className={fieldClass}>
-                  District
-                  <select name="district_id" defaultValue={districtId} className={inputClass}>
-                    <option value="">Select a district</option>
-                    {districtId && !districts.some(({ id }) => id === districtId) && (
-                      <option value={districtId}>{place.districts?.name ?? 'Saved district'}</option>
-                    )}
-                    {districts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-                  </select>
-                </label>
-              </div>
-
-              <div className={fieldClass}>
-                <label htmlFor={editorId + '-description'}>Description <RequiredMark /></label>
-                <textarea id={editorId + '-description'} name="description" required defaultValue={place.description ?? ''} rows={3} className={inputClass} />
-              </div>
-              <div className={fieldClass}>
-                <label htmlFor={editorId + '-highlight'}>What makes it special? {hasHighlight && <RequiredMark />}</label>
-                <textarea id={editorId + '-highlight'} name="why_special" required={hasHighlight} defaultValue={place.why_special ?? ''} rows={2} className={inputClass} />
-              </div>
-
-              <div className="space-y-4 border-t pt-5">
-                <label className={fieldClass}>
-                  Landmark or local area
-                  <input name="map_url" defaultValue={place.map_url ?? ''} className={inputClass} />
-                </label>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <label className={fieldClass}>
-                    Latitude
-                    <input type="number" step="any" name="latitude" defaultValue={place.latitude ?? ''} className={inputClass} />
-                  </label>
-                  <label className={fieldClass}>
-                    Longitude
-                    <input type="number" step="any" name="longitude" defaultValue={place.longitude ?? ''} className={inputClass} />
-                  </label>
-                </div>
-              </div>
-
-              <div className="space-y-4 border-t pt-5">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <VisitSeasonField initialSeason={place.best_season} />
-                  <label className={fieldClass}>
-                    Estimated cost
-                    <input name="budget" defaultValue={place.budget ?? ''} className={inputClass} />
-                  </label>
-                </div>
-                <div className={fieldClass}>
-                  <label htmlFor={editorId + '-tips'}>Tips for visitors</label>
-                  <textarea id={editorId + '-tips'} name="travel_tips" defaultValue={place.travel_tips ?? ''} rows={2} className={inputClass} />
-                </div>
-                <HiddenScoreField initialScore={place.hidden_score} />
-              </div>
-
-              <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
-                <Dialog.Close render={<Button variant="outline" className="h-10 px-4" />}>Cancel</Dialog.Close>
-                <Button type="submit" className="h-10 gap-2 px-5">
-                  {pending && <LoaderCircle aria-hidden="true" className="animate-spin" />}
-                  {pending ? 'Saving changes…' : 'Save changes'}
-                </Button>
-              </div>
-            </fieldset>
-          </form>
+          {loadFailed && <p role="alert" className="text-sm text-destructive">Could not load this place. Close the editor and try again.</p>}
+          {!editable && !loadFailed && <p role="status" className="text-sm text-muted-foreground">Loading place details…</p>}
+          {editable && (
+            <PlaceForm
+              categories={categories}
+              districts={districts}
+              mapboxToken={editable.mapboxToken}
+              edit={{
+                place: editable,
+                onSavingChange: setSaving,
+                onCancel: onClose,
+                onSaved: (updated, message) => {
+                  onSaved?.(updated);
+                  report('success', message);
+                  onClose();
+                  router.refresh();
+                },
+              }}
+            />
+          )}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

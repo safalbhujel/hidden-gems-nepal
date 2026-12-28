@@ -225,40 +225,6 @@
 /* ─────────────────────────────────────────────────────────────────────────────
    Hero Logo Motion & Micro-Interaction Feedback
    ──────────────────────────────────────────────────────────────────────────── */
-@keyframes heart-pop {
-  0% {
-    transform: scale(1);
-  }
-  38% {
-    transform: scale(1.26);
-  }
-  70% {
-    transform: scale(0.94);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
-@keyframes ring-burst {
-  0% {
-    opacity: 0.7;
-    transform: scale(0.85);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.65);
-  }
-}
-
-.animate-heart-pop {
-  animation: heart-pop 280ms var(--ease-ui-out) forwards;
-}
-
-.animate-ring-burst {
-  animation: ring-burst 420ms var(--ease-ui-out) forwards;
-}
-
 @keyframes action-confirm-pulse {
   0%, 100% { scale: 1; }
   42% { scale: 1.08; }

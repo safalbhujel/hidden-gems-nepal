@@ -150,7 +150,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
             <HeartReactButton
               placeId={place.id}
               placeSlug={place.slug}
-              initialCount={place.heart_count ?? 0}
+              initialCount={place.heart_count}
               initialLiked={Boolean(place.is_hearted)}
               userId={user?.id ?? null}
               size="sm"
@@ -276,7 +276,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
                 {isApproved && <HeartReactButton
                   placeId={place.id}
                   placeSlug={place.slug}
-                  initialCount={place.heart_count ?? 0}
+                  initialCount={place.heart_count}
                   initialLiked={Boolean(place.is_hearted)}
                   userId={user?.id ?? null}
                   size="sm"
@@ -382,7 +382,7 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
               <HeartReactButton
                 placeId={place.id}
                 placeSlug={place.slug}
-                initialCount={place.heart_count ?? 0}
+                initialCount={place.heart_count}
                 initialLiked={Boolean(place.is_hearted)}
                 userId={user?.id ?? null}
                 size="md"

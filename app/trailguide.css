@@ -894,11 +894,13 @@
     color: hsl(var(--primary-foreground));
   }
 
+  .home-contribute-phrase { white-space: nowrap; }
+
   .home-contribute-word {
-    position: relative;
     display: inline-grid;
-    overflow: hidden;
-    padding-inline: 0.07em;
+    overflow: clip;
+    margin-block: -0.12em;
+    padding: 0.12em 0.08em;
     color: #fffaf5;
     font-family: Georgia, "Times New Roman", serif;
     font-style: italic;
@@ -907,16 +909,17 @@
     -webkit-text-stroke: 0.045em #4b240c;
     paint-order: stroke fill;
     vertical-align: baseline;
-    white-space: nowrap;
   }
 
-  .home-contribute-word-size { visibility: hidden; }
+  @media (prefers-reduced-motion: no-preference) {
+    .home-contribute-word[data-rotating='true'] .home-contribute-word-text {
+      animation: home-contribute-word-in 220ms var(--ease-ui-out, ease-out) both;
+    }
+  }
 
-  .home-contribute-word-text {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-start: 50%;
-    translate: -50% 0;
+  @keyframes home-contribute-word-in {
+    from { opacity: 0; transform: translateY(0.42em); }
+    to { opacity: 1; transform: none; }
   }
 
   @media (forced-colors: active) {

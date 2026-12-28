@@ -107,8 +107,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     <div className="site-shell max-w-6xl pt-5 pb-16 sm:pt-9 sm:pb-20">
         {showAdminConsole && (
           <div className="mb-4 flex justify-end">
-            <Link href="/admin" prefetch={false} className={buttonVariants({ variant: 'outline' })}>
-              <ShieldCheck aria-hidden="true" /> Admin console
+            <Link href="/admin" target="_blank" rel="noopener noreferrer" prefetch={false} className={buttonVariants({ variant: 'outline' })}>
+              <ShieldCheck aria-hidden="true" /> Admin console <span className="sr-only"> (opens in a new tab)</span>
             </Link>
           </div>
         )}

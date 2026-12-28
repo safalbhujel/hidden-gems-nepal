@@ -13,7 +13,7 @@ import type { QueryData } from '@supabase/supabase-js'
 import type { SocialContact } from '@/lib/profile-social-contact'
 import type { ExplorerIdentity } from '@/lib/profile-identity'
 import {
-  getHeartIndex,
+  getPlaceHearts,
   getExtraCommentCounts,
   getExtraCommentsForPlace,
 } from '@/lib/supabase/interactions'
@@ -59,10 +59,6 @@ const CARD_FIELDS = `
 const MEMBER_CARD_FIELDS = `${CARD_FIELDS}, my_bookmark:saved_places ( place_id )` as const
 type ServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>
 
-function getCardInteractions() {
-  return Promise.all([getHeartIndex(), getExtraCommentCounts()])
-}
-
 type CardStatus = 'APPROVED' | 'PENDING' | 'ALL'
 
 function cardQuery(supabase: ServerClient, userId: string | null, home = false, status: CardStatus = 'APPROVED') {
@@ -78,7 +74,7 @@ function cardQuery(supabase: ServerClient, userId: string | null, home = false, 
   return userId ? query.eq('my_bookmark.user_id', userId) : query
 }
 
-type CardRows = QueryData<ReturnType<typeof cardQuery>>
+type CardRow = QueryData<ReturnType<typeof cardQuery>>[number]
 
 export async function getPlacesForCards({
   categorySlug,
@@ -110,25 +106,28 @@ export async function getPlacesForCards({
   const { column, ascending } = sortMap[sort]
   query = query.order(column, { ascending }).order('id', { ascending })
 
-  const [{ data, error }, interactions] = await Promise.all([
+  const [{ data, error }, extraCommentCounts] = await Promise.all([
     query,
-    pending ? Promise.resolve(undefined) : getCardInteractions(),
+    pending ? {} : getExtraCommentCounts(),
   ])
   if (error) throw new Error('Could not load place cards', { cause: error })
-  return enrichPlaceCards(data ?? [], userId, interactions)
+  const rows = data ?? []
+  const hearts = await getPlaceHearts(rows.filter((row) => row.status === 'APPROVED').map((row) => row.id), userId)
+  return enrichPlaceCards(rows, hearts, extraCommentCounts)
 }
 
 export async function getHomePlaceGroups(userId: string | null) {
   const supabase = await createSupabaseServerClient()
-  const [{ data, error }, interactions] = await Promise.all([
+  const [{ data, error }, extraCommentCounts] = await Promise.all([
     cardQuery(supabase, userId, true),
-    getCardInteractions(),
+    getExtraCommentCounts(),
   ])
   if (error) throw new Error('Could not load home destinations', { cause: error })
 
   const rows = data ?? []
-  const cards = new Map(enrichPlaceCards(rows, userId, interactions).map((card) => [card.id, card]))
-  const ranked = (value: (row: CardRows[number]) => number | string | null, limit: number) =>
+  const hearts = await getPlaceHearts(rows.map((row) => row.id), userId)
+  const cards = new Map(enrichPlaceCards(rows, hearts, extraCommentCounts).map((card) => [card.id, card]))
+  const ranked = (value: (row: CardRow) => number | string | null, limit: number) =>
     [...rows].sort((a, b) => {
       const left = value(a)
       const right = value(b)
@@ -148,7 +147,7 @@ export async function getHomePlaceGroups(userId: string | null) {
 export async function getAroundNepalPlaces(userId: string | null): Promise<AroundNepalPlace[]> {
   const supabase = createSupabaseAdminClient()
   const batchSize = 150
-  const places: AroundNepalPlace[] = []
+  const rows: CardRow[] = []
   let afterId: string | undefined
 
   // Use the same public statuses as Community discoveries, including shared pending places.
@@ -156,25 +155,27 @@ export async function getAroundNepalPlaces(userId: string | null): Promise<Aroun
     const query = cardQuery(supabase, userId, false, 'ALL').order('id').limit(batchSize)
     const { data, error } = await (afterId ? query.gt('id', afterId) : query)
     if (error) throw new Error('Could not load Around Nepal places', { cause: error })
-    if (!data?.length) return places
-
-    for (const place of enrichPlaceCards(data, userId)) {
-      const {
-        id, slug, name, status, description, hidden_score, budget, categories,
-        districts, cover_image_url, is_saved, latitude, longitude,
-      } = place
-      places.push({
-        id, slug, name, status, description, hidden_score, budget, categories,
-        districts, cover_image_url, is_saved, latitude, longitude,
-      })
-    }
-
-    if (data.length < batchSize) return places
+    if (!data?.length) break
+    rows.push(...data)
+    if (data.length < batchSize) break
     afterId = data[data.length - 1].id
   }
+
+  rows.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  return enrichPlaceCards(rows).map(({
+    id, slug, name, status, description, hidden_score, budget, categories,
+    districts, cover_image_url, is_saved, latitude, longitude,
+  }) => ({
+    id, slug, name, status, description, hidden_score, budget, categories,
+    districts, cover_image_url, is_saved, latitude, longitude,
+  }))
 }
 
-function enrichPlaceCards(rows: CardRows, userId: string | null, [heartsIndex, extraCommentCounts]: Awaited<ReturnType<typeof getCardInteractions>> = [{}, {}]): PlaceCardData[] {
+function enrichPlaceCards(
+  rows: CardRow[],
+  hearts: Awaited<ReturnType<typeof getPlaceHearts>> = {},
+  extraCommentCounts: Awaited<ReturnType<typeof getExtraCommentCounts>> = {},
+): PlaceCardData[] {
   return rows.map((row) => {
     const sortedImages = [...(row.place_images ?? [])].sort(
       (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
@@ -183,7 +184,7 @@ function enrichPlaceCards(rows: CardRows, userId: string | null, [heartsIndex, e
     const category = Array.isArray(row.categories) ? row.categories[0] : row.categories
     const district = Array.isArray(row.districts) ? row.districts[0] : row.districts
     const coords = parsePostgisPoint(row.location)
-    const heartUsers = Array.isArray(heartsIndex[row.id]) ? heartsIndex[row.id] : []
+    const heart = hearts[row.id]
     const extraComments = extraCommentCounts[row.id] ?? 0
     const reviewCount = row.review_count ?? 0
 
@@ -199,8 +200,8 @@ function enrichPlaceCards(rows: CardRows, userId: string | null, [heartsIndex, e
       review_count: reviewCount,
       comment_count: (row.public_comments?.[0]?.count ?? 0) + extraComments,
       my_rating: row.my_rating?.[0]?.rating,
-      heart_count: heartUsers.length,
-      is_hearted: userId ? heartUsers.includes(userId) : false,
+      heart_count: heart?.count,
+      is_hearted: heart?.liked,
       is_saved: 'my_bookmark' in row && Array.isArray(row.my_bookmark) && row.my_bookmark.length > 0,
       description: row.description ?? null,
       why_special: row.why_special ?? null,
@@ -290,10 +291,11 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
 
   if (!data) return null
 
-  const [heartUsers, extraComments] = data.status === 'APPROVED' ? await Promise.all([
-    getHeartIndex().then((hearts) => hearts[data.id] ?? []),
+  const [hearts, extraComments] = data.status === 'APPROVED' ? await Promise.all([
+    getPlaceHearts([data.id], userId),
     getExtraCommentsForPlace(data.id),
-  ]) : [[], []]
+  ]) : [null, []]
+  const heart = hearts?.[data.id]
 
   const place_images = [...(data.place_images ?? [])].map((image) => ({
     ...image,
@@ -349,8 +351,8 @@ export const getPlaceBySlug = cache(async (slug: string, userId: string | null):
     place_images,
     place_tags: data.place_tags ?? [],
     reviews: mergedReviews,
-    heart_count: heartUsers.length,
-    is_hearted: userId ? heartUsers.includes(userId) : false,
+    heart_count: heart?.count,
+    is_hearted: heart?.liked,
     is_saved: 'my_bookmark' in data && Array.isArray(data.my_bookmark) && data.my_bookmark.length > 0,
   } as unknown as Place
 })

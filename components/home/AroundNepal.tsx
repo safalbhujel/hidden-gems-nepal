@@ -19,10 +19,8 @@ import { canOptimizePlaceImage } from '@/lib/utils/media'
 import styles from './around-nepal.module.css'
 
 const MOBILE_QUERY = '(width < 48rem)'
-const ORBIT_STEP_MS = 3500
-const HOVER_BRAKE_MS = 150
-const HOVER_RESUME_MS = 260
-const brakeEase = cubicBezier(0.23, 1, 0.32, 1)
+const ORBIT_STEP_MS = 3000
+const ORBIT_RESUME_MS = 260
 const resumeEase = cubicBezier(0.77, 0, 0.175, 1)
 
 function subscribeToMobile(callback: () => void) {
@@ -86,7 +84,6 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
   const animation = useRef<{ stop: () => void } | null>(null)
   const target = useRef<number | null>(null)
   const centerRef = useRef(0)
-  const orbitSpeed = useRef(0)
   const phase = useMotionValue(0)
   const count = places.length
   const stageId = useId()
@@ -96,22 +93,21 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
   const pageVisible = useSyncExternalStore(subscribeToVisibility, () => !document.hidden, () => true)
   const reduced = usePrefersReducedMotion()
   const [photoMotion] = useSitePreference('photos')
-  const inView = useInView(stageRef, { amount: 0.25 })
+  const inView = useInView(stageRef)
   const entered = useInView(stageRef, { once: true, amount: 0.15 })
 
   const [center, setCenter] = useState(0)
   const [selected, setSelected] = useState<number | null>(null)
-  const [hovered, setHovered] = useState(false)
   const [keyboardFocused, setKeyboardFocused] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [aligning, setAligning] = useState(false)
   const [announcement, setAnnouncement] = useState('')
   const [bookmarks, setBookmarks] = useState<Record<string, boolean>>({})
 
-  const slider = mobile || reduced
-  const bounded = slider && count < 3
+  const slider = reduced
+  const bounded = reduced && count < 3
   const previewOpen = selected !== null
-  const autoplay = !slider && count > 1 && photoMotion === 'on' && inView && pageVisible &&
+  const autoplay = !reduced && count > 1 && photoMotion === 'on' && inView && pageVisible &&
     !keyboardFocused && !previewOpen && !dragging && !aligning
   const current = places[wrapIndex(center, count)]
   const currentIndex = wrapIndex(center, count)
@@ -125,38 +121,25 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
   })
 
   useEffect(() => {
-    if (!autoplay) {
-      orbitSpeed.current = 0
-      return
-    }
+    if (!autoplay) return
 
-    // Keep the current speed when the pointer changes direction across the gallery boundary.
-    const startSpeed = orbitSpeed.current
-    const endSpeed = hovered ? 0 : 1
-    if (startSpeed === 0 && endSpeed === 0) return
-    const duration = hovered ? HOVER_BRAKE_MS : HOVER_RESUME_MS
-    const ease = hovered ? brakeEase : resumeEase
     let elapsed = 0
+    let speed = 0
 
     function advance({ delta }: FrameData) {
-      if (drag.current || target.current !== null) {
-        orbitSpeed.current = 0
-        cancelFrame(advance)
-        return
-      }
+      // A press can end without a drag, so keep the loop ready for release.
+      if (drag.current || target.current !== null) return
 
-      elapsed = Math.min(elapsed + delta, duration)
-      const speed = startSpeed + (endSpeed - startSpeed) * ease(elapsed / duration)
-      const averageSpeed = (orbitSpeed.current + speed) / 2
-      orbitSpeed.current = speed
+      const previousSpeed = speed
+      elapsed = Math.min(elapsed + delta, ORBIT_RESUME_MS)
+      speed = elapsed === ORBIT_RESUME_MS ? 1 : resumeEase(elapsed / ORBIT_RESUME_MS)
+      const averageSpeed = (previousSpeed + speed) / 2
       phase.set(phase.get() + averageSpeed * delta / ORBIT_STEP_MS)
-
-      if (hovered && elapsed === duration) cancelFrame(advance)
     }
 
     frame.update(advance, true)
     return () => cancelFrame(advance)
-  }, [autoplay, hovered, phase])
+  }, [autoplay, phase])
 
   useEffect(() => () => animation.current?.stop(), [])
 
@@ -207,7 +190,7 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
 
   function openPreview(index: number, immediate: boolean) {
     const value = phase.get()
-    const position = Math.round(value + getOrbitOffset(index, value, count, slider))
+    const position = Math.round(value + getOrbitOffset(index, value, count, slider, bounded))
     setSelected(position)
     alignTo(position, immediate)
   }
@@ -282,10 +265,6 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
     }} onFocusCapture={(event) => setKeyboardFocused(event.target.matches(':focus-visible'))}
     onBlurCapture={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocused(false)
-    }} onPointerEnter={(event) => {
-      if (event.pointerType === 'mouse') setHovered(true)
-    }} onPointerLeave={(event) => {
-      if (event.pointerType === 'mouse') setHovered(false)
     }}>
       <div
         ref={stageRef}
@@ -329,7 +308,7 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
           const place = places[wrapIndex(index, count)]
           return (
             <OrbitCard key={`${index}:${place.id}`} place={place} index={index} phase={phase} count={count}
-              slider={slider} reduced={reduced} current={current.id === place.id} previewId={previewId}
+              slider={slider} bounded={bounded} current={current.id === place.id} previewId={previewId}
               selected={preview?.id === place.id} receding={preview !== null && preview.id !== place.id}
               onSelect={(immediate) => openPreview(index, immediate)} />
           )
@@ -396,24 +375,35 @@ function DiscoveryGallery({ places, userId }: { places: AroundNepalPlace[]; user
   )
 }
 
-function OrbitCard({ place, index, phase, count, slider, reduced, selected, receding, current, previewId, onSelect }: {
+function OrbitCard({ place, index, phase, count, slider, bounded, selected, receding, current, previewId, onSelect }: {
   place: AroundNepalPlace
   index: number
   phase: MotionValue<number>
   count: number
   slider: boolean
-  reduced: boolean
+  bounded: boolean
   selected: boolean
   receding: boolean
   current: boolean
   previewId: string
   onSelect: (immediate: boolean) => void
 }) {
-  const pose = useTransform(() => getOrbitPose(getOrbitOffset(index, phase.get(), count, slider), count, slider, reduced))
-  const transform = useTransform(() => pose.get().transform)
-  const opacity = useTransform(() => pose.get().opacity)
-  const zIndex = useTransform(() => pose.get().zIndex)
-  const pointerEvents = useTransform(() => pose.get().opacity > 0.16 ? 'auto' : 'none')
+  const pose = useTransform(phase, (value) => getOrbitPose(getOrbitOffset(index, value, count, slider, bounded), count, slider))
+  const initialPose = pose.get()
+  const transform = useMotionValue(initialPose.transform)
+  const opacity = useMotionValue(initialPose.opacity)
+  const zIndex = useMotionValue(initialPose.zIndex)
+  const pointerEvents = useMotionValue(initialPose.opacity > 0.16 ? 'auto' : 'none')
+
+  useMotionValueEvent(pose, 'change', (next) => {
+    // Recycled cards can wait to update position and depth until they come into view.
+    if (next.opacity > 0) {
+      transform.set(next.transform)
+      zIndex.set(next.zIndex)
+    }
+    opacity.set(next.opacity)
+    pointerEvents.set(next.opacity > 0.16 ? 'auto' : 'none')
+  })
 
   return (
     <motion.div className={styles.orbitCard} style={{ transform, opacity, zIndex }}>
@@ -421,14 +411,14 @@ function OrbitCard({ place, index, phase, count, slider, reduced, selected, rece
         data-current={current} data-receding={receding} aria-expanded={selected}
         aria-controls={selected ? previewId : undefined} aria-label={`Preview ${place.name}`}
         onClick={(event) => onSelect(event.detail === 0)}>
-        <PlacePhoto place={place} />
+        <PlacePhoto place={place} compact={!slider && count > 1} />
         <span className={styles.cardLabel}>{place.name}</span>
       </motion.button>
     </motion.div>
   )
 }
 
-function PlacePhoto({ place, preview = false }: { place: AroundNepalPlace; preview?: boolean }) {
+function PlacePhoto({ place, preview = false, compact = false }: { place: AroundNepalPlace; preview?: boolean; compact?: boolean }) {
   const source = place.cover_image_url
   const [failed, setFailed] = useState(false)
   const [useOriginal, setUseOriginal] = useState(false)
@@ -442,7 +432,7 @@ function PlacePhoto({ place, preview = false }: { place: AroundNepalPlace; previ
     <Image key={useOriginal ? 'original' : 'optimized'} src={source}
       alt={[place.name, place.districts?.name].filter(Boolean).join(', ')}
       fill unoptimized={!optimize} loading="lazy" decoding="async" draggable={false}
-      sizes={preview ? '(max-width: 767px) 92vw, 320px' : '(max-width: 767px) 68vw, 225px'}
+      sizes={preview ? '(width < 48rem) 92vw, 320px' : `(width < 48rem) ${compact ? 33 : 66}vw, 225px`}
       className={styles.photo} onError={() => optimize ? setUseOriginal(true) : setFailed(true)} />
   )
 }

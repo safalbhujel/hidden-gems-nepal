@@ -1,0 +1,53 @@
+.icon {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  pointer-events: none;
+}
+
+.fill,
+.shard {
+  position: absolute;
+  inset: 0;
+}
+
+.fill {
+  clip-path: inset(100% 0 0);
+}
+
+.icon[data-liked='true'] .fill {
+  clip-path: inset(0);
+}
+
+.shard {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .icon[data-liked='true'] .fill {
+    transition: clip-path 180ms var(--ease-ui-out);
+  }
+
+  .shard {
+    display: block;
+    opacity: 0;
+    transition: transform 230ms var(--ease-ui-out), opacity 230ms var(--ease-ui-out);
+  }
+
+  .leftShard {
+    clip-path: polygon(0 0, 54% 0, 43% 39%, 56% 49%, 45% 63%, 55% 100%, 0 100%);
+    transform: translate(-27%, 15%) rotate(-19deg);
+  }
+
+  .rightShard {
+    clip-path: polygon(54% 0, 100% 0, 100% 100%, 55% 100%, 45% 63%, 56% 49%, 43% 39%);
+    transform: translate(27%, 15%) rotate(19deg);
+  }
+
+  .icon[data-liked='true'] .shard {
+    visibility: hidden;
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}

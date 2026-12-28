@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { startTransition, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Heart, Bookmark } from 'lucide-react';
-import { setPlaceSaveAction, togglePlaceHeartAction } from '@/app/places/actions';
+import { setPlaceHeartAction, setPlaceSaveAction } from '@/app/places/actions';
 import { cn } from '@/lib/utils';
 import { useActionFeedback } from '@/components/layout/action-feedback';
+import { usePlaceHeart } from './use-place-heart';
+import heartStyles from './heart-reaction.module.css';
 
 interface HeartReactButtonProps {
   placeId: string;
@@ -16,75 +18,50 @@ interface HeartReactButtonProps {
   size?: 'sm' | 'md';
   showLabel?: boolean;
   className?: string;
-  onChange?: (liked: boolean, count: number) => void;
 }
 
 export function HeartReactButton({
   placeId,
   placeSlug,
-  initialCount = 0,
+  initialCount,
   initialLiked = false,
   userId,
   size = 'sm',
   showLabel = false,
   className,
-  onChange,
 }: HeartReactButtonProps) {
   const router = useRouter();
   const report = useActionFeedback();
-  const [liked, setLiked] = useState(initialLiked);
-  const [count, setCount] = useState(initialCount);
-  const [burstKey, setBurstKey] = useState(0);
-  const [isPending, startTransition] = useTransition();
+  const { liked, count, pending, toggle } = usePlaceHeart(placeId, userId, initialCount, initialLiked);
+  const unavailable = count === undefined;
+  const signIn = () => {
+    const dest = placeSlug ? `/places/${placeSlug}` : '/explore';
+    router.push(`/login?redirectedFrom=${encodeURIComponent(dest)}`);
+  };
 
   const handleToggle = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (isPending) return;
-
     if (!userId) {
-      const dest = placeSlug ? `/places/${placeSlug}` : '/explore';
-      router.push(`/login?redirectedFrom=${encodeURIComponent(dest)}`);
+      signIn();
       return;
     }
 
-    const nextLiked = !liked;
-    const nextCount = Math.max(0, count + (nextLiked ? 1 : -1));
-    setLiked(nextLiked);
-    setCount(nextCount);
-    if (nextLiked) {
-      setBurstKey((k) => k + 1);
-    }
-    onChange?.(nextLiked, nextCount);
-
-    startTransition(async () => {
-      const res = await togglePlaceHeartAction(placeId, placeSlug).catch(() => null);
-      if (!res?.success) {
-        setLiked(liked);
-        setCount(count);
-        onChange?.(liked, count);
-        if (res?.requiresAuth) {
-          const dest = placeSlug ? `/places/${placeSlug}` : '/explore';
-          router.push(`/login?redirectedFrom=${encodeURIComponent(dest)}`);
-        } else {
-          report('error', res?.error || 'Your reaction could not be saved. Please try again.');
-        }
-      } else if (typeof res.liked === 'boolean' && typeof res.count === 'number') {
-        setLiked(res.liked);
-        setCount(res.count);
-        onChange?.(res.liked, res.count);
-      }
-    });
+    startTransition(() => toggle(
+      (nextLiked) => setPlaceHeartAction(placeId, nextLiked, placeSlug),
+      (error) => error.requiresAuth ? signIn() : report('error', error.error),
+    ));
   };
 
   return (
     <button
       type="button"
       onClick={handleToggle}
-      disabled={isPending}
+      disabled={Boolean(userId) && unavailable}
+      aria-busy={pending}
       aria-pressed={liked}
-      aria-label={liked ? 'Remove heart reaction' : 'React with heart'}
-      title={userId ? (liked ? 'Liked' : 'Love this spot') : 'Sign in to react'}
+      aria-label="Like this place"
+      title={!userId ? 'Sign in to react' : unavailable ? 'Reactions are temporarily unavailable' : liked ? 'Unlike this place' : 'Like this place'}
       className={cn(
         'relative inline-flex items-center justify-center gap-1.5 rounded-full border font-semibold transition-[scale,background-color,border-color,color] duration-150 motion-safe:active:scale-[0.98] cursor-pointer select-none',
         size === 'sm' ? 'h-11 min-w-12 px-2.5 text-xs' : 'h-11 px-4 text-sm',
@@ -94,25 +71,15 @@ export function HeartReactButton({
         className
       )}
     >
-      <span className="relative inline-flex items-center justify-center">
-        {burstKey > 0 && liked && (
-          <span
-            key={burstKey}
-            className="pointer-events-none absolute inset-0 rounded-full border-2 border-rose-500 animate-ring-burst"
-            aria-hidden="true"
-          />
-        )}
-        <Heart
-          aria-hidden="true"
-          key={`icon-${burstKey}`}
-          className={cn(
-            size === 'sm' ? 'size-4' : 'size-5',
-            liked && 'fill-current animate-heart-pop'
-          )}
-          strokeWidth={1.9}
-        />
+      <span aria-hidden="true" className={cn(heartStyles.icon, size === 'sm' ? 'size-4' : 'size-5')} data-liked={liked}>
+        <Heart className="size-full" strokeWidth={1.9} />
+        <span className="text-rose-600 dark:text-rose-400">
+          <Heart className={cn('size-full fill-current', heartStyles.fill)} strokeWidth={1.9} />
+          <Heart className={cn('size-full fill-current', heartStyles.shard, heartStyles.leftShard)} strokeWidth={1.9} />
+          <Heart className={cn('size-full fill-current', heartStyles.shard, heartStyles.rightShard)} strokeWidth={1.9} />
+        </span>
       </span>
-      <span className="tabular-nums font-bold">{count}</span>
+      <span className="tabular-nums font-bold">{count ?? '—'}</span>
       {showLabel && <span>{liked ? 'Loved' : 'Love'}</span>}
     </button>
   );

@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, Film, LoaderCircle, Play } from 'lucide-react';
 import { SocialPlatformIcon } from '@/components/ui/social-platform-icon';
+import { PlaceVideo } from '@/components/places/PlaceVideo';
 import { buttonVariants } from '@/components/ui/button';
 import { getPlatformActionText, getPlatformLabel, type MediaSource } from '@/lib/utils/media';
 import { getShortSocialLink, getSocialEmbed, socialFrameOrigins, type SocialEmbed } from '@/lib/utils/social-embed';
@@ -71,7 +72,7 @@ function SocialPlayer({ source, title }: { source: MediaSource; title: string })
   }
 
   if (source.platform === 'video') return (
-    <video src={source.url} aria-label={title} controls playsInline preload="none" className="aspect-video w-full bg-black object-contain" />
+    <PlaceVideo src={source.url} title={title} />
   );
 
   if (!direct && !short) return (
@@ -117,6 +118,7 @@ function SocialPlayer({ source, title }: { source: MediaSource; title: string })
 
 export function PlaceSocialMediaSources({ sources, placeName }: { sources: MediaSource[]; placeName: string }) {
   const [selected, setSelected] = useState(0);
+  const headingId = useId();
   const index = selected < sources.length ? selected : 0;
   const source = sources[index];
   if (!source) return null;
@@ -124,8 +126,8 @@ export function PlaceSocialMediaSources({ sources, placeName }: { sources: Media
   const title = source.title || `${getPlatformLabel(source.platform)} · ${placeName}`;
 
   return (
-    <section aria-labelledby="place-videos-and-posts" className="space-y-4">
-      <h2 id="place-videos-and-posts" className="flex items-center gap-2 text-xl font-bold">
+    <section aria-labelledby={headingId} className="space-y-4">
+      <h2 id={headingId} className="flex items-center gap-2 text-xl font-bold">
         <Film aria-hidden="true" className="size-5 text-primary-ink" /> Videos and posts
       </h2>
 

@@ -3,8 +3,9 @@
 }
 
 .step {
+  --entry-rise: clamp(5.25rem, 12vw, 9.75rem);
+  --entry-range: entry 0% entry 59%;
   min-width: 0;
-  margin-block-start: var(--step-drop, 0px);
 }
 
 .step :global(.gem-card-media) {
@@ -14,45 +15,58 @@
 }
 
 .step :global(.gem-card-title) {
-  block-size: auto;
+  block-size: 2lh;
   font-size: clamp(1.2rem, 1.8vw, 1.5rem);
   letter-spacing: -0.035em;
 }
 
 @media (40rem <= width < 64rem) {
-  .step { --entry-offset: -0.8rem; }
+  .step {
+    --entry-offset: -0.95rem;
+    --hover-offset: -0.3rem;
+  }
 
   .step:nth-child(even) {
-    --step-drop: clamp(0.9rem, 2.5vw, 1.5rem);
-    --entry-offset: 0.8rem;
+    --entry-step: clamp(0.9rem, 2.5vw, 1.5rem);
+    --entry-offset: 0.95rem;
+    --entry-range: entry 4% entry 64%;
+    --hover-offset: 0.3rem;
   }
 }
 
 @media (min-width: 64rem) {
   .step {
     --step-size: clamp(1.15rem, 2vw, 1.75rem);
-    --entry-offset: -1.1rem;
+    --entry-offset: -1.3rem;
+    --hover-offset: -0.42rem;
   }
 
   .step:nth-child(3n + 2) {
-    --step-drop: var(--step-size);
-    --entry-offset: -0.4rem;
+    --entry-step: var(--step-size);
+    --entry-offset: 0px;
+    --entry-range: entry 3% entry 62%;
+    --hover-offset: 0px;
   }
 
   .step:nth-child(3n) {
-    --step-drop: calc(2 * var(--step-size));
-    --entry-offset: 0.9rem;
+    --entry-step: calc(2 * var(--step-size));
+    --entry-offset: 1.3rem;
+    --entry-range: entry 6% entry 65%;
+    --hover-offset: 0.42rem;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: --featured-place) and (animation-range: entry 0% entry 100%) {
-    .step { view-timeline-name: --featured-place; }
+    .step {
+      view-timeline-name: --featured-place;
+      view-timeline-inset: 0 clamp(4rem, 10vh, 6rem);
+    }
 
     .step :global(.gem-card:not([aria-hidden='true'])) {
-      animation: reveal-place auto var(--ease-ui-out) both;
+      animation: rise-place auto var(--ease-ui-drawer) backwards;
       animation-timeline: --featured-place;
-      animation-range: entry 4% entry 50%;
+      animation-range: var(--entry-range);
       transform-origin: center top;
     }
 
@@ -61,6 +75,18 @@
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* The grid cell stays put while the card and its photo respond to the pointer. */
+  .step :global(.gem-card:not([aria-hidden='true'])) {
+    transition: translate 200ms var(--ease-ui-out), scale 200ms var(--ease-ui-out), border-color 180ms var(--ease-ui-out);
+  }
+
+  .step:hover { z-index: 1; }
+
+  .step:hover:not(:has(:focus-visible)) :global(.gem-card:not([aria-hidden='true'])) {
+    translate: var(--hover-offset, 0px) -0.45rem;
+    scale: 1.012;
+  }
+
   .ladder :global(.gem-photo-image) {
     transform: translate3d(0, 0, 0) scale(1);
     transition: transform 200ms var(--ease-ui-out);
@@ -71,10 +97,18 @@
   }
 }
 
-@keyframes reveal-place {
+@keyframes rise-place {
   from {
-    transform: translate3d(var(--entry-offset, 0px), 1.15rem, 0) scale(0.94);
+    transform: perspective(68rem)
+      translate3d(var(--entry-offset, 0px), calc(var(--entry-rise) + var(--entry-step, 0px)), -4.25rem)
+      rotateX(-13deg) scale(0.96);
+    clip-path: inset(0 0 64% 0 round var(--radius));
   }
 
-  to { transform: none; }
+  82% { clip-path: inset(0 round var(--radius)); }
+
+  to {
+    transform: perspective(68rem) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+    clip-path: inset(0 round var(--radius));
+  }
 }

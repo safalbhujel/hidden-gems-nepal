@@ -128,7 +128,7 @@ export function PlaceCard({
                 <HeartReactButton
                   placeId={place.id}
                   placeSlug={place.slug}
-                  initialCount={place.heart_count ?? 0}
+                  initialCount={place.heart_count}
                   initialLiked={Boolean(place.is_hearted)}
                   userId={currentUserId}
                   size="sm"

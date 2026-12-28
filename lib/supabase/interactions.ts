@@ -2,6 +2,7 @@
 // Server-only helpers for place reactions, comments, and reading rating totals.
 
 import { cache } from 'react';
+import { z } from 'zod';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
 const BUCKET = 'place-videos';
@@ -22,10 +23,15 @@ export interface ExtraPlaceComment {
   created_at: string;
 }
 
-type HeartsIndex = Record<string, string[]>;
+interface PlaceHeart {
+  liked: boolean;
+  count: number;
+}
+
+type PlaceHearts = Partial<Record<string, PlaceHeart>>;
 type CommentCountsIndex = Record<string, number>;
 
-let heartsMemCache: { data: HeartsIndex; expiresAt: number } | null = null;
+let importingHearts: Promise<void> | undefined;
 let commentCountsMemCache: { data: CommentCountsIndex; expiresAt: number } | null = null;
 
 async function downloadJsonObject<T>(path: string, fallback: T): Promise<T> {
@@ -58,37 +64,54 @@ async function uploadJsonObject(path: string, payload: unknown): Promise<boolean
   return true;
 }
 
-export const getHeartIndex = cache(async (): Promise<HeartsIndex> => {
-  if (heartsMemCache && Date.now() < heartsMemCache.expiresAt) {
-    return heartsMemCache.data;
-  }
-  const data = await downloadJsonObject<HeartsIndex>(HEARTS_OBJECT_PATH, {});
-  heartsMemCache = { data, expiresAt: Date.now() + CACHE_TTL_MS };
-  return data;
-});
+async function importLegacyHearts(supabase: ReturnType<typeof createSupabaseAdminClient>) {
+  const { data, error } = await supabase.storage.from(BUCKET).download(HEARTS_OBJECT_PATH);
+  const code = error && 'code' in error ? error.code : undefined;
+  const missing = code === 'NoSuchKey' || code === 'not_found' ||
+    (!code && (error?.status === 404 || error?.statusCode === '404'));
+  if (error && !missing) throw new Error('Could not read the legacy place reactions', { cause: error });
+  if (!data && !missing) throw new Error('Missing legacy place reaction download');
 
-export async function toggleHeartInStore(
-  placeId: string,
-  userId: string
-): Promise<{ liked: boolean; count: number; ok: boolean }> {
-  const fresh = await downloadJsonObject<HeartsIndex>(HEARTS_OBJECT_PATH, {});
-  const index = { ...fresh };
-  const current = Array.isArray(index[placeId]) ? index[placeId] : [];
-  const exists = current.includes(userId);
-  const updated = exists
-    ? current.filter((id) => id !== userId)
-    : Array.from(new Set([...current, userId]));
+  const hearts = data ? z.record(z.uuid(), z.array(z.uuid())).parse(JSON.parse(await data.text())) : {};
+  const imported = await supabase.rpc('import_place_hearts', { p_hearts: hearts });
+  if (imported.error) throw new Error('Could not import legacy place reactions', { cause: imported.error });
+}
 
-  index[placeId] = updated;
-  const ok = await uploadJsonObject(HEARTS_OBJECT_PATH, index);
-  if (ok) {
-    heartsMemCache = { data: index, expiresAt: Date.now() + CACHE_TTL_MS };
+async function withImportedHearts<T extends object>(
+  supabase: ReturnType<typeof createSupabaseAdminClient>,
+  readOrWrite: () => PromiseLike<{ data: T | null; error: unknown }>,
+): Promise<T> {
+  const result = await readOrWrite();
+  if (result.error) throw new Error('Place reaction request failed', { cause: result.error });
+  if (result.data !== null) return result.data;
+
+  importingHearts ??= importLegacyHearts(supabase).finally(() => { importingHearts = undefined; });
+  await importingHearts;
+  const retry = await readOrWrite();
+  if (retry.error || retry.data === null) {
+    throw new Error('Place reaction request failed after import', { cause: retry.error });
   }
-  return {
-    liked: !exists,
-    count: updated.length,
-    ok,
-  };
+  return retry.data;
+}
+
+export async function getPlaceHearts(placeIds: string[], userId: string | null): Promise<PlaceHearts> {
+  if (!placeIds.length) return {};
+  try {
+    const supabase = createSupabaseAdminClient();
+    return await withImportedHearts<PlaceHearts>(supabase, () =>
+      supabase.rpc('get_place_hearts', { p_places: placeIds, p_user: userId })
+    );
+  } catch (error) {
+    console.error('[getPlaceHearts]', error);
+    return {};
+  }
+}
+
+export async function setPlaceHeart(placeId: string, userId: string, liked: boolean): Promise<PlaceHeart | { unavailable: true }> {
+  const supabase = createSupabaseAdminClient();
+  return withImportedHearts<PlaceHeart | { unavailable: true }>(supabase, () =>
+    supabase.rpc('set_place_heart', { p_place: placeId, p_user: userId, p_liked: liked })
+  );
 }
 
 export const getExtraCommentCounts = cache(async (): Promise<CommentCountsIndex> => {

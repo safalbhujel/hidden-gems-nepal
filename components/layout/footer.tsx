@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { usePathname } from 'next/navigation';
 import { ArrowUpRight, Mail, Phone } from 'lucide-react';
 import { CookieSettingsButton } from './cookie-preferences';
@@ -43,6 +44,22 @@ const sections = [
 
 export function Footer({ copyrightYear }: { copyrightYear: string }) {
   const pathname = usePathname();
+  const wordmark = useRef<HTMLSpanElement>(null);
+  const [revealed, setRevealed] = useState(false);
+
+  useEffect(() => {
+    const target = wordmark.current;
+    if (!target || revealed || !('IntersectionObserver' in window)) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setRevealed(true);
+      observer.disconnect();
+    }, { threshold: 0.35 });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [pathname, revealed]);
 
   if (pathname.startsWith('/admin')) return null;
 
@@ -92,7 +109,20 @@ export function Footer({ copyrightYear }: { copyrightYear: string }) {
             window.scrollTo(0, 0);
           }}
         >
-          <span className={styles.brandName}><span>HiddenGems</span> <span>Nepal</span></span>
+          <span ref={wordmark} className={styles.brandName} aria-hidden="true" data-revealed={revealed}>
+            {['HiddenGems', 'Nepal'].map((word, index) => (
+              <span key={word} className={styles.brandWord}>
+                {[...word].map((letter, position) => (
+                  <span
+                    key={position}
+                    className={styles.brandLetter}
+                    data-letter={letter}
+                    style={{ '--letter-index': index * 'HiddenGems'.length + position } as CSSProperties}
+                  >{letter}</span>
+                ))}
+              </span>
+            ))}
+          </span>
           <Image src="/icons/hidden-gems-pin.svg" alt="" width={112} height={112} className={styles.mark} />
         </Link>
         <div className={styles.utility}>
