@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation';
 import { ProfileSetupForm } from '@/components/auth/ProfileSetupForm';
+import { parseProfileName } from '@/lib/profile-identity';
 import { authDestination, localPath } from '@/lib/security/redirect';
-import { getProfileSetup } from '@/lib/supabase/profile-setup';
+import { getProfileSetup, needsProfileSetup } from '@/lib/supabase/profile-setup';
 import { getSafeServerUser } from '@/lib/supabase/server';
 
 export default async function ChooseUsernamePage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
@@ -10,11 +11,13 @@ export default async function ChooseUsernamePage({ searchParams }: { searchParam
   if (!user) redirect('/login');
 
   const profile = await getProfileSetup(user.id);
-  if (!profile || profile.profile_setup_completed_at) redirect(next);
+  if (!profile || !needsProfileSetup(profile)) redirect(next);
+
+  const fullName = parseProfileName(profile.full_name) ?? parseProfileName(user.user_metadata?.full_name) ?? '';
 
   return (
     <div className="account-shell">
-      <ProfileSetupForm next={next} username={profile.username ?? ''} />
+      <ProfileSetupForm next={next} username={profile.username ?? ''} fullName={fullName} />
     </div>
   );
 }

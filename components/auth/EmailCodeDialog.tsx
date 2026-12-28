@@ -5,7 +5,7 @@ import { ArrowRight, Loader2, Mail, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { resendSignupOtpAction, sendLoginOtpAction, verifyEmailOtpAction } from '@/app/(auth)/actions';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { VerificationCodeInput } from './VerificationCodeInput';
 
 export type EmailCodeChallenge = { email: string; purpose: 'login' | 'signup'; sentAt: number };
 
@@ -21,6 +21,7 @@ export function EmailCodeDialog({ challenge, open, onClose, returnFocus, redirec
   const { email, purpose, sentAt } = challenge;
   const codeInput = useRef<HTMLInputElement>(null);
   const id = useId();
+  const [code, setCode] = useState('');
   const [cooldown, setCooldown] = useState(sentAt ? resendWait : 0);
   const resendAfter = useRef(sentAt ? sentAt + resendWait * 1000 : 0);
   const [operation, setOperation] = useState<'verify' | 'resend' | null>(null);
@@ -40,6 +41,11 @@ export function EmailCodeDialog({ challenge, open, onClose, returnFocus, redirec
     event.preventDefault();
     if (operation) return;
     const formData = new FormData(event.currentTarget);
+    if (!/^\d{6}$/.test(String(formData.get('token') ?? ''))) {
+      setError('Enter all six digits.');
+      codeInput.current?.focus();
+      return;
+    }
     formData.set('email', email);
     formData.set('redirectedFrom', redirectedFrom);
     setError('');
@@ -71,7 +77,7 @@ export function EmailCodeDialog({ challenge, open, onClose, returnFocus, redirec
         resendAfter.current = Date.now() + resendWait * 1000;
         setCooldown(resendWait);
         setResent(true);
-        if (codeInput.current) codeInput.current.value = '';
+        setCode('');
         codeInput.current?.focus();
       } else {
         setError(result.error ?? 'The code could not be sent. Try again.');
@@ -114,10 +120,8 @@ export function EmailCodeDialog({ challenge, open, onClose, returnFocus, redirec
           </div>
           <form onSubmit={verify} className="space-y-3">
             <label htmlFor={id} className="block text-sm font-medium">Verification code</label>
-            <Input ref={codeInput} id={id} name="token" type="text" inputMode="numeric" autoComplete="one-time-code"
-              pattern="[0-9]{6}" maxLength={6} required readOnly={Boolean(operation)} aria-invalid={Boolean(error) || undefined}
-              className="h-14 rounded-xl text-center font-mono text-2xl font-semibold tracking-[0.35em] md:text-2xl"
-              onChange={() => setError('')} />
+            <VerificationCodeInput ref={codeInput} id={id} name="token" value={code} readOnly={Boolean(operation)}
+              aria-invalid={Boolean(error) || undefined} onChange={(next) => { setCode(next); setError(''); }} />
             {error && <p role="alert" className="rounded-lg bg-destructive/10 p-2.5 text-sm text-destructive">{error}</p>}
             <Button type="submit" disabled={Boolean(operation)} className="h-12 w-full rounded-xl">
               {operation === 'verify' ? <><Loader2 aria-hidden="true" className="size-4 animate-spin" /> Verifying…</> : <>

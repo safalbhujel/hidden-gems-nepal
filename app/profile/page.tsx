@@ -9,6 +9,7 @@ import { getCategories, getDistricts } from '@/lib/queries/places';
 import { getGoogleAvatar } from '@/lib/constants/avatars';
 import { placeMediaUrl } from '@/lib/utils/place-media';
 import { socialContactColumns } from '@/lib/profile-social-contact';
+import { parseProfileName } from '@/lib/profile-identity';
 import {
   ProfileDashboard,
   type SubmittedPlaceItem,
@@ -102,6 +103,11 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       .is('deleted_at', null)
       .or('status.eq.APPROVED,show_pending_details.eq.true'),
   ]);
+
+  if (profileRes.data && !parseProfileName(profileRes.data.full_name)) {
+    const next = initialTab === 'submissions' ? '/profile' : `/profile?tab=${initialTab}`;
+    redirect(`/choose-username?next=${encodeURIComponent(next)}`);
+  }
 
   return (
     <div className="site-shell max-w-6xl pt-5 pb-16 sm:pt-9 sm:pb-20">

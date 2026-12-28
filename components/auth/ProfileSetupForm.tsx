@@ -6,11 +6,13 @@ import { SocialContactFields } from '@/components/profile/SocialContactFields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { profileNameMaxLength } from '@/lib/profile-identity';
 import type { SocialContact } from '@/lib/profile-social-contact';
 
-export function ProfileSetupForm({ next, username }: { next: string; username: string }) {
+export function ProfileSetupForm({ next, username, fullName }: { next: string; username: string; fullName: string }) {
   const [{ error }, submit, pending] = useActionState(completeProfileSetup, {});
   const [handle, setHandle] = useState(username);
+  const [name, setName] = useState(fullName);
   const [links, setLinks] = useState<SocialContact>({});
 
   return (
@@ -20,6 +22,11 @@ export function ProfileSetupForm({ next, username }: { next: string; username: s
 
       <form action={submit} className="mt-6 space-y-5" aria-busy={pending}>
         <input type="hidden" name="next" value={next} />
+        <div className="space-y-1.5">
+          <Label htmlFor="setup-full-name">Full name</Label>
+          <Input id="setup-full-name" name="fullName" value={name} onChange={(event) => setName(event.target.value)}
+            autoComplete="name" maxLength={profileNameMaxLength} required disabled={pending} className="h-11" />
+        </div>
         <div className="space-y-1.5">
           <Label htmlFor="setup-username">Username (optional)</Label>
           <Input id="setup-username" name="username" value={handle} onChange={(event) => setHandle(event.target.value)} maxLength={20}
@@ -36,7 +43,7 @@ export function ProfileSetupForm({ next, username }: { next: string; username: s
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={pending} className="h-11 flex-1">Save and continue</Button>
           <Button type="submit" name="setupAction" value="skip" variant="outline" disabled={pending} className="h-11">
-            Skip for now
+            Skip optional details
           </Button>
         </div>
       </form>

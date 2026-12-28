@@ -4,12 +4,13 @@ import { redirect } from 'next/navigation';
 import type { AuthError } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
+import { parseProfileName, profileNameError } from '@/lib/profile-identity';
 import { parseSocialContact } from '@/lib/profile-social-contact';
 import { validateNewPassword } from '@/lib/security/password';
 import { allowAuthAttempt, allowUserWrite } from '@/lib/security/rate-limit';
 import { authDestination, localPath } from '@/lib/security/redirect';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getProfileSetup, profileSetupDestination } from '@/lib/supabase/profile-setup';
+import { getProfileSetup, needsProfileSetup, profileSetupDestination } from '@/lib/supabase/profile-setup';
 import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server';
 import { validateEmailDomain } from '@/lib/utils/block-burner-emails';
 import { revalidatePath } from 'next/cache';
@@ -22,7 +23,9 @@ export interface AuthActionResult {
   destination?: string;
 }
 
-type LoginResult = { error: string } | { destination: string; profile: { username: string; avatarUrl: string | null } };
+type LoginResult =
+  | { error: string; credentialsRejected?: true }
+  | { destination: string; profile: { username: string; avatarUrl: string | null } };
 type SignupOtpResult = AuthActionResult & { alreadyRegistered?: true };
 
 const emailField = z.string().trim().toLowerCase().pipe(z.email().max(254));
@@ -32,6 +35,9 @@ const codeFields = z.object({ email: emailField, token: z.string().trim().regex(
 const tryLater = { error: 'Please wait before trying again.' };
 const enterCode = { error: 'Enter your 6-digit verification code.' };
 const invalidCode = { error: 'The code is invalid or expired. Try again or request a new code.' };
+const credentialRejectionCodes = new Set([
+  'invalid_credentials', 'email_not_confirmed', 'user_banned', 'user_not_found', 'user_sso_managed',
+]);
 
 function reportAuthEmailFailure(purpose: string, error: AuthError) {
   const code = error.code && /^[a-z0-9_]{1,64}$/.test(error.code) ? error.code : 'request_failed';
@@ -40,13 +46,17 @@ function reportAuthEmailFailure(purpose: string, error: AuthError) {
 
 export async function login(formData: FormData): Promise<LoginResult> {
   const credentials = loginFields.safeParse({ email: formData.get('email'), password: formData.get('password') });
-  if (!credentials.success) return { error: 'Enter a valid email and password.' };
+  if (!credentials.success) return { error: 'Enter a valid email and password.', credentialsRejected: true };
   if (!await allowAuthAttempt('login-account', credentials.data.email)) return tryLater;
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signInWithPassword(credentials.data);
+  if (error?.status === 429) return tryLater;
+  if (error?.code && credentialRejectionCodes.has(error.code)) {
+    return { error: 'Sign-in failed. Check your email and password.', credentialsRejected: true };
+  }
   if (error || !data.user) {
-    return { error: error?.status === 429 ? tryLater.error : 'Sign-in failed. Check your email and password.' };
+    return { error: 'Sign-in is unavailable right now. Try again.' };
   }
 
   const user = data.user;
@@ -82,10 +92,13 @@ export async function completeProfileSetup(_previous: AuthActionResult, formData
 
   const profile = await getProfileSetup(user.id);
   if (!profile) return { error: 'Your profile could not be loaded. Try again.' };
-  if (profile.profile_setup_completed_at) redirect(destination);
+  if (!needsProfileSetup(profile)) redirect(destination);
+
+  const fullName = parseProfileName(formData.get('fullName'));
+  if (!fullName) return { error: profileNameError };
 
   const now = new Date().toISOString();
-  const updates: Record<string, string | null> = { profile_setup_completed_at: now };
+  const updates: Record<string, string | null> = { full_name: fullName, profile_setup_completed_at: now, updated_at: now };
   if (formData.get('setupAction') !== 'skip') {
     const input = z.string().trim().safeParse(formData.get('username') ?? '');
     if (!input.success) return { error: 'Enter a valid username.' };
@@ -96,14 +109,19 @@ export async function completeProfileSetup(_previous: AuthActionResult, formData
     }
     const socialContact = parseSocialContact(formData, { omitBlank: true });
     if ('error' in socialContact) return socialContact;
-    Object.assign(updates, socialContact.values, { updated_at: now });
+    Object.assign(updates, socialContact.values);
   }
   if (!await allowUserWrite('profile-write', user.id)) return tryLater;
 
-  const { error } = await createSupabaseAdminClient().from('profiles').update(updates)
-    .eq('id', user.id)
-    .is('profile_setup_completed_at', null);
+  const update = createSupabaseAdminClient().from('profiles').update(updates).eq('id', user.id);
+  const { data: saved, error } = await (profile.profile_setup_completed_at
+    ? update.eq('profile_setup_completed_at', profile.profile_setup_completed_at)
+    : update.is('profile_setup_completed_at', null)).select('id').maybeSingle();
   if (error) return { error: error.code === '23505' ? 'This username is already taken.' : 'Your profile could not be saved. Try again.' };
+  if (!saved) {
+    const current = await getProfileSetup(user.id);
+    if (!current || needsProfileSetup(current)) return { error: 'Your profile could not be saved. Try again.' };
+  }
 
   revalidatePath('/profile');
   revalidatePath(`/explorers/${user.id}`);
@@ -118,15 +136,15 @@ export async function sendSignupOtpAction(formData: FormData): Promise<SignupOtp
 
   const newPassword = validateNewPassword(formData.get('password'), formData.get('confirmPassword'));
   if ('error' in newPassword) return newPassword;
-  const fullName = z.string().trim().max(100).refine((value) => !value.includes('\0')).safeParse(formData.get('fullName') ?? '');
-  if (!fullName.success) return { error: 'Check your display name.' };
+  const fullName = parseProfileName(formData.get('fullName'));
+  if (!fullName) return { error: profileNameError };
   if (!await allowAuthAttempt('email-send', email.data)) return tryLater;
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signUp({
     email: email.data,
     ...newPassword,
-    options: { data: fullName.data ? { full_name: fullName.data } : undefined },
+    options: { data: { full_name: fullName } },
   });
   if (error) {
     if (error.code === 'user_already_exists' || error.code === 'email_exists') {

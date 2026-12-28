@@ -18,6 +18,7 @@ import { GoogleIcon } from '@/components/icons/GoogleIcon';
 import { EmailCodeDialog, type EmailCodeChallenge } from '@/components/auth/EmailCodeDialog';
 import { PasswordVisibilityToggle } from '@/components/auth/PasswordVisibilityToggle';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { profileNameMaxLength } from '@/lib/profile-identity';
 import {
   login,
   sendLoginOtpAction,
@@ -116,6 +117,7 @@ export function UnifiedAuthFlow({
   const [loginWithCode, setLoginWithCode] = useState(false);
   const formPanelId = useId();
   const credentialForm = useRef<HTMLFormElement>(null);
+  const loginShake = useRef<Animation | null>(null);
   const isSignupForm = mode === 'signup';
 
   // Form Fields State
@@ -182,10 +184,12 @@ export function UnifiedAuthFlow({
   const handleLoginSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isPending) return;
+    loginShake.current?.cancel();
     setErrorMsg(null);
     setShowRegisteredNotice(false);
 
-    const formData = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const formData = new FormData(form);
     formData.set('email', String(formData.get('email') ?? '').trim().toLowerCase());
     if (loginWithCode) {
       requestEmailCode(formData, 'login');
@@ -198,6 +202,13 @@ export function UnifiedAuthFlow({
         const result = await login(formData);
         if (!('destination' in result)) {
           setErrorMsg(result.error);
+          if (result.credentialsRejected && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            const easing = getComputedStyle(form).getPropertyValue('--ease-ui-in-out').trim() || 'ease-in-out';
+            loginShake.current = form.animate?.({
+              transform: ['translateX(0)', 'translateX(-6px)', 'translateX(5px)', 'translateX(-2px)', 'translateX(0)'],
+              easing,
+            }, 240) ?? null;
+          }
           return;
         }
 
@@ -502,21 +513,20 @@ export function UnifiedAuthFlow({
 
           {/* Registration Form */}
           <form ref={credentialForm} onSubmit={handleSignupFormSubmit} className="space-y-3.5">
-            {/* Full Name (Optional) */}
             <div className="space-y-1.5 text-left">
               <label
                 htmlFor="signup-fullname-input"
-                className="text-xs font-semibold text-foreground/80 flex items-center justify-between"
+                className="text-xs font-semibold text-foreground/80"
               >
-                <span>Full Name</span>
-                <span className="text-[10px] text-muted-foreground font-normal">Optional</span>
+                Full name
               </label>
               <Input
                 id="signup-fullname-input"
                 name="fullName"
                 type="text"
-                maxLength={100}
+                maxLength={profileNameMaxLength}
                 autoComplete="name"
+                required
                 defaultValue={fullName}
                 disabled={isPending}
                 className="h-11 rounded-2xl border-border/80 bg-background/70 px-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"

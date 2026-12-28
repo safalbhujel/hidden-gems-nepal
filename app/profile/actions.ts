@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { getGoogleAvatar, NEPAL_AVATAR_PRESETS } from '@/lib/constants/avatars';
 import { getProfileBanner, type ProfileBannerId } from '@/lib/profile-banners';
+import { parseProfileName, profileNameError } from '@/lib/profile-identity';
 import { parseSocialContact } from '@/lib/profile-social-contact';
 import { validateEmailDomain } from '@/lib/utils/block-burner-emails';
 
@@ -116,19 +117,22 @@ export async function updateProfile(formData: FormData): Promise<{ success?: boo
   }
 
   const text = (max: number) => z.string().trim().max(max).refine((value) => !value.includes('\0')).nullable();
-  const values = z.object({ username: text(20), fullName: text(150), bio: text(1500) }).safeParse({
-    username: formData.get('username'), fullName: formData.get('fullName'), bio: formData.get('bio'),
+  const fullName = parseProfileName(formData.get('fullName'));
+  if (!fullName) return { error: profileNameError };
+  const values = z.object({ username: text(20), bio: text(1500) }).safeParse({
+    username: formData.get('username'), bio: formData.get('bio'),
   });
-  if (!values.success) return { error: 'Check the length of your username, name, and bio.' };
+  if (!values.success) return { error: 'Check the length of your username and bio.' };
   const socialContact = parseSocialContact(formData);
   if ('error' in socialContact) return socialContact;
   if (!await allowUserWrite('profile-write', user.id)) return { error: 'Please wait before making more profile changes.' };
-  const { username: rawUsername, fullName, bio } = values.data;
+  const { username: rawUsername, bio } = values.data;
   const showBio = formData.get('showBio');
   if (showBio !== null && showBio !== 'true' && showBio !== 'false') return { error: 'Choose a bio visibility setting.' };
 
   const updates: Record<string, string | boolean | null> = {
     ...socialContact.values,
+    full_name: fullName,
     updated_at: new Date().toISOString(),
   };
 
@@ -156,7 +160,6 @@ export async function updateProfile(formData: FormData): Promise<{ success?: boo
     updates.username = cleanUsername;
   }
 
-  if (fullName !== null) updates.full_name = fullName;
   if (bio !== null) updates.bio = bio;
   if (showBio !== null) updates.show_bio = showBio === 'true';
 
@@ -177,7 +180,7 @@ export async function updateProfile(formData: FormData): Promise<{ success?: boo
   await supabase.auth.updateUser({
     data: {
       ...(updates.username ? { username: updates.username } : {}),
-      ...(fullName ? { full_name: fullName } : {}),
+      full_name: fullName,
     },
   });
 

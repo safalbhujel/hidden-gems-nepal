@@ -27,6 +27,7 @@ import {
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useActionFeedback } from '@/components/layout/action-feedback';
 import { PasswordVisibilityToggle } from '@/components/auth/PasswordVisibilityToggle';
+import { VerificationCodeInput } from '@/components/auth/VerificationCodeInput';
 import { PlaceCardLocation } from '@/components/places/PlaceCardFrame';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -50,7 +51,7 @@ import { EditPlaceModal } from '@/components/places/EditPlaceModal';
 import type { Category, District, PlaceCardData } from '@/lib/types/places';
 import { parsePostgisPoint } from '@/lib/utils/geo';
 import type { SocialContact } from '@/lib/profile-social-contact';
-import { explorerHref } from '@/lib/profile-identity';
+import { explorerHref, profileNameMaxLength } from '@/lib/profile-identity';
 import { getExplorerAchievements } from '@/lib/profile-achievements';
 import { getProfileBanner, type ProfileBannerId } from '@/lib/profile-banners';
 import { ProfileBanner } from './ProfileBanner';
@@ -657,8 +658,9 @@ export function ProfileDashboard({
                 <p id="profile-username-help" className="text-xs text-muted-foreground">3–20 lowercase letters, numbers, or underscores.</p>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="fullName">Name</Label>
-                <Input id="fullName" value={fullNameInput} onChange={(e) => setFullNameInput(e.target.value)} autoComplete="name" className="h-11" />
+                <Label htmlFor="fullName">Full name</Label>
+                <Input id="fullName" value={fullNameInput} onChange={(e) => setFullNameInput(e.target.value)}
+                  autoComplete="name" maxLength={profileNameMaxLength} required className="h-11" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="bio">About you</Label>
@@ -695,8 +697,7 @@ export function ProfileDashboard({
                 <form onSubmit={handleVerifyAndUpdatePassword} className="grid gap-4" aria-busy={isPasswordPending}>
                   <div className="space-y-2">
                     <Label htmlFor="passwordOtp">Email code</Label>
-                    <Input id="passwordOtp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={passwordOtp}
-                      onChange={(e) => setPasswordOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} disabled={isPasswordPending} className="h-11 tracking-widest" />
+                    <VerificationCodeInput id="passwordOtp" value={passwordOtp} onChange={setPasswordOtp} disabled={isPasswordPending} />
                     {user.email && <p className="text-xs text-muted-foreground wrap-anywhere">Sent to {user.email}</p>}
                   </div>
                   <div className="space-y-2">
