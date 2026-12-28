@@ -4,6 +4,8 @@ const RETRYABLE_EDGE_STATUSES = new Set([502, 503, 520, 522, 524, 525])
 export interface TimedFetchOptions {
   /** Timeout applied to Supabase `/auth/v1/` calls (ms). */
   authTimeoutMs?: number
+  /** Timeout for Auth endpoints that send sign-in and registration emails. */
+  authEmailTimeoutMs?: number
   /** Timeout applied to `GET`/`HEAD` requests (ms). */
   readTimeoutMs?: number
   /** Timeout applied to mutating requests (ms). */
@@ -74,6 +76,7 @@ async function fetchAttempt(
 export function createTimedSupabaseFetch(options: TimedFetchOptions = {}) {
   const {
     authTimeoutMs = 3500,
+    authEmailTimeoutMs = authTimeoutMs,
     readTimeoutMs = 4500,
     writeTimeoutMs = 15000,
     retryTransientReads = false,
@@ -89,8 +92,9 @@ export function createTimedSupabaseFetch(options: TimedFetchOptions = {}) {
     const method = resolveRequestMethod(input, init)
     const isRead = method === 'GET' || method === 'HEAD'
 
+    const sendsAuthEmail = method === 'POST' && /\/auth\/v1\/(?:otp|signup|resend)(?:[?#]|$)/.test(urlStr)
     const timeoutMs = urlStr.includes('/auth/v1/')
-      ? authTimeoutMs
+      ? (sendsAuthEmail ? authEmailTimeoutMs : authTimeoutMs)
       : isRead
         ? readTimeoutMs
         : writeTimeoutMs

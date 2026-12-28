@@ -1,6 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import type { AuthError } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
 import { parseSocialContact } from '@/lib/profile-social-contact';
@@ -22,6 +23,7 @@ export interface AuthActionResult {
 }
 
 type LoginResult = { error: string } | { destination: string; profile: { username: string; avatarUrl: string | null } };
+type SignupOtpResult = AuthActionResult & { alreadyRegistered?: true };
 
 const emailField = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const usernameField = z.string().trim().toLowerCase().transform((value) => value.replace(/^@/, '')).pipe(z.string().regex(/^[a-z0-9_]{3,20}$/));
@@ -30,6 +32,11 @@ const codeFields = z.object({ email: emailField, token: z.string().trim().regex(
 const tryLater = { error: 'Please wait before trying again.' };
 const enterCode = { error: 'Enter your 6-digit verification code.' };
 const invalidCode = { error: 'The code is invalid or expired. Try again or request a new code.' };
+
+function reportAuthEmailFailure(purpose: string, error: AuthError) {
+  const code = error.code && /^[a-z0-9_]{1,64}$/.test(error.code) ? error.code : 'request_failed';
+  console.warn('[auth] Email request failed', { purpose, code, status: error.status });
+}
 
 export async function login(formData: FormData): Promise<LoginResult> {
   const credentials = loginFields.safeParse({ email: formData.get('email'), password: formData.get('password') });
@@ -48,6 +55,23 @@ export async function login(formData: FormData): Promise<LoginResult> {
   const { avatarUrl } = resolveUserAvatar(profile?.avatar_url, getGoogleAvatar(user));
   const destination = authDestination(formData.get('redirectedFrom'));
   return { destination: profileSetupDestination(profile, localPath(destination)), profile: { username, avatarUrl } };
+}
+
+export async function sendLoginOtpAction(formData: FormData): Promise<AuthActionResult> {
+  const email = emailField.safeParse(formData.get('email'));
+  if (!email.success) return { error: 'Please enter a valid email address.' };
+  if (!await allowAuthAttempt('email-send', email.data)) return tryLater;
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.signInWithOtp({ email: email.data, options: { shouldCreateUser: false } });
+  // Keep the app response the same for known and unknown accounts.
+  const unknownAccount = error?.code === 'user_not_found' ||
+    (error?.code === 'otp_disabled' && error.message === 'Signups not allowed for otp');
+  if (error && !unknownAccount) {
+    reportAuthEmailFailure('sign-in', error);
+    return error.status === 429 ? tryLater : { error: 'The sign-in code could not be sent. Try again later.' };
+  }
+  return { success: true, email: email.data };
 }
 
 export async function completeProfileSetup(_previous: AuthActionResult, formData: FormData): Promise<AuthActionResult> {
@@ -86,7 +110,7 @@ export async function completeProfileSetup(_previous: AuthActionResult, formData
   redirect(destination);
 }
 
-export async function sendSignupOtpAction(formData: FormData): Promise<AuthActionResult> {
+export async function sendSignupOtpAction(formData: FormData): Promise<SignupOtpResult> {
   const email = emailField.safeParse(formData.get('email'));
   if (!email.success) return { error: 'Please enter a valid email address.' };
   const validation = validateEmailDomain(email.data);
@@ -105,6 +129,10 @@ export async function sendSignupOtpAction(formData: FormData): Promise<AuthActio
     options: { data: fullName.data ? { full_name: fullName.data } : undefined },
   });
   if (error) {
+    if (error.code === 'user_already_exists' || error.code === 'email_exists') {
+      return { alreadyRegistered: true, email: email.data };
+    }
+    reportAuthEmailFailure('sign-up', error);
     if (error.status === 429) return tryLater;
     if (error.code === 'weak_password') return { error: 'Choose a different password and try again.' };
     return { error: 'The verification email could not be sent. Try again later.' };
@@ -112,6 +140,10 @@ export async function sendSignupOtpAction(formData: FormData): Promise<AuthActio
   if (data.session) {
     await supabase.auth.signOut({ scope: 'local' });
     return { error: 'Email verification is currently unavailable. Try again later.' };
+  }
+  // With email confirmations enabled, repeat signups can return an empty identity list.
+  if (data.user?.identities?.length === 0) {
+    return { alreadyRegistered: true, email: email.data };
   }
   return { success: true, email: email.data };
 }
@@ -122,11 +154,14 @@ export async function resendSignupOtpAction(formData: FormData): Promise<AuthAct
   if (!await allowAuthAttempt('email-send', email.data)) return tryLater;
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.resend({ type: 'signup', email: email.data });
-  if (error) return error.status === 429 ? tryLater : { error: 'The verification email could not be sent. Try again later.' };
+  if (error) {
+    reportAuthEmailFailure('sign-up resend', error);
+    return error.status === 429 ? tryLater : { error: 'The verification email could not be sent. Try again later.' };
+  }
   return { success: true, email: email.data };
 }
 
-export async function verifyAndCompleteSignupAction(formData: FormData): Promise<AuthActionResult> {
+export async function verifyEmailOtpAction(formData: FormData): Promise<AuthActionResult> {
   const code = codeFields.safeParse({ email: formData.get('email'), token: formData.get('token') });
   if (!code.success) return enterCode;
 
@@ -134,6 +169,7 @@ export async function verifyAndCompleteSignupAction(formData: FormData): Promise
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.verifyOtp({ ...code.data, type: 'email' });
+  if (error?.status === 429) return tryLater;
   if (error || !data.user || !data.session) return invalidCode;
 
   const profile = await getProfileSetup(data.user.id);
@@ -156,10 +192,7 @@ export async function sendPasswordResetOtpAction(formData: FormData): Promise<Au
 
 async function sendPasswordRecoveryEmail(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, email: string) {
   const { error } = await supabase.auth.resetPasswordForEmail(email);
-  if (error) {
-    const code = error.code && /^[a-z0-9_]{1,64}$/.test(error.code) ? error.code : 'request_failed';
-    console.warn('[auth] Password email request failed', { code, status: error.status });
-  }
+  if (error) reportAuthEmailFailure('password recovery', error);
   return error;
 }
 

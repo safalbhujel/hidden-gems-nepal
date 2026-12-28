@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition, useEffect, useId, useRef } from 'react';
+import { useState, useTransition, useId, useRef, type ComponentProps, type FormEvent } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -10,17 +10,18 @@ import {
   Loader2,
   AlertCircle,
   Lock,
+  X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { GoogleIcon } from '@/components/icons/GoogleIcon';
+import { EmailCodeDialog, type EmailCodeChallenge } from '@/components/auth/EmailCodeDialog';
 import { PasswordVisibilityToggle } from '@/components/auth/PasswordVisibilityToggle';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
   login,
-  resendSignupOtpAction,
+  sendLoginOtpAction,
   sendSignupOtpAction,
-  verifyAndCompleteSignupAction,
 } from '@/app/(auth)/actions';
 import { authDestination, localPath } from '@/lib/security/redirect';
 import { passwordHint, validateNewPassword } from '@/lib/security/password';
@@ -46,10 +47,54 @@ interface UnifiedAuthFlowProps {
   defaultMode?: AuthMode;
 }
 
-function formatCooldown(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}:${s < 10 ? '0' : ''}${s}`;
+type CredentialFieldProps = Pick<ComponentProps<'input'>, 'disabled' | 'defaultValue' | 'aria-describedby'> & {
+  id: string;
+  name: 'email' | 'password';
+  autoComplete: 'username' | 'current-password' | 'new-password';
+};
+
+function CredentialField({ id, name, autoComplete, disabled, ...props }: CredentialFieldProps) {
+  const field = useRef<HTMLInputElement>(null);
+  const [visible, setVisible] = useState(false);
+  const isPassword = name === 'password';
+
+  function clearField() {
+    const input = field.current;
+    if (!input) return;
+    input.value = '';
+    input.focus();
+  }
+
+  return (
+    <div className="flex min-h-12 items-center gap-1 rounded-2xl border border-border/80 bg-background/70 px-1 focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
+      {!isPassword && <Mail aria-hidden="true" className="ms-2.5 size-4 shrink-0 text-muted-foreground" />}
+      <input
+        {...props}
+        ref={field}
+        id={id}
+        name={name}
+        type={isPassword ? (visible ? 'text' : 'password') : 'email'}
+        autoComplete={autoComplete}
+        autoCapitalize="none"
+        spellCheck={false}
+        placeholder=" "
+        required
+        disabled={disabled}
+        className="peer h-11 min-w-0 flex-1 cursor-text rounded-lg bg-transparent px-2 text-base text-foreground caret-current outline-none disabled:cursor-default disabled:opacity-50 md:text-sm [&::-ms-clear]:hidden [&::-ms-reveal]:hidden"
+      />
+      <button
+        type="button"
+        aria-label={isPassword ? 'Clear password' : 'Clear email address'}
+        aria-controls={id}
+        disabled={disabled}
+        onClick={clearField}
+        className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring peer-placeholder-shown:invisible disabled:cursor-default disabled:opacity-50"
+      >
+        <X aria-hidden="true" className="size-4" />
+      </button>
+      {isPassword && <PasswordVisibilityToggle inputId={id} visible={visible} onToggle={() => setVisible(!visible)} inline disabled={disabled} />}
+    </div>
+  );
 }
 
 export function UnifiedAuthFlow({
@@ -62,82 +107,50 @@ export function UnifiedAuthFlow({
   const redirectedFrom = localPath(authDestination(searchParams.get('redirectedFrom')));
   const urlError = searchParams.get('error');
 
-  // Active Mode: 'login' (Sign In) vs 'signup' (Sign Up)
-  const [mode, setMode] = useState<AuthMode>(defaultMode);
-
-  // Compute initial view based on defaultMode
-  const computeInitialView = (): AuthFlowView => {
-    if (initialView) {
-      if (initialView === 'entry') {
-        return defaultMode === 'signup' ? 'signup-form' : 'login-credentials';
-      }
-      if (initialView === 'otp') {
-        return 'signup-otp';
-      }
-      if (initialView === 'password') {
-        return 'login-credentials';
-      }
-      return initialView;
-    }
-    return defaultMode === 'signup' ? 'signup-form' : 'login-credentials';
-  };
-
-  const [view, setView] = useState<AuthFlowView>(computeInitialView);
+  const startsAtCode = initialView === 'signup-otp' || initialView === 'otp';
+  const [mode, setMode] = useState<AuthMode>(() => {
+    if (initialView === 'signup-form' || startsAtCode) return 'signup';
+    if (initialView === 'login-credentials' || initialView === 'password') return 'login';
+    return defaultMode;
+  });
+  const [loginWithCode, setLoginWithCode] = useState(false);
   const formPanelId = useId();
-  const signInModeButton = useRef<HTMLButtonElement>(null);
-  const isSignupForm = view === 'signup-form';
-  const showModeSwitch = view === 'login-credentials' || isSignupForm;
-  const selectedMode = isSignupForm ? 'signup' : 'login';
+  const credentialForm = useRef<HTMLFormElement>(null);
+  const isSignupForm = mode === 'signup';
 
   // Form Fields State
   const [email, setEmail] = useState(initialEmail);
   const [fullName, setFullName] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
 
-  // 6-digit OTP segmented state
-  const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
-  const digitRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const [challenge, setChallenge] = useState<EmailCodeChallenge | null>(
+    startsAtCode && initialEmail ? { email: initialEmail, purpose: 'signup', sentAt: 0 } : null,
+  );
+  const [codeOpen, setCodeOpen] = useState(startsAtCode && Boolean(initialEmail));
 
   // Async & feedback state
   const [isPending, startTransition] = useTransition();
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(urlError);
-  const [resendCooldown, setResendCooldown] = useState(0);
+  const [showRegisteredNotice, setShowRegisteredNotice] = useState(false);
 
-  // Cooldown countdown effect
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const timer = setInterval(() => {
-      setResendCooldown((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [resendCooldown]);
-
-  // Focus the first empty digit box when switching to OTP view
-  useEffect(() => {
-    if (view === 'signup-otp' || view === 'otp') {
-      const firstEmpty = digits.findIndex((d) => !d);
-      const targetIdx = firstEmpty === -1 ? 0 : firstEmpty;
-      const timeout = setTimeout(() => {
-        digitRefs.current[targetIdx]?.focus();
-        digitRefs.current[targetIdx]?.select();
-      }, 120);
-      return () => clearTimeout(timeout);
-    }
-  }, [view, digits]);
+  function navigateToMode(newMode: AuthMode) {
+    setMode(newMode);
+    const destination = redirectedFrom === '/' ? '' : `?redirectedFrom=${encodeURIComponent(redirectedFrom)}`;
+    window.history.replaceState(null, '', `/${newMode}${destination}`);
+  }
 
   // Switch between Sign In and Sign Up modes cleanly
   const switchMode = (newMode: AuthMode) => {
-    const nextView = newMode === 'login' ? 'login-credentials' : 'signup-form';
-    if (view === nextView || isPending || isGoogleLoading) return;
+    if (mode === newMode || isPending || isGoogleLoading) return;
 
+    const draft = credentialForm.current && new FormData(credentialForm.current);
+    if (draft) {
+      setEmail(String(draft.get('email') ?? ''));
+      if (isSignupForm) setFullName(String(draft.get('fullName') ?? ''));
+    }
     setErrorMsg(null);
-    setShowPassword(false);
-    setMode(newMode);
-    setView(nextView);
-    const destination = redirectedFrom === '/' ? '' : `?redirectedFrom=${encodeURIComponent(redirectedFrom)}`;
-    window.history.replaceState(null, '', `/${newMode}${destination}`);
+    setShowRegisteredNotice(false);
+    navigateToMode(newMode);
   };
 
   // ── 1. Google OAuth Authentication ─────────────────────────────────────────
@@ -166,16 +179,19 @@ export function UnifiedAuthFlow({
   };
 
   // ── 2. Sign In: Direct Email + Password Login ──────────────────────────────
-  const handlePasswordLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const sanitizedEmail = email.trim().toLowerCase();
-    if (!sanitizedEmail || !password || isPending) return;
+    if (isPending) return;
     setErrorMsg(null);
+    setShowRegisteredNotice(false);
 
-    const formData = new FormData();
-    formData.append('email', sanitizedEmail);
-    formData.append('password', password);
-    formData.append('redirectedFrom', redirectedFrom);
+    const formData = new FormData(e.currentTarget);
+    formData.set('email', String(formData.get('email') ?? '').trim().toLowerCase());
+    if (loginWithCode) {
+      requestEmailCode(formData, 'login');
+      return;
+    }
+    formData.set('redirectedFrom', redirectedFrom);
 
     startTransition(async () => {
       try {
@@ -198,204 +214,64 @@ export function UnifiedAuthFlow({
   };
 
   // Email signup
-  const handleSignupFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSignupFormSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const sanitizedEmail = email.trim().toLowerCase();
-    if (!sanitizedEmail || !password || isPending) return;
+    if (isPending) return;
     setErrorMsg(null);
 
-    const passwordValidation = validateNewPassword(password);
+    const formData = new FormData(e.currentTarget);
+    const passwordValidation = validateNewPassword(formData.get('password'));
     if ('error' in passwordValidation) {
       setErrorMsg(passwordValidation.error);
       return;
     }
 
-    const formData = new FormData(e.currentTarget);
+    const sanitizedEmail = String(formData.get('email') ?? '').trim().toLowerCase();
+    const submittedName = String(formData.get('fullName') ?? '').trim();
     formData.set('email', sanitizedEmail);
-    formData.set('password', password);
-    formData.set('fullName', fullName.trim());
+    formData.set('fullName', submittedName);
+    requestEmailCode(formData, 'signup');
+  };
 
+  function requestEmailCode(formData: FormData, purpose: AuthMode) {
     startTransition(async () => {
       try {
-        const res = await sendSignupOtpAction(formData);
-        if (res.error) {
-          setErrorMsg(res.error);
-        } else {
-          setPassword('');
-          setShowPassword(false);
-          setView('signup-otp');
-          setResendCooldown(60);
-          setDigits(['', '', '', '', '', '']);
+        const res = await (purpose === 'login' ? sendLoginOtpAction : sendSignupOtpAction)(formData);
+        if ('alreadyRegistered' in res && res.alreadyRegistered && res.email) {
+          setEmail(res.email);
+          setChallenge(null);
+          setCodeOpen(false);
+          setLoginWithCode(true);
+          setShowRegisteredNotice(true);
+          navigateToMode('login');
+          return;
         }
+        if (!res.success || !res.email) {
+          setErrorMsg(res.error ?? 'The code could not be sent. Try again.');
+          return;
+        }
+        setEmail(res.email);
+        if (purpose === 'signup') {
+          setFullName(String(formData.get('fullName') ?? ''));
+          const password = credentialForm.current?.querySelector<HTMLInputElement>('input[name="password"]');
+          if (password) password.value = '';
+        }
+        setChallenge({ email: res.email, purpose, sentAt: Date.now() });
+        setCodeOpen(true);
       } catch {
-        setErrorMsg("We couldn't connect. Check your internet and try again.");
+        setErrorMsg('We couldn’t connect. Try again.');
       }
     });
-  };
+  }
 
-  // ── 4. OTP Digit Micro-Interactions ─────────────────────────────────────────
-  const handleDigitChange = (index: number, val: string) => {
-    if (errorMsg) setErrorMsg(null);
-    const clean = val.replace(/\D/g, '');
-    if (!clean) {
-      const updated = [...digits];
-      updated[index] = '';
-      setDigits(updated);
-      return;
-    }
-
-    const char = clean.slice(-1);
-    const updated = [...digits];
-    updated[index] = char;
-    setDigits(updated);
-
-    // Auto advance to next box
-    if (index < 5) {
-      digitRefs.current[index + 1]?.focus();
-      digitRefs.current[index + 1]?.select();
-    }
-
-    // Auto submit if all 6 digits are populated
-    const fullCode = updated.join('');
-    if (fullCode.length === 6 && !updated.includes('')) {
-      submitOtpCode(fullCode);
-    }
-  };
-
-  const handleDigitKeyDown = (
-    index: number,
-    e: React.KeyboardEvent<HTMLInputElement>
-  ) => {
-    if (e.key === 'Backspace') {
-      if (digits[index]) {
-        const updated = [...digits];
-        updated[index] = '';
-        setDigits(updated);
-      } else if (index > 0) {
-        const updated = [...digits];
-        updated[index - 1] = '';
-        setDigits(updated);
-        digitRefs.current[index - 1]?.focus();
-      }
-    } else if (e.key === 'ArrowLeft' && index > 0) {
-      e.preventDefault();
-      digitRefs.current[index - 1]?.focus();
-    } else if (e.key === 'ArrowRight' && index < 5) {
-      e.preventDefault();
-      digitRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleDigitPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-    if (!pasted) return;
-
-    const updated = [...digits];
-    for (let i = 0; i < 6; i++) {
-      updated[i] = pasted[i] || '';
-    }
-    setDigits(updated);
-
-    const targetFocus = Math.min(pasted.length, 5);
-    digitRefs.current[targetFocus]?.focus();
-
-    if (pasted.length === 6) {
-      submitOtpCode(pasted);
-    }
-  };
-
-  // ── 5. Submit 6-Digit OTP to Complete Registration ─────────────────────────
-  const submitOtpCode = (code: string) => {
-    if (code.length !== 6 || isPending) return;
-    setErrorMsg(null);
-
-    const formData = new FormData();
-    formData.append('email', email.trim().toLowerCase());
-    formData.append('token', code);
-    formData.append('redirectedFrom', redirectedFrom);
-
-    startTransition(async () => {
-      try {
-        const res = await verifyAndCompleteSignupAction(formData);
-        if (res.destination) {
-          window.location.replace(res.destination);
-        } else {
-          setErrorMsg(res.error ?? 'Email verification could not be completed.');
-        }
-      } catch {
-        setErrorMsg("We couldn't connect. Check your internet and try again.");
-      }
-    });
-  };
-
-  const handleVerifyOtpSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const fullCode = digits.join('');
-    if (fullCode.length !== 6) {
-      setErrorMsg('Enter your 6-digit verification code.');
-      return;
-    }
-    submitOtpCode(fullCode);
-  };
-
-  // Paste from clipboard helper
-  const handlePasteFromClipboard = async () => {
-    setErrorMsg(null);
-    try {
-      const text = await navigator.clipboard.readText();
-      const clean = text.replace(/\D/g, '').slice(0, 6);
-      if (!clean) {
-        setErrorMsg('No 6-digit code found on clipboard.');
-        return;
-      }
-      const updated = ['', '', '', '', '', ''];
-      for (let i = 0; i < 6; i++) {
-        updated[i] = clean[i] || '';
-      }
-      setDigits(updated);
-
-      if (clean.length === 6) {
-        submitOtpCode(clean);
-      } else {
-        const targetFocus = Math.min(clean.length, 5);
-        digitRefs.current[targetFocus]?.focus();
-      }
-    } catch {
-      setErrorMsg('Unable to access clipboard. Please paste into the boxes directly.');
-    }
-  };
-
-  // Resend OTP handler
-  const handleResendOtp = () => {
-    if (resendCooldown > 0 || isPending) return;
-    setErrorMsg(null);
-
-    const formData = new FormData();
-    formData.append('email', email.trim().toLowerCase());
-
-    startTransition(async () => {
-      try {
-        const res = await resendSignupOtpAction(formData);
-        if (res.error) {
-          setErrorMsg(res.error);
-        } else {
-          setResendCooldown(60);
-        }
-      } catch {
-        setErrorMsg("We couldn't connect. Check your internet and try again.");
-      }
-    });
-  };
 
   return (
     <div
       role="region"
       aria-label={mode === 'signup' ? 'Sign up' : 'Sign in'}
-      className={`account-panel relative${showModeSwitch ? ' self-start' : ''}`}
+      className="account-panel relative self-start"
     >
-      {showModeSwitch && (
-        <>
+      <>
           <div className="flex flex-col items-center text-center">
             <Link
               href="/"
@@ -435,9 +311,8 @@ export function UnifiedAuthFlow({
             {authModes.map(({ value, label }) => (
               <button
                 key={value}
-                ref={value === 'login' ? signInModeButton : undefined}
                 type="button"
-                aria-pressed={selectedMode === value}
+                aria-pressed={mode === value}
                 aria-controls={formPanelId}
                 disabled={isPending || isGoogleLoading}
                 onClick={() => switchMode(value)}
@@ -448,7 +323,7 @@ export function UnifiedAuthFlow({
             ))}
             <div
               aria-hidden="true"
-              data-mode={selectedMode}
+              data-mode={mode}
               className="auth-mode-highlight pointer-events-none absolute inset-1 grid grid-cols-2 bg-card text-sm font-semibold text-foreground"
             >
               {authModes.map(({ value, label }) => (
@@ -458,14 +333,18 @@ export function UnifiedAuthFlow({
               ))}
             </div>
           </div>
-        </>
-      )}
+      </>
 
       {/* ════════════════════════════════════════════════════════════════════════
          VIEW 1: SIGN IN — DIRECT EMAIL + PASSWORD (Instant Login)
          ════════════════════════════════════════════════════════════════════════ */}
-      {view === 'login-credentials' && (
+      {!isSignupForm && (
         <div id={formPanelId} className="auth-mode-content">
+          {showRegisteredNotice && (
+            <p role="status" className="mt-5 rounded-2xl border border-primary/25 bg-primary/10 p-3.5 text-sm text-foreground">
+              You&apos;re already signed up with this email. Sign in to continue.
+            </p>
+          )}
           {/* Error Banner */}
           {errorMsg && (
             <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
@@ -510,12 +389,12 @@ export function UnifiedAuthFlow({
               <div className="w-full border-t border-border/70" />
             </div>
             <span className="relative bg-card px-3 text-[11px] font-medium text-muted-foreground/85">
-              or sign in with password
+              {loginWithCode ? 'or sign in with an email code' : 'or sign in with password'}
             </span>
           </div>
 
           {/* Email + Password Form */}
-          <form onSubmit={handlePasswordLoginSubmit} className="space-y-4">
+          <form ref={credentialForm} onSubmit={handleLoginSubmit} className="space-y-4">
             <div className="space-y-1.5 text-left">
               <label
                 htmlFor="login-email-input"
@@ -523,22 +402,10 @@ export function UnifiedAuthFlow({
               >
                 Email address
               </label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="login-email-input"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={isPending}
-                  className="h-12 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
-                />
-              </div>
+              <CredentialField id="login-email-input" name="email" autoComplete="username" defaultValue={email} disabled={isPending} />
             </div>
 
-            <div className="space-y-1.5 text-left">
+            {!loginWithCode && <div className="space-y-1.5 text-left">
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="login-password-input"
@@ -554,38 +421,30 @@ export function UnifiedAuthFlow({
                   <Lock className="h-3 w-3 text-muted-foreground" />
                 </Link>
               </div>
-              <div className="relative">
-                <Input
-                  id="login-password-input"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={isPending}
-                  className="h-12 rounded-2xl border-border/80 bg-background/70 ps-4 pe-16 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
-                />
-                <PasswordVisibilityToggle inputId="login-password-input" visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} />
-              </div>
-            </div>
+              <CredentialField id="login-password-input" name="password" autoComplete="current-password" disabled={isPending} />
+            </div>}
 
             <Button
               type="submit"
-              disabled={isPending || !email.trim() || !password}
+              disabled={isPending}
               className="mt-2 h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 ease-ui-out hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
             >
               {isPending ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Signing in...</span>
+                  <span>{loginWithCode ? 'Sending code…' : 'Signing in…'}</span>
                 </>
               ) : (
                 <>
-                  <span>Sign in</span>
+                  <span>{loginWithCode ? 'Send code' : 'Sign in'}</span>
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}
             </Button>
+            <button type="button" disabled={isPending || isGoogleLoading} onClick={() => { setLoginWithCode(!loginWithCode); setErrorMsg(null); }}
+              className="min-h-11 w-full cursor-pointer rounded-lg px-3 text-sm font-medium text-primary-ink hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
+              {loginWithCode ? 'Use my password instead' : 'Sign in with an email code'}
+            </button>
           </form>
 
         </div>
@@ -607,27 +466,6 @@ export function UnifiedAuthFlow({
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <div className="leading-relaxed font-medium">
                 <p>{errorMsg}</p>
-                {errorMsg.toLowerCase().includes('already registered') && (
-                  <div className="mt-1.5 flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        signInModeButton.current?.focus();
-                        switchMode('login');
-                      }}
-                      className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
-                    >
-                      Sign In with Password →
-                    </button>
-                    <span className="text-muted-foreground/60 text-[10px]">·</span>
-                    <Link
-                      href="/forgot-password"
-                      className="text-[11px] font-bold text-primary hover:underline"
-                    >
-                      Forgot password?
-                    </Link>
-                  </div>
-                )}
               </div>
             </div>
           )}
@@ -663,7 +501,7 @@ export function UnifiedAuthFlow({
           </div>
 
           {/* Registration Form */}
-          <form onSubmit={handleSignupFormSubmit} className="space-y-3.5">
+          <form ref={credentialForm} onSubmit={handleSignupFormSubmit} className="space-y-3.5">
             {/* Full Name (Optional) */}
             <div className="space-y-1.5 text-left">
               <label
@@ -675,11 +513,11 @@ export function UnifiedAuthFlow({
               </label>
               <Input
                 id="signup-fullname-input"
+                name="fullName"
                 type="text"
                 maxLength={100}
                 autoComplete="name"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                defaultValue={fullName}
                 disabled={isPending}
                 className="h-11 rounded-2xl border-border/80 bg-background/70 px-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
               />
@@ -693,19 +531,7 @@ export function UnifiedAuthFlow({
               >
                 Email address
               </label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="signup-email-input"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={isPending}
-                  className="h-11 rounded-2xl border-border/80 bg-background/70 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
-                />
-              </div>
+              <CredentialField id="signup-email-input" name="email" autoComplete="username" defaultValue={email} disabled={isPending} />
             </div>
 
             {/* Password */}
@@ -716,26 +542,13 @@ export function UnifiedAuthFlow({
               >
                 Password
               </label>
-              <div className="relative">
-                <Input
-                  id="signup-password-input"
-                  aria-describedby="signup-password-help"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={isPending}
-                  className="h-11 rounded-2xl border-border/80 bg-background/70 ps-4 pe-16 text-sm text-foreground placeholder:text-muted-foreground transition-[border-color,background-color,box-shadow,color] focus:border-primary focus:ring-4 focus:ring-primary/15"
-                />
-                <PasswordVisibilityToggle inputId="signup-password-input" visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} />
-              </div>
+              <CredentialField id="signup-password-input" name="password" autoComplete="new-password" aria-describedby="signup-password-help" disabled={isPending} />
               <p id="signup-password-help" className="text-xs text-muted-foreground">{passwordHint}</p>
             </div>
 
             <Button
               type="submit"
-              disabled={isPending || !email.trim() || !password}
+              disabled={isPending}
               className="mt-3 h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 ease-ui-out hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
             >
               {isPending ? (
@@ -755,180 +568,14 @@ export function UnifiedAuthFlow({
         </div>
       )}
 
-      {/* ════════════════════════════════════════════════════════════════════════
-         VIEW 3: SIGN UP — STEP 2: VALIDATE 6-DIGIT OTP
-         ════════════════════════════════════════════════════════════════════════ */}
-      {(view === 'signup-otp' || view === 'otp') && (
-        <div className="animate-in fade-in-50 duration-200">
-          {/* Brand Header & Logo */}
-          <div className="flex flex-col items-center text-center">
-            <Link
-              href="/"
-              className="group mb-3 inline-flex items-center justify-center transition-transform duration-200 hover:scale-105 active:scale-95"
-              aria-label="HiddenGems Nepal home"
-            >
-              <Image
-                src="/icons/HiddenGemsNepal_Affinity.svg"
-                alt="HiddenGems Nepal"
-                width={150}
-                height={110}
-                loading="eager"
-                decoding="async"
-                className="h-12 w-auto object-contain drop-shadow-xs dark:hidden"
-              />
-              <Image
-                src="/icons/HiddenGemsNepal_Affinityy.svg"
-                alt="HiddenGems Nepal"
-                width={150}
-                height={110}
-                loading="eager"
-                decoding="async"
-                className="hidden h-12 w-auto object-contain drop-shadow-xs dark:block"
-              />
-            </Link>
-
-            <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground leading-tight">
-              Check your inbox
-            </h1>
-            <p className="mt-2 text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              We sent a 6-digit verification code to
-              <br />
-              <span className="font-semibold text-foreground">{email}</span>{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorMsg(null);
-                  setView('signup-form');
-                }}
-                className="font-semibold text-primary hover:underline ml-1 cursor-pointer"
-              >
-                Change email
-              </button>
-            </p>
-          </div>
-
-          {/* Error Banner */}
-          {errorMsg && (
-            <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive animate-in fade-in-50">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="leading-relaxed font-medium">{errorMsg}</span>
-            </div>
-          )}
-
-          {/* 6-Digit Segmented Input Boxes: 3 - 3 Grouping */}
-          <form onSubmit={handleVerifyOtpSubmit} className="mt-5 space-y-5">
-            <div
-              role="group"
-              aria-label="Verification code"
-              className="flex items-center justify-center gap-1.5 sm:gap-2.5"
-              onPaste={handleDigitPaste}
-            >
-              {/* Left group of 3 digits */}
-              {[0, 1, 2].map((idx) => (
-                <input
-                  key={idx}
-                  ref={(el) => {
-                    digitRefs.current[idx] = el;
-                  }}
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  autoComplete="one-time-code"
-                  maxLength={1}
-                  value={digits[idx]}
-                  onChange={(e) => handleDigitChange(idx, e.target.value)}
-                  onKeyDown={(e) => handleDigitKeyDown(idx, e)}
-                  disabled={isPending}
-                  className="h-12 w-8 min-w-0 sm:h-14 sm:w-12 rounded-2xl border border-border/80 bg-background/80 text-center font-mono text-2xl font-bold text-foreground shadow-xs transition-[border-color,background-color,box-shadow,color] duration-150 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/20 dark:bg-background/60"
-                  aria-label={`Digit ${idx + 1}`}
-                />
-              ))}
-
-              {/* Subtle separator hyphen */}
-              <span aria-hidden="true" className="text-muted-foreground/60 font-semibold text-lg select-none px-0.5">
-                –
-              </span>
-
-              {/* Right group of 3 digits */}
-              {[3, 4, 5].map((idx) => (
-                <input
-                  key={idx}
-                  ref={(el) => {
-                    digitRefs.current[idx] = el;
-                  }}
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  autoComplete="one-time-code"
-                  maxLength={1}
-                  value={digits[idx]}
-                  onChange={(e) => handleDigitChange(idx, e.target.value)}
-                  onKeyDown={(e) => handleDigitKeyDown(idx, e)}
-                  disabled={isPending}
-                  className="h-12 w-8 min-w-0 sm:h-14 sm:w-12 rounded-2xl border border-border/80 bg-background/80 text-center font-mono text-2xl font-bold text-foreground shadow-xs transition-[border-color,background-color,box-shadow,color] duration-150 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/20 dark:bg-background/60"
-                  aria-label={`Digit ${idx + 1}`}
-                />
-              ))}
-            </div>
-
-            <div className="flex justify-center">
-              <button
-                type="button"
-                onClick={handlePasteFromClipboard}
-                disabled={isPending}
-                className="inline-flex min-h-10 items-center px-3 text-sm font-medium text-primary-ink hover:underline disabled:opacity-50"
-              >
-                Paste code
-              </button>
-            </div>
-
-            <Button
-              type="submit"
-              disabled={isPending || digits.join('').length !== 6}
-              className="h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 ease-ui-out hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
-            >
-              {isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Verifying code...</span>
-                </>
-              ) : (
-                <>
-                  <span>Verify email</span>
-                  <ArrowRight className="h-4 w-4" />
-                </>
-              )}
-            </Button>
-          </form>
-
-          {/* Footer: Live resend countdown timer & spam tip */}
-          <div className="mt-8 text-center space-y-1">
-            {resendCooldown > 0 ? (
-              <p className="text-xs text-muted-foreground">
-                Didn&apos;t get the code? Resend in{' '}
-                <span className="font-mono font-medium text-foreground">
-                  {formatCooldown(resendCooldown)}
-                </span>
-              </p>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                Didn&apos;t get the code?{' '}
-                <button
-                  type="button"
-                  onClick={handleResendOtp}
-                  disabled={isPending}
-                  className="font-semibold text-primary hover:underline cursor-pointer"
-                >
-                  Resend
-                </button>
-              </p>
-            )}
-            <p className="text-[11px] text-muted-foreground/75">
-              Check your spam folder if it doesn&apos;t appear.
-            </p>
-          </div>
-        </div>
+      {challenge?.purpose === mode && !codeOpen && (
+        <button type="button" disabled={isPending || isGoogleLoading} onClick={() => setCodeOpen(true)}
+          className="mt-2 min-h-11 w-full cursor-pointer rounded-lg px-3 text-sm font-medium text-primary-ink hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
+          Enter a code you already received
+        </button>
       )}
+      {challenge && <EmailCodeDialog key={challenge.sentAt} challenge={challenge} open={codeOpen} onClose={() => setCodeOpen(false)}
+        returnFocus={() => credentialForm.current?.querySelector('input[name="email"]') ?? null} redirectedFrom={redirectedFrom} />}
     </div>
   );
 }

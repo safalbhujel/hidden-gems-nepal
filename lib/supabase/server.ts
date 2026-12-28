@@ -11,6 +11,7 @@ import { getSupabasePublicConfig, supabaseCookieOptions } from "./public-config"
 const SUPABASE_AUTH_TIMEOUT_MS = 3500;
 const fetchWithTimeout = createTimedSupabaseFetch({
   authTimeoutMs: SUPABASE_AUTH_TIMEOUT_MS,
+  authEmailTimeoutMs: 15000,
   readTimeoutMs: 4500,
   writeTimeoutMs: 15000,
   retryTransientReads: true,
