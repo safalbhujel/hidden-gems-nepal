@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://hidden-gems-nepal.vercel.app/explore?view=map#explore-results">
+<a href="https://hiddengemsnepal.vercel.app/explore?view=map#explore-results">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="./docs/media/readme-cover-still.webp">
     <img src="./docs/media/readme-cover.gif" alt="Open the HiddenGems Nepal map. Discover the Nepal most people miss.">
@@ -11,7 +11,7 @@
 
 Find quiet waterfalls, small tea shops, and hilltop viewpoints shared by locals across all 77 districts of Nepal.
 
-**[Explore places ↗](https://hidden-gems-nepal.vercel.app/explore)** · **[Open the map ↗](https://hidden-gems-nepal.vercel.app/explore?view=map#explore-results)** · **[Share a place ↗](https://hidden-gems-nepal.vercel.app/submit)**
+**[Explore places ↗](https://hiddengemsnepal.vercel.app/explore)** · **[Open the map ↗](https://hiddengemsnepal.vercel.app/explore?view=map#explore-results)** · **[Share a place ↗](https://hiddengemsnepal.vercel.app/submit)**
 
 [Why try it?](#why-try-it) · [Run locally](#getting-started-for-developers) · [Report an issue](https://github.com/safalbhujel/hidden-gems-nepal/issues)
 
@@ -33,8 +33,8 @@ A community travel guide for the places people usually hear about by word of mou
 <details>
 <summary><strong>Plan your first outing</strong></summary>
 
-1. Open [Explore](https://hidden-gems-nepal.vercel.app/explore) and choose a district or category.
-2. Switch to the [map](https://hidden-gems-nepal.vercel.app/explore?view=map#explore-results) to see where places are. Choose **Near Me** to start around your current location.
+1. Open [Explore](https://hiddengemsnepal.vercel.app/explore) and choose a district or category.
+2. Switch to the [map](https://hiddengemsnepal.vercel.app/explore?view=map#explore-results) to see where places are. Choose **Near Me** to start around your current location.
 3. Open a place for photos, visit tips, and directions. Sign in to save verified places to your list.
 
 </details>
@@ -42,7 +42,7 @@ A community travel guide for the places people usually hear about by word of mou
 <details>
 <summary><strong>Put a local place on the map</strong></summary>
 
-1. Sign in and open [Share a Place](https://hidden-gems-nepal.vercel.app/submit).
+1. Sign in and open [Share a Place](https://hiddengemsnepal.vercel.app/submit).
 2. Add a name, district, and category. Pin the location if you know it, and add photos that show what visitors can expect.
 3. Tell people what makes it worth visiting. Include details like the best season, access, or typical costs when you know them.
 4. Submit it for verification. Track the submission from your profile.
@@ -60,7 +60,7 @@ A community travel guide for the places people usually hear about by word of mou
 | **Saved places and ratings** | Sign in to save verified places for later and add ratings after you visit. |
 | **Community submissions** | Share places with photos and practical details. Check **Pending verification** in Explore to see submissions awaiting review. |
 
-More answers are available in the [app FAQ](https://hidden-gems-nepal.vercel.app/faq).
+More answers are available in the [app FAQ](https://hiddengemsnepal.vercel.app/faq).
 
 ## Technology
 

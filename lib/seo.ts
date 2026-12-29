@@ -2,7 +2,7 @@
 import type { Metadata } from 'next'
 import type { Place } from '@/lib/types/places'
 
-const defaultOrigin = 'https://hidden-gems-nepal.vercel.app'
+const defaultOrigin = 'https://hiddengemsnepal.vercel.app'
 const siteUrl = process.env.SITE_URL?.trim()
 const configuredSite = siteUrl && URL.canParse(siteUrl) ? new URL(siteUrl) : null
 export const origin = configuredSite?.protocol === 'https:' && !configuredSite.username && !configuredSite.password
