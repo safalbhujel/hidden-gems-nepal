@@ -1,3 +1,4 @@
+import { approvedMetadata, placeJsonLd } from '@/lib/seo'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { headers } from 'next/headers'
@@ -45,10 +46,14 @@ export async function generateMetadata({ params }: PlaceDetailsPageProps): Promi
 
   if (!place || (place.status !== 'APPROVED' && !(place.status === 'PENDING' && place.show_pending_details))) {
     return {
+      robots: { index: false, follow: false },
       title: 'Place not found',
       description: 'Browse HiddenGems Nepal to find local places, viewpoints, and trails.',
     }
   }
+
+  // Enhance approved results only. Preserve the existing pending share preview.
+  if (place.status === 'APPROVED') return approvedMetadata(place)
 
   const coverImage = place.place_images[0]?.image_url
   const summary = place.description?.trim() || place.why_special?.trim() || `Find local tips and location details for ${place.name}.`
@@ -135,6 +140,14 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
 
   return (
     <div className="place-detail min-h-screen bg-background">
+      {/* Search markup only, using the same public data and CSP nonce as the page. */}
+      {isApproved && (
+        <script
+          type="application/ld+json"
+          nonce={requestHeaders.get('x-nonce') ?? undefined}
+          dangerouslySetInnerHTML={{ __html: placeJsonLd(place) }}
+        />
+      )}
       {/* ── Back navigation bar ──────────────────────────────────────────── */}
       <div className="place-detail-toolbar sticky top-[var(--site-header-height)] z-30 border-b bg-background">
         <div className="site-shell py-3 flex items-center justify-between gap-3">

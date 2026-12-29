@@ -1,12 +1,15 @@
+import { pageMetadata } from '@/lib/seo'
 import Link from 'next/link'
 import { ArrowUpRight, Compass, Mail, MapPinPlus, Settings2, ShieldCheck } from 'lucide-react'
 import { Accordion, AccordionItem, AccordionPanel, AccordionTrigger } from '@/components/ui/accordion'
 import { contact } from '@/lib/constants/contact'
 
-export const metadata = {
-  title: 'Frequently Asked Questions',
-  description: 'Learn how to explore Nepal, save places, add photos and videos, and track a submission on HiddenGems Nepal.',
-}
+// Add a canonical and social preview without changing the FAQ.
+export const metadata = pageMetadata(
+  'Frequently Asked Questions',
+  'Learn how to explore Nepal, save places, add photos and videos, and track a submission on HiddenGems Nepal.',
+  '/faq',
+)
 
 const topics = [
   {

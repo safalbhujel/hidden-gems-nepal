@@ -1,3 +1,4 @@
+import { homeDescription, homeTitle, social } from '@/lib/seo'
 import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
@@ -23,33 +24,10 @@ import { DistrictPanorama } from '@/components/home/DistrictPanorama'
 import { getHeroSlides } from '@/lib/queries/hero-slides'
 import featuredStyles from '@/components/places/featured-gems.module.css'
 
-const siteName = 'HiddenGems Nepal'
-const description = 'Explore quiet trails, hilltop viewpoints, and local food across Nepal. Find places on the map and share your own discoveries.'
-const previewImage = {
-  url: '/hero/hidden-gems-nepal-preview.jpg',
-  width: 1200,
-  height: 630,
-  type: 'image/jpeg',
-  alt: 'HiddenGems Nepal over a photo of the turquoise Gokyo Lakes and Himalayan peaks in Solukhumbu.',
-}
-
+// Keep the homepage canonical local to this page. Rendering is unchanged.
 export const metadata: Metadata = {
-  description,
-  alternates: { canonical: '/' },
-  openGraph: {
-    type: 'website',
-    url: '/',
-    siteName,
-    title: siteName,
-    description,
-    images: [previewImage],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: siteName,
-    description,
-    images: [previewImage],
-  },
+  description: homeDescription,
+  ...social(homeTitle, homeDescription, '/'),
 }
 
 const DISTRICTS = [

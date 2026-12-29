@@ -1,3 +1,4 @@
+import { brand, homeTitle, homeDescription, origin, social } from "@/lib/seo"
 import type { Metadata } from "next";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -13,14 +14,12 @@ import { headers } from "next/headers";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 
+// Global SEO defaults only. Child routes own their canonical URLs.
 export const metadata: Metadata = {
-  metadataBase: new URL("https://hidden-gems-nepal.vercel.app"),
-  title: {
-    default: "HiddenGems Nepal",
-    template: "%s | HiddenGems Nepal",
-  },
-  description:
-    "Discover quiet trails, hilltop viewpoints, mountain lakes, and local food across Nepal. Browse community-submitted places or find a spot on the map.",
+  metadataBase: new URL(origin),
+  title: { default: homeTitle, template: `%s | ${brand}` },
+  description: homeDescription,
+  ...social(homeTitle, homeDescription),
 };
 
 export default async function RootLayout({

@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo'
 import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import Form from 'next/form'
@@ -13,18 +14,22 @@ import { ExploreFilterSubmit, ExploreViewNavigation } from '@/components/places/
 import type { SortOption, Category, District, VerificationFilter } from '@/lib/types/places'
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<ExploreParams> }): Promise<Metadata> {
-  const { view } = await searchParams
-  if (first(view) === 'map') {
-    return {
-      title: 'Interactive Map of Nepal',
-      description: 'Find locally shared places on the map of Nepal, preview each pin, and get directions.',
-    }
+  // Keep filtered results distinct. These tags do not change search or map behavior.
+  const params = await searchParams
+  const filtered = Object.keys(params).some(key => key !== 'view')
+  if (first(params.view) === 'map') {
+    return pageMetadata(
+      'Interactive Map of Nepal',
+      'Find locally shared places on the map of Nepal, preview each pin, and get directions.',
+      filtered ? undefined : '/explore?view=map',
+    )
   }
 
-  return {
-    title: 'Explore Places in Nepal',
-    description: 'Find quiet waterfalls, local cafés, viewpoints, and peaceful trails across Nepal. Filter by category or district.',
-  }
+  return pageMetadata(
+    'Explore Places in Nepal',
+    'Find quiet waterfalls, local cafés, viewpoints, and peaceful trails across Nepal. Filter by category or district.',
+    filtered ? undefined : '/explore',
+  )
 }
 
 type ExploreParams = Record<string, string | string[] | undefined>

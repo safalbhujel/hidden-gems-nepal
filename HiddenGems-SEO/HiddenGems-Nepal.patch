@@ -1,0 +1,328 @@
+diff --git a/app/(public)/explore/page.tsx b/app/(public)/explore/page.tsx
+index 09a6d75..67e31ee 100644
+--- a/app/(public)/explore/page.tsx
++++ b/app/(public)/explore/page.tsx
+@@ -1,3 +1,4 @@
++import { pageMetadata } from '@/lib/seo'
+ import { Suspense } from 'react'
+ import type { Metadata } from 'next'
+ import Form from 'next/form'
+@@ -13,18 +14,22 @@ import { ExploreFilterSubmit, ExploreViewNavigation } from '@/components/places/
+ import type { SortOption, Category, District, VerificationFilter } from '@/lib/types/places'
+ 
+ export async function generateMetadata({ searchParams }: { searchParams: Promise<ExploreParams> }): Promise<Metadata> {
+-  const { view } = await searchParams
+-  if (first(view) === 'map') {
+-    return {
+-      title: 'Interactive Map of Nepal',
+-      description: 'Find locally shared places on the map of Nepal, preview each pin, and get directions.',
+-    }
++  // Keep filtered results distinct. These tags do not change search or map behavior.
++  const params = await searchParams
++  const filtered = Object.keys(params).some(key => key !== 'view')
++  if (first(params.view) === 'map') {
++    return pageMetadata(
++      'Interactive Map of Nepal',
++      'Find locally shared places on the map of Nepal, preview each pin, and get directions.',
++      filtered ? undefined : '/explore?view=map',
++    )
+   }
+ 
+-  return {
+-    title: 'Explore Places in Nepal',
+-    description: 'Find quiet waterfalls, local cafés, viewpoints, and peaceful trails across Nepal. Filter by category or district.',
+-  }
++  return pageMetadata(
++    'Explore Places in Nepal',
++    'Find quiet waterfalls, local cafés, viewpoints, and peaceful trails across Nepal. Filter by category or district.',
++    filtered ? undefined : '/explore',
++  )
+ }
+ 
+ type ExploreParams = Record<string, string | string[] | undefined>
+diff --git a/app/(public)/faq/page.tsx b/app/(public)/faq/page.tsx
+index 6f50f13..b95a4d9 100644
+--- a/app/(public)/faq/page.tsx
++++ b/app/(public)/faq/page.tsx
+@@ -1,12 +1,15 @@
++import { pageMetadata } from '@/lib/seo'
+ import Link from 'next/link'
+ import { ArrowUpRight, Compass, Mail, MapPinPlus, Settings2, ShieldCheck } from 'lucide-react'
+ import { Accordion, AccordionItem, AccordionPanel, AccordionTrigger } from '@/components/ui/accordion'
+ import { contact } from '@/lib/constants/contact'
+ 
+-export const metadata = {
+-  title: 'Frequently Asked Questions',
+-  description: 'Learn how to explore Nepal, save places, add photos and videos, and track a submission on HiddenGems Nepal.',
+-}
++// Add a canonical and social preview without changing the FAQ.
++export const metadata = pageMetadata(
++  'Frequently Asked Questions',
++  'Learn how to explore Nepal, save places, add photos and videos, and track a submission on HiddenGems Nepal.',
++  '/faq',
++)
+ 
+ const topics = [
+   {
+diff --git a/app/(public)/places/[slug]/page.tsx b/app/(public)/places/[slug]/page.tsx
+index 2f0791e..d1756a3 100644
+--- a/app/(public)/places/[slug]/page.tsx
++++ b/app/(public)/places/[slug]/page.tsx
+@@ -1,3 +1,4 @@
++import { approvedMetadata, placeJsonLd } from '@/lib/seo'
+ import { notFound } from 'next/navigation'
+ import Link from 'next/link'
+ import { headers } from 'next/headers'
+@@ -45,11 +46,15 @@ export async function generateMetadata({ params }: PlaceDetailsPageProps): Promi
+ 
+   if (!place || (place.status !== 'APPROVED' && !(place.status === 'PENDING' && place.show_pending_details))) {
+     return {
++      robots: { index: false, follow: false },
+       title: 'Place not found',
+       description: 'Browse HiddenGems Nepal to find local places, viewpoints, and trails.',
+     }
+   }
+ 
++  // Enhance approved results only. Preserve the existing pending share preview.
++  if (place.status === 'APPROVED') return approvedMetadata(place)
++
+   const coverImage = place.place_images[0]?.image_url
+   const summary = place.description?.trim() || place.why_special?.trim() || `Find local tips and location details for ${place.name}.`
+   const description = summary.replace(/\s+/g, ' ').slice(0, 160).trim()
+@@ -135,6 +140,14 @@ export default async function PlaceDetailsPage({ params }: PlaceDetailsPageProps
+ 
+   return (
+     <div className="place-detail min-h-screen bg-background">
++      {/* Search markup only, using the same public data and CSP nonce as the page. */}
++      {isApproved && (
++        <script
++          type="application/ld+json"
++          nonce={requestHeaders.get('x-nonce') ?? undefined}
++          dangerouslySetInnerHTML={{ __html: placeJsonLd(place) }}
++        />
++      )}
+       {/* ── Back navigation bar ──────────────────────────────────────────── */}
+       <div className="place-detail-toolbar sticky top-[var(--site-header-height)] z-30 border-b bg-background">
+         <div className="site-shell py-3 flex items-center justify-between gap-3">
+diff --git a/app/layout.tsx b/app/layout.tsx
+index b9f7879..7c1b0a3 100644
+--- a/app/layout.tsx
++++ b/app/layout.tsx
+@@ -1,3 +1,4 @@
++import { brand, homeTitle, homeDescription, origin, social } from "@/lib/seo"
+ import type { Metadata } from "next";
+ import "./globals.css";
+ import { ThemeProvider } from "@/components/theme-provider";
+@@ -13,14 +14,12 @@ import { headers } from "next/headers";
+ 
+ const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
+ 
++// Global SEO defaults only. Child routes own their canonical URLs.
+ export const metadata: Metadata = {
+-  metadataBase: new URL("https://hidden-gems-nepal.vercel.app"),
+-  title: {
+-    default: "HiddenGems Nepal",
+-    template: "%s | HiddenGems Nepal",
+-  },
+-  description:
+-    "Discover quiet trails, hilltop viewpoints, mountain lakes, and local food across Nepal. Browse community-submitted places or find a spot on the map.",
++  metadataBase: new URL(origin),
++  title: { default: homeTitle, template: `%s | ${brand}` },
++  description: homeDescription,
++  ...social(homeTitle, homeDescription),
+ };
+ 
+ export default async function RootLayout({
+diff --git a/app/page.tsx b/app/page.tsx
+index f63c40b..6774fea 100644
+--- a/app/page.tsx
++++ b/app/page.tsx
+@@ -1,3 +1,4 @@
++import { homeDescription, homeTitle, social } from '@/lib/seo'
+ import { Suspense } from 'react'
+ import type { Metadata } from 'next'
+ import Link from 'next/link'
+@@ -23,33 +24,10 @@ import { DistrictPanorama } from '@/components/home/DistrictPanorama'
+ import { getHeroSlides } from '@/lib/queries/hero-slides'
+ import featuredStyles from '@/components/places/featured-gems.module.css'
+ 
+-const siteName = 'HiddenGems Nepal'
+-const description = 'Explore quiet trails, hilltop viewpoints, and local food across Nepal. Find places on the map and share your own discoveries.'
+-const previewImage = {
+-  url: '/hero/hidden-gems-nepal-preview.jpg',
+-  width: 1200,
+-  height: 630,
+-  type: 'image/jpeg',
+-  alt: 'HiddenGems Nepal over a photo of the turquoise Gokyo Lakes and Himalayan peaks in Solukhumbu.',
+-}
+-
++// Keep the homepage canonical local to this page. Rendering is unchanged.
+ export const metadata: Metadata = {
+-  description,
+-  alternates: { canonical: '/' },
+-  openGraph: {
+-    type: 'website',
+-    url: '/',
+-    siteName,
+-    title: siteName,
+-    description,
+-    images: [previewImage],
+-  },
+-  twitter: {
+-    card: 'summary_large_image',
+-    title: siteName,
+-    description,
+-    images: [previewImage],
+-  },
++  description: homeDescription,
++  ...social(homeTitle, homeDescription, '/'),
+ }
+ 
+ const DISTRICTS = [
+diff --git a/app/robots.ts b/app/robots.ts
+new file mode 100644
+index 0000000..6199f64
+--- /dev/null
++++ b/app/robots.ts
+@@ -0,0 +1,10 @@
++// Crawl hints only. The proxy still enforces access, and media remains reachable for previews.
++import type { MetadataRoute } from 'next'
++import { origin } from '@/lib/seo'
++
++export default function robots(): MetadataRoute.Robots {
++  return {
++    rules: { userAgent: '*', allow: '/', disallow: ['/admin', '/moderation', '/auth/', '/profile', '/submit'] },
++    sitemap: origin + '/sitemap.xml',
++  }
++}
+diff --git a/app/sitemap.ts b/app/sitemap.ts
+new file mode 100644
+index 0000000..b399acc
+--- /dev/null
++++ b/app/sitemap.ts
+@@ -0,0 +1,30 @@
++// Anonymous, read-only sitemap. Never inherit visitor privileges or expose shared pending previews.
++import type { MetadataRoute } from 'next'
++import { createClient } from '@supabase/supabase-js'
++import { getSupabasePublicConfig } from '@/lib/supabase/public-config'
++import { origin, placePath } from '@/lib/seo'
++
++export const dynamic = 'force-dynamic'
++
++export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
++  const { url, key } = getSupabasePublicConfig()
++  const db = createClient(url, key, {
++    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
++    global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
++  })
++  const entries: MetadataRoute.Sitemap = ['/', '/explore', '/faq'].map(path => ({ url: origin + path }))
++  let after: string | undefined
++  for (;;) {
++    const query = db.from('places').select('id,slug,updated_at')
++      .eq('status', 'APPROVED').is('deleted_at', null).order('id').limit(500)
++    if (after) query.gt('id', after)
++    const { data, error } = await query
++    if (error) throw new Error('Unable to read approved sitemap entries')
++    if (!data.length) return entries
++    for (const row of data) {
++      if (!row.slug || row.slug === '.' || row.slug === '..') continue
++      entries.push({ url: origin + placePath(row.slug), lastModified: row.updated_at || undefined })
++    }
++    after = data[data.length - 1].id
++  }
++}
+diff --git a/lib/seo.ts b/lib/seo.ts
+new file mode 100644
+index 0000000..87f36b4
+--- /dev/null
++++ b/lib/seo.ts
+@@ -0,0 +1,62 @@
++// Shared search and sharing metadata only. No changes to place queries or access checks.
++import type { Metadata } from 'next'
++import type { Place } from '@/lib/types/places'
++
++export const origin = new URL(process.env.SITE_URL || 'https://hidden-gems-nepal.vercel.app').origin
++export const brand = 'HiddenGems Nepal'
++export const homeTitle = 'HiddenGems Nepal | Offbeat Travel, Trails & Local Food'
++export const homeDescription = 'Find hidden gems in Nepal across 77 districts. Discover underrated places, quiet trails and local food spots recommended by people who know the area.'
++const fallback = { url: '/hero/hidden-gems-nepal-preview.jpg', width: 1200, height: 630,
++  alt: 'Gokyo Lakes and Himalayan peaks in Solukhumbu, Nepal' }
++
++export function social(title: string, description: string, path?: string, image: { url: string; alt: string } = fallback): Metadata {
++  return {
++    ...(path && { alternates: { canonical: path } }),
++    openGraph: { type: 'website', siteName: brand, title, description, images: [image], ...(path && { url: path }) },
++    twitter: { card: 'summary_large_image', title, description, images: [image] },
++  }
++}
++
++export function pageMetadata(title: string, description: string, path?: string): Metadata {
++  return { title, description, ...social(title + ' | ' + brand, description, path) }
++}
++
++export function placePath(slug: string) {
++  return '/places/' + encodeURIComponent(slug)
++}
++
++function describe(place: Place) {
++  const district = place.districts?.name
++  const category = place.categories?.name
++  const title = [place.name, district, category].filter(Boolean).join(' · ')
++  const detail = place.description?.trim() || place.why_special?.trim() || 'Explore directions and local tips on HiddenGems Nepal.'
++  const text = (title + ' — ' + detail).replace(/\s+/g, ' ')
++  const chars = Array.from(text)
++  const description = chars.length > 160 ? chars.slice(0, 159).join('').replace(/\s+\S*$/, '') + '…' : text
++  const cover = place.place_images[0]?.image_url
++  const image = cover && (/^\/api\/media\//.test(cover) || (/^https:\/\//i.test(cover) && URL.canParse(cover)))
++    ? { url: cover, alt: place.name } : fallback
++  return { title, description, image }
++}
++
++export function approvedMetadata(place: Place): Metadata {
++  const { title, description, image } = describe(place)
++  return { title, description, ...social(title + ' | ' + brand, description, placePath(place.slug), image) }
++}
++
++export function placeJsonLd(place: Place) {
++  const { description, image } = describe(place)
++  const { latitude, longitude, average_rating, review_count } = place
++  const url = origin + placePath(place.slug)
++  return JSON.stringify({
++    '@context': 'https://schema.org', '@type': 'Place', '@id': url + '#place',
++    url, name: place.name, description,
++    image: image === fallback ? undefined : new URL(image.url, origin).href,
++    address: { '@type': 'PostalAddress', addressCountry: 'NP', addressRegion: place.districts?.name },
++    geo: latitude != null && longitude != null && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
++      ? { '@type': 'GeoCoordinates', latitude, longitude } : undefined,
++    aggregateRating: average_rating >= 1 && average_rating <= 5 && Number.isInteger(review_count) && review_count > 0
++      ? { '@type': 'AggregateRating', ratingValue: Number(average_rating.toFixed(1)), ratingCount: review_count,
++          bestRating: 5, worstRating: 1 } : undefined,
++  }).replace(/</g, '\\u003c')
++}
+diff --git a/vercel.json b/vercel.json
+new file mode 100644
+index 0000000..c15cb95
+--- /dev/null
++++ b/vercel.json
+@@ -0,0 +1,21 @@
++{
++  "$schema": "https://openapi.vercel.sh/vercel.json",
++  "framework": "nextjs",
++  "headers": [
++    {
++      "source": "/:path*",
++      "headers": [
++        { "key": "X-Content-Type-Options", "value": "nosniff" },
++        { "key": "X-Frame-Options", "value": "DENY" }
++      ]
++    },
++    {
++      "source": "/hero/:path*",
++      "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600, must-revalidate" }]
++    },
++    {
++      "source": "/api/media/:path*",
++      "headers": [{ "key": "Cache-Control", "value": "private, no-store" }]
++    }
++  ]
++}
