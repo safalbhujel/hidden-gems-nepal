@@ -19,25 +19,6 @@
   font-weight: 650;
 }
 
-.desktopContents { display: none; }
-.mobileContents { padding-block: 0; }
-
-.mobileContents summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-block-size: 2.75rem;
-  cursor: pointer;
-  font-size: 0.875rem;
-  font-weight: 650;
-  list-style: none;
-}
-
-.mobileContents summary::-webkit-details-marker { display: none; }
-.mobileContents[open] summary svg { transform: rotate(180deg); }
-.mobileContents nav { padding-block-end: 0.5rem; }
-
 .contents ul {
   display: grid;
   column-gap: 0.5rem;
@@ -67,14 +48,14 @@
   overflow-wrap: anywhere;
 }
 
-.section + .section,
+.section+.section,
 .related {
   margin-block-start: 1.85rem;
   padding-block-start: 1.85rem;
   border-block-start: 1px solid hsl(var(--border));
 }
 
-.section > h2 {
+.section>h2 {
   margin-block-end: 0.75rem;
   font-size: clamp(1.25rem, 2.2vw, 1.625rem);
   font-weight: 650;
@@ -89,8 +70,13 @@
   line-height: 1.7;
 }
 
-.prose > * + * { margin-block-start: 0.75rem; }
-.prose > * + h3 { margin-block-start: 1.25rem; }
+.prose>*+* {
+  margin-block-start: 0.75rem;
+}
+
+.prose>*+h3 {
+  margin-block-start: 1.25rem;
+}
 
 .prose h3,
 .prose strong {
@@ -103,8 +89,13 @@
   list-style: disc;
 }
 
-.prose li + li { margin-block-start: 0.5rem; }
-.prose li::marker { color: hsl(var(--primary-ink)); }
+.prose li+li {
+  margin-block-start: 0.5rem;
+}
+
+.prose li::marker {
+  color: hsl(var(--primary-ink));
+}
 
 .prose a {
   color: hsl(var(--primary-ink));
@@ -113,16 +104,17 @@
 }
 
 @media (min-width: 30rem) and (max-width: 59.999rem) {
-  .contents ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contents ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (min-width: 60rem) {
-  .layout { grid-template-columns: 13.5rem minmax(0, 1fr); }
+  .layout {
+    grid-template-columns: 13.5rem minmax(0, 1fr);
+  }
 
-  .mobileContents { display: none; }
-
-  .desktopContents {
-    display: block;
+  .contents {
     position: sticky;
     inset-block-start: 5.5rem;
     max-block-size: calc(100dvh - 6.5rem);
@@ -131,7 +123,15 @@
 }
 
 @media print {
-  .layout { display: block; }
-  .document { max-inline-size: none; }
-  .section > h2 { break-after: avoid; }
+  .layout {
+    display: block;
+  }
+
+  .document {
+    max-inline-size: none;
+  }
+
+  .section>h2 {
+    break-after: avoid;
+  }
 }
