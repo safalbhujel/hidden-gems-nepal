@@ -1,4 +1,5 @@
-import { homeDescription, homeTitle, social } from '@/lib/seo'
+import { homeDescription, homeTitle, social, websiteJsonLd } from '@/lib/seo'
+import { headers } from 'next/headers'
 import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
@@ -17,6 +18,7 @@ import { SubmissionOptions } from '@/components/places/SubmissionOptions'
 import { getAroundNepalPlaces, getHomePlaceGroups, getCategories, getDistricts, getPlacesForCards } from '@/lib/queries/places'
 import { getSafeServerUser } from '@/lib/supabase/server'
 import { CategoryIcon } from '@/components/icons/CategoryIcon'
+import { featuredDistricts } from '@/lib/constants/featured-districts'
 import { HeroSlideshow } from '@/components/home/HeroSlideshow'
 import { ContributeHeading } from '@/components/home/ContributeHeading'
 import { AroundNepal, AroundNepalFallback } from '@/components/home/AroundNepal'
@@ -24,16 +26,10 @@ import { DistrictPanorama } from '@/components/home/DistrictPanorama'
 import { getHeroSlides } from '@/lib/queries/hero-slides'
 import featuredStyles from '@/components/places/featured-gems.module.css'
 
-// Keep the homepage canonical local to this page. Rendering is unchanged.
 export const metadata: Metadata = {
   description: homeDescription,
   ...social(homeTitle, homeDescription, '/'),
 }
-
-const DISTRICTS = [
-  'Kathmandu', 'Pokhara', 'Chitwan', 'Mustang',
-  'Solukhumbu', 'Banke', 'Palpa', 'Ilam', 'Dolpa', 'Humla',
-]
 
 const RECENT_PLACE_LIMIT = 12
 
@@ -51,9 +47,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const placeGroups = userId.then(getHomePlaceGroups).catch(() => null)
   const heroSlides = getHeroSlides().catch(() => [])
   const aroundPlaces = userId.then(getAroundNepalPlaces).catch(() => null)
+  const nonce = (await headers()).get('x-nonce') ?? undefined
 
   return (
     <>
+      <script type="application/ld+json" nonce={nonce} dangerouslySetInnerHTML={{ __html: websiteJsonLd }} />
       <section className="site-shell home-hero">
         <div className="home-hero-frame">
           <div className="home-hero-content">
@@ -62,7 +60,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               <span>HiddenGems <span>Nepal</span></span>
             </p>
             <h1 className="home-hero-title">
-              Discover the Nepal that <em className="home-hero-highlight">most people miss.</em>
+              Discover the Nepal <em className="home-hero-highlight">most people miss.</em>
             </h1>
             <p className="home-hero-description">
               Find quiet waterfalls, small tea shops, and hilltop viewpoints shared by locals across Nepal.
@@ -98,18 +96,18 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       <section className="home-districts" aria-labelledby="home-districts">
         <DistrictPanorama />
         <div className="site-shell home-district-layout">
-          <h2 id="home-districts" className="trail-heading scroll-mt-24">Explore across all 77 districts</h2>
+          <h2 id="home-districts" className="trail-heading scroll-mt-24">Explore Nepal by district</h2>
           <ul className="home-district-list">
-            {DISTRICTS.map((name) => (
+            {featuredDistricts.map((name) => (
               <li key={name}>
-                <Link href={`/explore?district=${name === 'Pokhara' ? 'kaski' : encodeURIComponent(name.toLowerCase())}`}>
+                <Link href={`/explore?district=${name.toLowerCase()}`}>
                   {name}
                   <ArrowRight aria-hidden="true" className="motion-arrow size-4" />
                 </Link>
               </li>
             ))}
             <li className="home-district-more">
-              <Link href="/explore">+67 more <ArrowRight aria-hidden="true" className="motion-arrow size-4" /></Link>
+              <Link href="/explore">All districts <ArrowRight aria-hidden="true" className="motion-arrow size-4" /></Link>
             </li>
           </ul>
         </div>

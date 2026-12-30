@@ -9,8 +9,15 @@ export const origin = configuredSite?.protocol === 'https:' && !configuredSite.u
   ? configuredSite.origin
   : defaultOrigin
 export const brand = 'HiddenGems Nepal'
-export const homeTitle = 'HiddenGems Nepal | Offbeat Travel, Trails & Local Food'
-export const homeDescription = 'Find hidden gems in Nepal across 77 districts. Discover underrated places, quiet trails and local food spots recommended by people who know the area.'
+export const homeTitle = brand + ' | Discover the Nepal Most People Miss'
+export const homeDescription = 'Find hidden gems in Nepal, from quiet waterfalls to local tea shops and hilltop viewpoints. Explore the map for photos, directions and tips from locals.'
+export const websiteJsonLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: brand,
+  alternateName: 'Hidden Gems Nepal',
+  url: origin + '/',
+}).replace(/</g, '\\u003c')
 const fallback = { url: '/hero/hidden-gems-nepal-preview.jpg', width: 1200, height: 630,
   alt: 'Gokyo Lakes and Himalayan peaks in Solukhumbu, Nepal' }
 

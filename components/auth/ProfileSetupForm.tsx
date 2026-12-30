@@ -23,7 +23,9 @@ export function ProfileSetupForm({ next, username, fullName }: { next: string; u
       <form action={submit} className="mt-6 space-y-5" aria-busy={pending}>
         <input type="hidden" name="next" value={next} />
         <div className="space-y-1.5">
-          <Label htmlFor="setup-full-name">Full name</Label>
+          <Label htmlFor="setup-full-name">
+            Full name <span aria-hidden="true" className="text-destructive">*</span>
+          </Label>
           <Input id="setup-full-name" name="fullName" value={name} onChange={(event) => setName(event.target.value)}
             autoComplete="name" maxLength={profileNameMaxLength} required disabled={pending} className="h-11" />
         </div>

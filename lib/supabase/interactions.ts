@@ -94,6 +94,11 @@ async function withImportedHearts<T extends object>(
   return retry.data;
 }
 
+export function isMissingPlaceHeartRpc(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'PGRST202';
+}
+
 export async function getPlaceHearts(placeIds: string[], userId: string | null): Promise<PlaceHearts> {
   if (!placeIds.length) return {};
   try {
@@ -102,7 +107,11 @@ export async function getPlaceHearts(placeIds: string[], userId: string | null):
       supabase.rpc('get_place_hearts', { p_places: placeIds, p_user: userId })
     );
   } catch (error) {
-    console.error('[getPlaceHearts]', error);
+    if (isMissingPlaceHeartRpc(error)) {
+      console.warn('[getPlaceHearts] Supabase reaction functions are unavailable. Check migration 20261228124038.');
+    } else {
+      console.error('[getPlaceHearts]', error);
+    }
     return {};
   }
 }

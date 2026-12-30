@@ -26,6 +26,7 @@ import {
 } from '@/app/(auth)/actions';
 import { authDestination, localPath } from '@/lib/security/redirect';
 import { passwordHint, validateNewPassword } from '@/lib/security/password';
+import { legal } from '@/lib/constants/legal';
 
 export type AuthMode = 'login' | 'signup';
 
@@ -33,6 +34,20 @@ const authModes = [
   { value: 'login', label: 'Sign in' },
   { value: 'signup', label: 'Sign up' },
 ] as const;
+
+function AccountLegalNotice({ id, googleSignIn = false }: { id: string; googleSignIn?: boolean }) {
+  return (
+    <p id={id} className="mx-auto mt-3 max-w-xs text-center text-xs leading-relaxed text-muted-foreground">
+      {googleSignIn ? 'If Google sign-in creates an account for you, you confirm' : 'By creating an account, you confirm'} you are {legal.minimumAccountAge} or older and agree to our{' '}
+      <Link href={legal.terms.href} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-ink underline underline-offset-2">
+        Terms<span className="sr-only"> (opens in a new tab)</span>
+      </Link>. Read our{' '}
+      <Link href={legal.privacy.href} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-ink underline underline-offset-2">
+        Privacy Policy<span className="sr-only"> (opens in a new tab)</span>
+      </Link>.
+    </p>
+  );
+}
 
 export type AuthFlowView =
   | 'login-credentials'
@@ -116,6 +131,7 @@ export function UnifiedAuthFlow({
   });
   const [loginWithCode, setLoginWithCode] = useState(false);
   const formPanelId = useId();
+  const legalNoticeId = useId();
   const credentialForm = useRef<HTMLFormElement>(null);
   const loginShake = useRef<Animation | null>(null);
   const isSignupForm = mode === 'signup';
@@ -375,11 +391,13 @@ export function UnifiedAuthFlow({
           )}
 
           {/* Social Sign In (Google OAuth) */}
+          <AccountLegalNotice id={legalNoticeId} googleSignIn />
           <button
             type="button"
+            aria-describedby={legalNoticeId}
             onClick={handleGoogleSignIn}
             disabled={isPending || isGoogleLoading}
-            className="mt-6 flex h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-2xl border border-border/80 bg-background/80 px-4 text-sm font-semibold text-foreground shadow-xs transition-[border-color,background-color,box-shadow,color] duration-200 hover:border-border hover:bg-muted/60 active:scale-[0.99] disabled:opacity-60"
+            className="mt-3 flex h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-2xl border border-border/80 bg-background/80 px-4 text-sm font-semibold text-foreground shadow-xs transition-[border-color,background-color,box-shadow,color] duration-200 hover:border-border hover:bg-muted/60 active:scale-[0.99] disabled:opacity-60"
           >
             {isGoogleLoading ? (
               <>
@@ -470,6 +488,7 @@ export function UnifiedAuthFlow({
           <p className="mx-auto mt-3 max-w-[320px] text-center text-xs leading-relaxed text-muted-foreground sm:text-sm">
             We’ll email you a six-digit verification code.
           </p>
+          <AccountLegalNotice id={legalNoticeId} />
 
           {/* Error Banner */}
           {errorMsg && (
@@ -484,6 +503,7 @@ export function UnifiedAuthFlow({
           {/* Social Sign Up (Google OAuth) */}
           <button
             type="button"
+            aria-describedby={legalNoticeId}
             onClick={handleGoogleSignIn}
             disabled={isPending || isGoogleLoading}
             className="mt-6 flex h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-2xl border border-border/80 bg-background/80 px-4 text-sm font-semibold text-foreground shadow-xs transition-[border-color,background-color,box-shadow,color] duration-200 hover:border-border hover:bg-muted/60 active:scale-[0.99] disabled:opacity-60"
@@ -558,6 +578,7 @@ export function UnifiedAuthFlow({
 
             <Button
               type="submit"
+              aria-describedby={legalNoticeId}
               disabled={isPending}
               className="mt-3 h-12 w-full cursor-pointer rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,scale] duration-150 ease-ui-out hover:bg-[color-mix(in_srgb,var(--color-primary),black_10%)] motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 gap-1.5"
             >

@@ -8,6 +8,7 @@ import { revalidatePath, updateTag } from 'next/cache';
 import { HERO_SLIDES_TAG } from '@/lib/queries/hero-slides';
 import {
   setPlaceHeart,
+  isMissingPlaceHeartRpc,
   getPlaceHearts,
   getPlaceReviewMetrics,
   addExtraCommentForPlace,
@@ -318,6 +319,7 @@ export async function setPlaceHeartAction(
   if (!await allowUserWrite('place-write', user.id)) return writeLimit;
 
   const reaction = await setPlaceHeart(placeId, user.id, liked).catch(async (error: unknown) => {
+    if (isMissingPlaceHeartRpc(error)) return undefined;
     console.error('[setPlaceHeartAction]', error);
     // A timed-out response may follow a committed write.
     return (await getPlaceHearts([placeId], user.id))[placeId];

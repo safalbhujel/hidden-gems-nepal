@@ -1,4 +1,5 @@
 import { pageMetadata } from '@/lib/seo'
+import { featuredDistricts } from '@/lib/constants/featured-districts'
 import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import Form from 'next/form'
@@ -14,14 +15,24 @@ import { ExploreFilterSubmit, ExploreViewNavigation } from '@/components/places/
 import type { SortOption, Category, District, VerificationFilter } from '@/lib/types/places'
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<ExploreParams> }): Promise<Metadata> {
-  // Keep filtered results distinct. These tags do not change search or map behavior.
   const params = await searchParams
-  const filtered = Object.keys(params).some(key => key !== 'view')
+  const districtSlug = first(params.district)
+  const otherFilters = ['search', 'category', 'place', 'status', 'sort'].some(key => first(params[key]))
+  const filtered = districtSlug || otherFilters
   if (first(params.view) === 'map') {
     return pageMetadata(
       'Interactive Map of Nepal',
       'Find locally shared places on the map of Nepal, preview each pin, and get directions.',
       filtered ? undefined : '/explore?view=map',
+    )
+  }
+
+  const district = featuredDistricts.find(name => name.toLowerCase() === districtSlug)
+  if (district && !otherFilters) {
+    return pageMetadata(
+      `Places to Visit in ${district}, Nepal`,
+      `Explore hidden gems in ${district} with photos, map pins and travel tips shared by the HiddenGems Nepal community.`,
+      `/explore?district=${districtSlug}`,
     )
   }
 
@@ -130,7 +141,7 @@ export default function ExplorePage({ searchParams }: { searchParams: Promise<Ex
         <div className="site-shell">
           <h1 className="trail-heading">Explore Places in Nepal</h1>
           <p className="max-w-xl text-muted-foreground">
-            Find quiet waterfalls, peaceful trails, and small local spots across all 77 districts.
+            Find quiet waterfalls, peaceful trails, and local food spots. Filter by district or explore the map.
           </p>
         </div>
       </header>

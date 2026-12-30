@@ -12,7 +12,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
   })
-  const entries: MetadataRoute.Sitemap = ['/', '/explore', '/faq'].map(path => ({ url: origin + path }))
+  const entries: MetadataRoute.Sitemap = ['/', '/explore', '/explore?view=map', '/faq'].map(path => ({ url: origin + path }))
   let after: string | undefined
   for (;;) {
     const query = db.from('places').select('id,slug,updated_at')

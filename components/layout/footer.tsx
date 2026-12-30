@@ -7,6 +7,8 @@ import { usePathname } from 'next/navigation';
 import { ArrowUpRight, Mail, Phone } from 'lucide-react';
 import { CookieSettingsButton } from './cookie-preferences';
 import { contact } from '@/lib/constants/contact';
+import { featuredDistricts } from '@/lib/constants/featured-districts';
+import { legal } from '@/lib/constants/legal';
 import styles from './footer.module.css';
 
 const sections = [
@@ -29,15 +31,10 @@ const sections = [
     ],
   },
   {
-    label: 'Regional guides',
+    label: 'Explore by district',
     links: [
-      { label: 'Kathmandu', href: '/explore?district=kathmandu' },
-      { label: 'Pokhara & Kaski', href: '/explore?district=kaski' },
-      { label: 'Solukhumbu · Everest', href: '/explore?district=solukhumbu' },
-      { label: 'Mustang', href: '/explore?district=mustang' },
-      { label: 'Ilam & tea hills', href: '/explore?district=ilam' },
-      { label: 'Chitwan', href: '/explore?district=chitwan' },
-      { label: 'All 77 districts', href: '/#home-districts' },
+      ...featuredDistricts.map(name => ({ label: name, href: `/explore?district=${name.toLowerCase()}` })),
+      { label: 'All districts', href: '/explore' },
     ],
   },
 ];
@@ -128,6 +125,8 @@ export function Footer({ copyrightYear }: { copyrightYear: string }) {
         <div className={styles.utility}>
           <p>© {copyrightYear} HiddenGems Nepal</p>
           <div className={styles.utilityLinks}>
+            <Link href={legal.privacy.href} aria-current={pathname === legal.privacy.href ? 'page' : undefined} className={styles.textLink}>{legal.privacy.title}</Link>
+            <Link href={legal.terms.href} aria-current={pathname === legal.terms.href ? 'page' : undefined} className={styles.textLink}>{legal.terms.title}</Link>
             <CookieSettingsButton />
             <a href="https://github.com/safalbhujel/hidden-gems-nepal" target="_blank" rel="noreferrer" className={styles.textLink}>
               GitHub repository <ArrowUpRight aria-hidden="true" size={14} strokeWidth={1.75} />
