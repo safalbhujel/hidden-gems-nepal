@@ -5,7 +5,7 @@ import { unstable_cache } from 'next/cache'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { createSupabaseServerClient, getSafeServerUser } from '@/lib/supabase/server'
 import { parsePostgisPoint } from '@/lib/utils/geo'
-import { placeMediaUrl } from '@/lib/utils/place-media'
+import { placeMediaUrl, placeStorageObject } from '@/lib/utils/place-media'
 import { parseMediaSources } from '@/lib/utils/media'
 import { getShortSocialLink, getSocialEmbed } from '@/lib/utils/social-embed'
 import { z } from 'zod'
@@ -48,7 +48,7 @@ export async function getPlaceContributorContacts(
 // ─────────────────────────────────────────────────────────────────────────────
 const CARD_FIELDS = `
   id, slug, name, status, submitted_by, created_at, hidden_score, average_rating, review_count,
-  description, why_special, category_id, district_id, budget, best_season, travel_tips, location, map_url,
+  description, why_special, category_id, district_id, budget, best_season, travel_tips, location, map_url, video_url,
   categories ( id, name, icon, slug ),
   districts ( id, name, slug ),
   publisher:profiles!places_submitted_by_fkey ( username, full_name, avatar_url ),
@@ -220,6 +220,11 @@ function enrichPlaceCards(
       cover_image_url: sortedImages[0] ? placeMediaUrl(row.id, sortedImages[0].image_url) : null,
       image_count: sortedImages.length,
       image_urls: sortedImages.map(({ image_url }) => placeMediaUrl(row.id, image_url)),
+      uploaded_video_urls: row.status === 'APPROVED'
+        ? parseMediaSources(row.video_url)
+          .filter(({ url }) => placeStorageObject(url)?.bucket === 'place-videos')
+          .map(({ url }) => placeMediaUrl(row.id, url))
+        : [],
     } satisfies PlaceCardData
   })
 }

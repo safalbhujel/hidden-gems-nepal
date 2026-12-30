@@ -97,6 +97,7 @@ export interface PlaceCardData {
   cover_image_url: string | null
   image_count?: number
   image_urls?: string[]
+  uploaded_video_urls?: string[]
   // Live engagement & interaction fields
   heart_count?: number
   is_hearted?: boolean

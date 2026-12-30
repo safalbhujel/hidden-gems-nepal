@@ -1,89 +1,50 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, type TouchEvent } from 'react';
+import { useId, useRef, useState, type TouchEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, ImageOff, Pause, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImageOff } from 'lucide-react';
 import { animate, motion, useMotionValue } from 'motion/react';
 import { canOptimizePlaceImage } from '@/lib/utils/media';
+import { PlaceVideo } from './PlaceVideo';
 
-const ROTATION_DELAY = 5500;
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 interface PlaceCardPhotosProps {
   photos: string[];
+  videos?: string[];
   placeName: string;
   href: string;
   prioritizeImage: boolean;
   pending: boolean;
 }
 
-export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pending }: PlaceCardPhotosProps) {
+export function PlaceCardPhotos({ photos, videos = [], placeName, href, prioritizeImage, pending }: PlaceCardPhotosProps) {
   const trackId = useId();
   const trackRef = useRef<HTMLDivElement>(null);
-  const directionRef = useRef(1);
   const swipeStart = useRef<{ x: number; y: number; scrollLeft: number } | null>(null);
   const dragged = useRef(false);
   const edgeOffset = useMotionValue(0);
   const [index, setIndex] = useState(0);
   const [revealedPhotos, setRevealedPhotos] = useState(() => new Set([0]));
   const [directPhotos, setDirectPhotos] = useState(() => new Set<string>());
-  const [visible, setVisible] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const [paused, setPaused] = useState(true);
-  const lastIndex = photos.length - 1;
-  const multiple = lastIndex > 0;
+  const count = photos.length + videos.length;
+  const multiple = count > 1;
+  const showingVideo = index >= photos.length;
+  const itemLabel = videos.length ? 'slide' : 'photo';
 
-  const revealPhoto = useCallback((next: number) => {
+  function revealPhoto(next: number) {
+    if (next >= photos.length) return;
     setRevealedPhotos((loaded) => loaded.has(next) ? loaded : new Set([...loaded, next]));
-  }, []);
+  }
 
-  const showPhoto = useCallback((next: number, instant = false) => {
+  function move(direction: -1 | 1, instant = false) {
     const track = trackRef.current;
     if (!track) return;
+    const next = Math.min(count - 1, Math.max(0, index + direction));
     revealPhoto(next);
     const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY).matches;
     track.scrollTo({ left: next * track.clientWidth, behavior: instant || reducedMotion ? 'instant' : 'smooth' });
-  }, [revealPhoto]);
-
-  useEffect(() => {
-    const track = trackRef.current;
-    if (!track || !multiple) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      setVisible(entry.intersectionRatio >= 0.6);
-    }, { threshold: 0.6 });
-    observer.observe(track);
-    return () => observer.disconnect();
-  }, [multiple]);
-
-  useEffect(() => {
-    if (!multiple || !visible || hovered || paused) return;
-    const preference = window.matchMedia(REDUCED_MOTION_QUERY);
-    let timer: number | undefined;
-
-    function schedule() {
-      window.clearTimeout(timer);
-      if (preference.matches || document.hidden) return;
-      timer = window.setTimeout(() => {
-        if (index >= lastIndex) directionRef.current = -1;
-        if (index <= 0) directionRef.current = 1;
-        showPhoto(index + directionRef.current);
-      }, ROTATION_DELAY);
-    }
-
-    schedule();
-    document.addEventListener('visibilitychange', schedule);
-    preference.addEventListener('change', schedule);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', schedule);
-      preference.removeEventListener('change', schedule);
-    };
-  }, [hovered, index, lastIndex, multiple, paused, showPhoto, visible]);
-
-  function move(direction: -1 | 1, instant = false) {
-    setPaused(true);
-    showPhoto(Math.min(lastIndex, Math.max(0, index + direction)), instant);
   }
 
   function releaseEdge() {
@@ -124,17 +85,15 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
     <div
       className="gem-photos absolute inset-0"
       role={multiple ? 'group' : undefined}
-      aria-label={multiple ? `Photos of ${placeName}` : undefined}
-      onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true); }}
-      onPointerLeave={() => setHovered(false)}
-      onFocusCapture={(event) => { if (!event.target.closest('[data-photo-autoplay]')) setPaused(true); }}
+      aria-label={multiple ? `${videos.length ? 'Photos and videos' : 'Photos'} of ${placeName}` : undefined}
       onKeyDown={(event) => {
+        if (event.target instanceof HTMLVideoElement) return;
         if (!multiple || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
         event.preventDefault();
         move(event.key === 'ArrowLeft' ? -1 : 1, true);
       }}
     >
-      {photos.length > 0 ? (
+      {count > 0 ? (
         <motion.div
           id={trackId}
           ref={trackRef}
@@ -142,7 +101,6 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
           style={{ x: edgeOffset }}
           onPointerDown={() => {
             dragged.current = false;
-            setPaused(true);
           }}
           onClickCapture={(event) => {
             if (!dragged.current || event.detail === 0) return;
@@ -157,7 +115,7 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
           onScroll={(event) => {
             const track = event.currentTarget;
             if (track.clientWidth === 0) return;
-            const next = Math.max(0, Math.min(lastIndex, Math.round(track.scrollLeft / track.clientWidth)));
+            const next = Math.max(0, Math.min(count - 1, Math.round(track.scrollLeft / track.clientWidth)));
             revealPhoto(next);
             setIndex(next);
           }}
@@ -196,6 +154,14 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
               )}
             </Link>
           ))}
+          {videos.map((src, videoIndex) => {
+            const active = index === photos.length + videoIndex;
+            return (
+              <div key={src + '-' + videoIndex} className="gem-photo-slide bg-black" aria-hidden={!active}>
+                {active && <PlaceVideo inCard src={src} title={`${placeName}, video ${videoIndex + 1}`} />}
+              </div>
+            );
+          })}
         </motion.div>
       ) : (
         <Link href={href} className="gem-photo-slide" aria-label={`View ${placeName}`}>
@@ -208,29 +174,15 @@ export function PlaceCardPhotos({ photos, placeName, href, prioritizeImage, pend
       {pending && <span className="gem-photo-status">In review</span>}
 
       {multiple && (
-        <>
-          <button
-            type="button"
-            data-photo-autoplay
-            aria-controls={trackId}
-            aria-label={paused ? 'Play photo slideshow' : 'Pause photo slideshow'}
-            onClick={() => setPaused((value) => !value)}
-            className="gem-photo-button absolute right-2 top-2 motion-reduce:hidden"
-          >
-            <span className="site-icon-switch" data-switched={!paused} aria-hidden="true">
-              <Play className="size-4" /><Pause className="size-4" />
-            </span>
+        <div className="gem-photo-navigation" data-video={showingVideo} role="group" aria-label={videos.length ? 'Media navigation' : 'Photo navigation'}>
+          <button type="button" aria-controls={trackId} aria-label={`Previous ${itemLabel}`} disabled={index === 0} onClick={() => move(-1)} className="gem-photo-button">
+            <ChevronLeft aria-hidden="true" className="size-3.5" />
           </button>
-          <div className="gem-photo-navigation" role="group" aria-label="Photo navigation">
-            <button type="button" aria-controls={trackId} aria-label="Previous photo" disabled={index === 0} onClick={() => move(-1)} className="gem-photo-button">
-              <ChevronLeft aria-hidden="true" className="size-4" />
-            </button>
-            <span aria-live={paused ? 'polite' : 'off'}>{index + 1} / {photos.length}</span>
-            <button type="button" aria-controls={trackId} aria-label="Next photo" disabled={index >= lastIndex} onClick={() => move(1)} className="gem-photo-button">
-              <ChevronRight aria-hidden="true" className="size-4" />
-            </button>
-          </div>
-        </>
+          <span aria-live="polite">{index + 1} / {count}</span>
+          <button type="button" aria-controls={trackId} aria-label={`Next ${itemLabel}`} disabled={index >= count - 1} onClick={() => move(1)} className="gem-photo-button">
+            <ChevronRight aria-hidden="true" className="size-3.5" />
+          </button>
+        </div>
       )}
     </div>
   );

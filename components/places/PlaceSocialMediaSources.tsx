@@ -154,10 +154,13 @@ export function PlaceSocialMediaSources({ sources, placeName }: { sources: Media
           </div>
         </header>
         <SocialPlayer key={`${source.url}-${index}`} source={source} title={title} />
-        <footer className="p-3 sm:px-4">
+        <footer className="flex flex-wrap items-center gap-3 p-3 sm:px-4">
           <a href={source.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'outline', className: 'min-h-10 w-full gap-2 sm:w-auto' })}>
             {getPlatformActionText(source.platform)} <ArrowUpRight aria-hidden="true" className="size-4" />
           </a>
+          {source.platform === 'facebook' && (
+            <p className="text-sm text-muted-foreground">Some videos can only be played on Facebook.</p>
+          )}
         </footer>
       </article>
     </section>

@@ -87,7 +87,9 @@ export function PlaceCard({
         )}
         media={
           <PlaceCardPhotos
+            key={place.id + ':' + photos.length + ':' + (place.uploaded_video_urls?.length ?? 0)}
             photos={photos}
+            videos={place.uploaded_video_urls}
             placeName={place.name}
             href={placeHref}
             prioritizeImage={prioritizeImage}

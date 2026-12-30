@@ -74,11 +74,15 @@ export function getSocialEmbed(raw: string): SocialEmbed | null {
       return id && /^\d{15,22}$/.test(id) ? player(provider, `/player/v1/${id}`, 'portrait', { autoplay: '1', rel: '0' }) : null;
     }
     case 'facebook': {
-      const reel = first === 'reel' || first === 'reels';
-      const id = reel || first === 'videos' ? second : second === 'videos' ? third :
-        first === 'watch' || first === 'video.php' ? url.searchParams.get('v') : null;
+      // Facebook permalinks may include a descriptive slug before the video ID.
+      const video = url.pathname.match(/^\/(?:([a-zA-Z0-9._-]+)\/)?videos\/(?:[^/]+\/)?(\d{1,25})\/?$/);
+      const reel = url.pathname.match(/^\/reels?\/(\d{1,25})\/?$/);
+      const watchId = first === 'watch' || first === 'video.php' ? url.searchParams.get('v') : null;
+      const id = video?.[2] ?? reel?.[1] ?? watchId;
       if (!id || !/^\d{1,25}$/.test(id)) return null;
-      const href = reel ? `https://www.facebook.com/reel/${id}/` : `https://www.facebook.com/watch/?v=${id}`;
+      let href = `https://www.facebook.com/watch/?v=${id}`;
+      if (video?.[1]) href = `https://www.facebook.com/${video[1]}/videos/${id}/`;
+      if (reel) href = `https://www.facebook.com/reel/${id}/`;
       return player(provider, '/plugins/video.php', reel ? 'portrait' : 'landscape', { href, show_text: 'false', autoplay: 'true' });
     }
     case 'twitter': {

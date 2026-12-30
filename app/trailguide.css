@@ -236,26 +236,31 @@
     display: flex;
     align-items: center;
     border: 1px solid #ffffff40;
-    border-radius: 0.65rem;
+    border-radius: 0.5rem;
     background: #1a1410e8;
     color: #fffaf5;
-    font-size: 0.6875rem;
+    font-size: 0.625rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
+  .gem-photo-navigation[data-video="true"] {
+    top: 0.5rem;
+    bottom: auto;
+  }
+
   .gem-photo-navigation span {
-    min-width: 2.1rem;
+    min-width: 1.65rem;
     text-align: center;
   }
 
   .gem-photo-button {
     display: grid;
-    width: 2.75rem;
-    height: 2.75rem;
+    width: 2rem;
+    height: 2rem;
     place-items: center;
-    border-radius: 0.55rem;
-    background: #1a1410e8;
+    border-radius: 0.45rem;
+    background: transparent;
     color: #fffaf5;
     transition: background-color 150ms ease, opacity 150ms ease;
     touch-action: manipulation;
@@ -263,7 +268,6 @@
 
   .gem-photo-button:disabled { opacity: 0.45; }
   .gem-photo-button:focus-visible { outline-color: #ff8500; }
-  .gem-photo-navigation .gem-photo-button { background: transparent; }
 
   .gem-card-action {
     display: inline-flex;
