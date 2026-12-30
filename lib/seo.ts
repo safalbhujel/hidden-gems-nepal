@@ -9,7 +9,7 @@ export const origin = configuredSite?.protocol === 'https:' && !configuredSite.u
   ? configuredSite.origin
   : defaultOrigin
 export const brand = 'HiddenGems Nepal'
-export const homeTitle = brand + ' | Discover the Nepal Most People Miss'
+export const homeTitle = brand + ' | Discover the Nepal That Everyone Misses'
 export const homeDescription = 'Find hidden gems in Nepal, from quiet waterfalls to local tea shops and hilltop viewpoints. Explore the map for photos, directions and tips from locals.'
 export const websiteJsonLd = JSON.stringify({
   '@context': 'https://schema.org',

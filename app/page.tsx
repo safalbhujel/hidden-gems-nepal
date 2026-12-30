@@ -60,7 +60,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               <span>HiddenGems <span>Nepal</span></span>
             </p>
             <h1 className="home-hero-title">
-              Discover the Nepal <em className="home-hero-highlight">most people miss.</em>
+              Discover the Nepal that <em className="home-hero-highlight">everyone misses.</em>
             </h1>
             <p className="home-hero-description">
               Find quiet waterfalls, small tea shops, and hilltop viewpoints shared by locals across Nepal.
