@@ -8,8 +8,11 @@ export type AdminDenial = 'sign-in' | 'membership' | 'mfa' | 'unavailable'
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>
 
 export class AdminAccessError extends Error {
-  constructor(readonly reason: AdminDenial) {
+  readonly reason: AdminDenial
+
+  constructor(reason: AdminDenial) {
     super('Access to the administration console was denied.')
+    this.reason = reason
   }
 }
 

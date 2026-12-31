@@ -3,7 +3,7 @@
 import { useState, useTransition, useId, useRef, type ComponentProps, type FormEvent } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import {
   Mail,
   ArrowRight,
@@ -17,12 +17,12 @@ import { Input } from '@/components/ui/input';
 import { GoogleIcon } from '@/components/icons/GoogleIcon';
 import { EmailCodeDialog, type EmailCodeChallenge } from '@/components/auth/EmailCodeDialog';
 import { PasswordVisibilityToggle } from '@/components/auth/PasswordVisibilityToggle';
-import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { profileNameMaxLength } from '@/lib/profile-identity';
 import {
   login,
   sendLoginOtpAction,
   sendSignupOtpAction,
+  startGoogleSignIn,
 } from '@/app/(auth)/actions';
 import { authDestination, localPath } from '@/lib/security/redirect';
 import { passwordHint, validateNewPassword } from '@/lib/security/password';
@@ -118,7 +118,6 @@ export function UnifiedAuthFlow({
   initialEmail = '',
   defaultMode = 'login',
 }: UnifiedAuthFlowProps) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const redirectedFrom = localPath(authDestination(searchParams.get('redirectedFrom')));
   const urlError = searchParams.get('error');
@@ -177,29 +176,22 @@ export function UnifiedAuthFlow({
     setErrorMsg(null);
 
     try {
-      const supabase = createSupabaseBrowserClient();
-      const origin = window.location.origin;
-      const redirectTo = `${origin}/auth/callback?next=${encodeURIComponent(redirectedFrom)}`;
-
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo },
-      });
-
-      if (error) {
-        setErrorMsg(error.message);
-        setIsGoogleLoading(false);
+      const result = await startGoogleSignIn(redirectedFrom);
+      if (result.url) {
+        window.location.assign(result.url);
+        return;
       }
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to connect to Google.');
-      setIsGoogleLoading(false);
+      setErrorMsg(result.error ?? 'Could not start Google sign-in. Please try again.');
+    } catch {
+      setErrorMsg('Could not connect to Google. Please try again.');
     }
+    setIsGoogleLoading(false);
   };
 
   // ── 2. Sign In: Direct Email + Password Login ──────────────────────────────
   const handleLoginSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isPending) return;
+    if (isPending || isGoogleLoading) return;
     loginShake.current?.cancel();
     setErrorMsg(null);
     setShowRegisteredNotice(false);
@@ -228,12 +220,7 @@ export function UnifiedAuthFlow({
           return;
         }
 
-        window.dispatchEvent(
-          new CustomEvent('hgn:auth-state-changed', { detail: result.profile })
-        );
-
-        router.replace(result.destination);
-        router.refresh();
+        window.location.replace(result.destination);
       } catch {
         setErrorMsg("We couldn't connect. Try again.");
       }
@@ -243,7 +230,7 @@ export function UnifiedAuthFlow({
   // Email signup
   const handleSignupFormSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isPending) return;
+    if (isPending || isGoogleLoading) return;
     setErrorMsg(null);
 
     const formData = new FormData(e.currentTarget);

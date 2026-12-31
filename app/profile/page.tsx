@@ -1,4 +1,4 @@
-import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server';
+import { getSafeServerUser } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
@@ -24,9 +24,7 @@ export const metadata = {
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab } = await searchParams;
   const initialTab = tab === 'saved' || tab === 'settings' ? tab : 'submissions';
-  const supabase = await createSupabaseServerClient();
-
-  const user = await getActiveUser(supabase);
+  const { supabase, user } = await getSafeServerUser();
 
   if (!user) {
     redirect(initialTab === 'submissions' ? '/login' : `/login?redirectedFrom=${encodeURIComponent(`/profile?tab=${initialTab}`)}`);

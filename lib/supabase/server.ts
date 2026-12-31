@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { cache } from "react";
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient, isChunkLike } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { User } from "@supabase/supabase-js";
 import { createTimedSupabaseFetch } from "@/lib/supabase/fetch";
@@ -18,6 +18,12 @@ const fetchWithTimeout = createTimedSupabaseFetch({
   retryTimedOutReads: true,
   retryDelayMs: 150,
 });
+
+export function sessionCookies(store: Awaited<ReturnType<typeof cookies>>) {
+  const { url } = getSupabasePublicConfig();
+  const key = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
+  return store.getAll().filter(({ name, value }) => value && isChunkLike(name, key));
+}
 
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
@@ -59,18 +65,16 @@ export async function getActiveUser(supabase: Awaited<ReturnType<typeof createSu
 
 /**
  * Per-request deduplicated, timeout-safe server user lookup.
- * - Skips remote Supabase auth checks when no `sb-` auth cookie exists (0ms fast path).
+ * - Skips remote checks when there is no session cookie (including PKCE-only requests).
  * - Deduplicates across RootLayout + Page in the same render via React `cache()`.
- * - Fails open (`null` user) cleanly if Supabase Auth hits transient 525/SSL/timeout errors.
+ * - Never renders a signed-in identity if the live session cannot be confirmed.
  */
 export const getSafeServerUser = cache(async (): Promise<{
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
   user: User | null;
 }> => {
   const cookieStore = await cookies();
-  const hasAuthCookie = cookieStore
-    .getAll()
-    .some((cookie) => cookie.name.startsWith("sb-"));
+  const hasAuthCookie = sessionCookies(cookieStore).length > 0;
 
   const supabase = await createSupabaseServerClient();
 
@@ -79,21 +83,7 @@ export const getSafeServerUser = cache(async (): Promise<{
   }
 
   try {
-    const authResult = await Promise.race([
-      supabase.auth.getUser(),
-      new Promise<{ data: { user: null }; error: Error }>((resolve) =>
-        setTimeout(
-          () =>
-            resolve({
-              data: { user: null },
-              error: new Error("Supabase auth lookup timed out"),
-            }),
-          SUPABASE_AUTH_TIMEOUT_MS
-        )
-      ),
-    ]);
-
-    return { supabase, user: authResult.data?.user ?? null };
+    return { supabase, user: await getActiveUser(supabase) };
   } catch {
     return { supabase, user: null };
   }
@@ -113,5 +103,5 @@ export const getServerUserProfile = cache(async () => {
     || (typeof metadataName === "string" ? metadataName : null)
     || user.email?.split("@")[0];
   const { avatarUrl } = resolveUserAvatar(profile?.avatar_url, getGoogleAvatar(user));
-  return username ? { username, avatarUrl } : null;
+  return username ? { id: user.id, username, avatarUrl } : null;
 });

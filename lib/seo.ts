@@ -1,13 +1,9 @@
 // Shared search and sharing metadata only. No changes to place queries or access checks.
 import type { Metadata } from 'next'
 import type { Place } from '@/lib/types/places'
+import { siteOrigin as origin } from '@/lib/site-origin'
 
-const defaultOrigin = 'https://hiddengemsnepal.vercel.app'
-const siteUrl = process.env.SITE_URL?.trim()
-const configuredSite = siteUrl && URL.canParse(siteUrl) ? new URL(siteUrl) : null
-export const origin = configuredSite?.protocol === 'https:' && !configuredSite.username && !configuredSite.password
-  ? configuredSite.origin
-  : defaultOrigin
+export { origin }
 export const brand = 'HiddenGems Nepal'
 export const homeTitle = brand + ' | Discover the Nepal That Everyone Misses'
 export const homeDescription = 'Find hidden gems in Nepal, from quiet waterfalls to local tea shops and hilltop viewpoints. Explore the map for photos, directions and tips from locals.'

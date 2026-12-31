@@ -48,7 +48,7 @@ export default async function RootLayout({
           enableSystem={false}
           disableTransitionOnChange
         >
-          <ActionFeedbackProvider>
+          <ActionFeedbackProvider key={initialUserProfile?.id ?? 'guest'}>
             <div className="flex min-h-dvh flex-col bg-background">
               <a className="site-skip-link" href="#main-content">Skip to content</a>
               <Navbar initialUserProfile={initialUserProfile} />

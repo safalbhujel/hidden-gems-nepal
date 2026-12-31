@@ -58,6 +58,7 @@ async function fetchAttempt(
   try {
     const response = await fetch(input, {
       ...init,
+      cache: 'no-store',
       signal: controller.signal,
     })
     return { response, timedOut }

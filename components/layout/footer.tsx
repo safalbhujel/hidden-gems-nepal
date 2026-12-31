@@ -43,20 +43,26 @@ export function Footer({ copyrightYear }: { copyrightYear: string }) {
   const pathname = usePathname();
   const wordmark = useRef<HTMLSpanElement>(null);
   const [revealed, setRevealed] = useState(false);
+  const [shimmering, setShimmering] = useState(false);
 
   useEffect(() => {
     const target = wordmark.current;
-    if (!target || revealed || !('IntersectionObserver' in window)) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!target || !('IntersectionObserver' in window)) return;
 
+    let inView = false;
+    const updateMotion = () => setShimmering(inView && !document.hidden);
     const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      setRevealed(true);
-      observer.disconnect();
-    }, { threshold: 0.35 });
+      inView = entry.isIntersecting;
+      if (entry.intersectionRatio >= 0.35) setRevealed(true);
+      updateMotion();
+    }, { threshold: [0, 0.35] });
     observer.observe(target);
-    return () => observer.disconnect();
-  }, [pathname, revealed]);
+    document.addEventListener('visibilitychange', updateMotion);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', updateMotion);
+    };
+  }, [pathname]);
 
   if (pathname.startsWith('/admin')) return null;
 
@@ -106,7 +112,7 @@ export function Footer({ copyrightYear }: { copyrightYear: string }) {
             window.scrollTo(0, 0);
           }}
         >
-          <span ref={wordmark} className={styles.brandName} aria-hidden="true" data-revealed={revealed}>
+          <span ref={wordmark} className={styles.brandName} aria-hidden="true" data-revealed={revealed} data-shimmering={shimmering}>
             {['HiddenGems', 'Nepal'].map((word, index) => (
               <span key={word} className={styles.brandWord}>
                 {[...word].map((letter, position) => (

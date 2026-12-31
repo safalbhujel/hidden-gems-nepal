@@ -3,7 +3,6 @@
 import { useState, useEffect, useRef, useTransition } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
 import { passwordHint, validateNewPassword } from '@/lib/security/password';
 import { contact } from '@/lib/constants/contact';
 import {
@@ -31,8 +30,6 @@ function formatCooldown(seconds: number): string {
 const recoveryEmailMessage = 'If an account exists for that email, a recovery code will arrive shortly.';
 
 export default function ForgotPasswordPage() {
-  const router = useRouter();
-
   // Step state: 1 = Email Input, 2 = 6-digit OTP + New Password
   const [step, setStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState('');
@@ -211,8 +208,7 @@ export default function ForgotPasswordPage() {
       try {
         const res = await verifyOtpAndSetPasswordAction(formData);
         if (res.success) {
-          router.replace('/profile');
-          router.refresh();
+          window.location.replace('/profile');
         } else {
           setServerError(res.error || 'Could not save your password. Try again.');
         }

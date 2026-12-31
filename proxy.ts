@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { AdminAccessError, requireAdmin, requireAdminMember } from '@/lib/operations/access'
 import { contentSecurityPolicy } from '@/lib/security/csp'
+import { canonicalTarget } from '@/lib/site-origin'
 import { createTimedSupabaseFetch } from '@/lib/supabase/fetch'
 import { getSupabasePublicConfig, supabaseCookieOptions } from '@/lib/supabase/public-config'
 
@@ -22,6 +23,11 @@ function adminNotFound(authResponse?: NextResponse) {
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname
+  const target = canonicalTarget(request.headers.get('host'), pathname, request.nextUrl.search)
+  if (target) {
+    if (!['GET', 'HEAD'].includes(request.method)) return new NextResponse(null, { status: 403, headers: privateHeaders })
+    return NextResponse.redirect(target, { status: 307, headers: { ...privateHeaders, 'Referrer-Policy': 'no-referrer' } })
+  }
   const adminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
   const adminVerification = pathname === '/admin/verify'
   if (pathname === '/admin/login' || pathname.startsWith('/admin/login/')) return adminNotFound()
@@ -46,6 +52,11 @@ export async function proxy(request: NextRequest) {
     return response
   }
 
+  // Let the exchange or sign-in action own all cookie changes. A refresh of the
+  // previous account here could race with its replacement in the same response.
+  if (pathname === '/auth/callback' ||
+    (request.method === 'POST' && ['/login', '/signup', '/forgot-password'].includes(pathname))) return nextResponse()
+
   if (!request.cookies.getAll().some(({ name }) => name.startsWith('sb-'))) {
     if (adminRoute) return adminNotFound()
     return protectedRoute ? loginRedirect() : nextResponse()
@@ -58,10 +69,11 @@ export async function proxy(request: NextRequest) {
     global: { fetch: authFetch },
     cookies: {
       getAll: () => request.cookies.getAll(),
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, headers) {
         for (const { name, value } of cookiesToSet) request.cookies.set(name, value)
         requestHeaders.set('cookie', request.cookies.toString())
         response = nextResponse()
+        for (const [name, value] of Object.entries(headers)) response.headers.set(name, value)
         for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options)
       },
     },

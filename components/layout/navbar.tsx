@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { createSupabaseBrowserClient, signOutInBrowser } from '@/lib/supabase/client';
-import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
+import { useActionFeedback } from './action-feedback';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { Logo } from '@/components/layout/logo';
 import { SiteSearch } from './navigation-controls';
@@ -31,6 +31,7 @@ const exploreDestinations = [
 type Destination = (typeof exploreDestinations)[number];
 
 export interface NavbarUserProfile {
+  id: string;
   username: string;
   avatarUrl: string | null;
 }
@@ -42,91 +43,49 @@ interface NavbarProps {
 export function Navbar({ initialUserProfile = null }: NavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [userProfile, setUserProfile] = useState<NavbarUserProfile | null>(
-    initialUserProfile
-  );
+  const report = useActionFeedback();
+  const userProfile = initialUserProfile;
+  const userId = userProfile?.id;
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
-    let revision = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
+    // Browser events are refresh hints only. Render the server-verified profile.
+    const refresh = () => router.refresh();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
-      clearTimeout(timer);
-      const currentRevision = ++revision;
-      const user = session?.user;
-
-      if (!user) {
-        setUserProfile(null);
-        return;
-      }
-
-      // Supabase calls must run after its auth callback releases the session lock.
-      timer = setTimeout(async () => {
-        try {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('username, avatar_url')
-            .eq('id', user.id)
-            .maybeSingle();
-          if (currentRevision !== revision) return;
-
-          const metadataName = user.user_metadata?.username;
-          const username = profile?.username
-            || (typeof metadataName === 'string' ? metadataName : null)
-            || user.email?.split('@')[0];
-          const { avatarUrl } = resolveUserAvatar(profile?.avatar_url, getGoogleAvatar(user));
-          setUserProfile(username ? { username, avatarUrl } : null);
-        } catch (error) {
-          console.warn('[Navbar] Could not refresh the profile:', error);
-        }
-      }, 0);
+      if (session?.user.id !== userId || event === 'USER_UPDATED') refresh();
     });
 
-    function handleProfileUpdate(event: Event) {
-      const { avatarUrl, username } =
-        (event as CustomEvent<Partial<NavbarUserProfile>>).detail ?? {};
-      clearTimeout(timer);
-      revision++;
-      setUserProfile((previous) => {
-        const handle = username || previous?.username;
-        return handle ? {
-          username: handle,
-          avatarUrl: avatarUrl === undefined ? previous?.avatarUrl ?? null : avatarUrl,
-        } : null;
-      });
+    function checkTab() {
+      if (document.visibilityState !== 'visible') return;
+      // An OAuth exchange in another tab writes cookies on the server and may
+      // not emit a browser auth event in this tab.
+      void supabase.auth.getSession().then(({ data }) => {
+        if (data.session?.user.id !== userId) refresh();
+      }, refresh);
     }
 
-    function handleAuthStateChanged(event: Event) {
-      const { username } =
-        (event as CustomEvent<Partial<NavbarUserProfile>>).detail ?? {};
-      if (username) {
-        handleProfileUpdate(event);
-      } else {
-        clearTimeout(timer);
-        revision++;
-        setUserProfile(null);
-      }
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) refresh();
     }
 
-    window.addEventListener('hgn:profile-updated', handleProfileUpdate);
-    window.addEventListener('hgn:auth-state-changed', handleAuthStateChanged);
-
+    document.addEventListener('visibilitychange', checkTab);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('hgn:profile-updated', refresh);
     return () => {
-      revision++;
-      clearTimeout(timer);
       subscription.unsubscribe();
-      window.removeEventListener('hgn:profile-updated', handleProfileUpdate);
-      window.removeEventListener('hgn:auth-state-changed', handleAuthStateChanged);
+      document.removeEventListener('visibilitychange', checkTab);
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('hgn:profile-updated', refresh);
     };
-  }, []);
-
+  }, [router, userId]);
 
   async function handleLogout() {
-    await signOutInBrowser('local');
-    router.replace('/');
-    router.refresh();
+    const result = await signOutInBrowser('local').catch(() => null);
+    if (!result?.success) {
+      report('error', result?.error ?? 'Could not sign out. Please try again.');
+      return;
+    }
+    window.location.replace('/');
   }
 
   if (pathname.startsWith('/admin')) {

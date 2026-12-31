@@ -3,14 +3,7 @@ project_id = "hidden-gems-nepal"
 [auth]
 site_url = "https://hiddengemsnepal.vercel.app"
 additional_redirect_urls = [
-  "http://localhost:3000/**",
-  "http://localhost:3000/auth/callback",
-  "https://hidden-gems-nepal-safalbhujels-projects.vercel.app/",
-  "https://hidden-gems-nepal-safalbhujels-projects.vercel.app/**",
-  "https://hidden-*-gems-nepal-safalbhujels-projects.vercel.app",
-  "https://hidden-*-gems-nepal-safalbhujels-projects.vercel.app/**",
   "https://hiddengemsnepal.vercel.app/auth/callback",
-  "https://hidden-gems-nepal.vercel.app/auth/callback",
 ]
 minimum_password_length = 6
 password_requirements = ""

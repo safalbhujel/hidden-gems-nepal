@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useTransition, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
 import { requestProfileEmailChange, setAccountClosureRequest } from '@/app/profile/actions';
 import { contact } from '@/lib/constants/contact';
 import { signOutInBrowser } from '@/lib/supabase/client';
@@ -19,7 +18,6 @@ export function AccountSettings({
   pendingEmail?: string;
   closureStatus: 'available' | 'pending' | 'unavailable';
 }) {
-  const router = useRouter();
   const [status, setStatus] = useState<{ text: string; error?: boolean } | null>(null);
   const [confirmClosure, setConfirmClosure] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -48,8 +46,7 @@ export function AccountSettings({
         setStatus({ text: result?.error ?? 'Could not sign out. Try again.', error: true });
         return;
       }
-      router.replace('/');
-      router.refresh();
+      window.location.replace('/');
     });
   }
 

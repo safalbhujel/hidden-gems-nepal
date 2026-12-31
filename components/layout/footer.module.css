@@ -186,10 +186,12 @@
     pointer-events: none;
     content: attr(data-letter);
     color: transparent;
-    background: linear-gradient(110deg, transparent 34%, hsl(var(--primary) / 0.82) 50%, transparent 66%) 100% 0 / 270% 100% no-repeat;
+    background: linear-gradient(110deg, transparent 34%, hsl(var(--primary) / 0.82) 50%, transparent 66%) 100% 0 / 320% 100% no-repeat;
     background-clip: text;
-    animation: footer-letter-shimmer 900ms linear calc(680ms + var(--letter-delay)) both;
+    animation: footer-letter-shimmer 3600ms linear calc(680ms + var(--letter-delay)) infinite both;
   }
+
+  .brandName[data-shimmering='false'] .brandLetter::after { animation-play-state: paused; }
 }
 
 @keyframes footer-letter-in {
@@ -199,5 +201,5 @@
 
 @keyframes footer-letter-shimmer {
   from { background-position: 100% 0; }
-  to { background-position: 0 0; }
+  25%, to { background-position: 0 0; }
 }

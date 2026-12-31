@@ -96,6 +96,8 @@ npm run dev
 
 Open [localhost:3000](http://localhost:3000). Use `npm run lint` to check the code, or `npm run build` followed by `npm run start` to preview a production build.
 
+For local Google sign-in, allow `http://localhost:3000/auth/callback` on your development Supabase project. Production uses only `https://hiddengemsnepal.vercel.app/auth/callback`. Run `npm run test:security` with Node 22.18 or newer to test account switching, session verification, access controls, and redirects with synthetic data.
+
 ---
 
 Cover photography cropped and animated from the app’s existing photos. [Gokyo Lakes by Vyacheslav Argenberg](https://commons.wikimedia.org/wiki/File:Gokyo_Ri_summit,_Gokyo_Lake,_Nepal,_Himalayas.jpg) · [Dhakmar by Nir gurung](https://commons.wikimedia.org/wiki/File:Dhakmar_village_mustang.jpg) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

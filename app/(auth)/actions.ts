@@ -1,17 +1,19 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { cookies, headers } from 'next/headers';
 import type { AuthError } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { getGoogleAvatar, resolveUserAvatar } from '@/lib/constants/avatars';
 import { parseProfileName, profileNameError } from '@/lib/profile-identity';
 import { parseSocialContact } from '@/lib/profile-social-contact';
 import { validateNewPassword } from '@/lib/security/password';
 import { allowAuthAttempt, allowUserWrite } from '@/lib/security/rate-limit';
-import { authDestination, localPath } from '@/lib/security/redirect';
+import { authDestination, googleReturnCookie, localPath } from '@/lib/security/redirect';
+import { appOrigin } from '@/lib/site-origin';
+import { supabaseCookieOptions } from '@/lib/supabase/public-config';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getProfileSetup, needsProfileSetup, profileSetupDestination } from '@/lib/supabase/profile-setup';
-import { createSupabaseServerClient, getActiveUser } from '@/lib/supabase/server';
+import { createSupabaseServerClient, getActiveUser, sessionCookies } from '@/lib/supabase/server';
 import { validateEmailDomain } from '@/lib/utils/block-burner-emails';
 import { revalidatePath } from 'next/cache';
 
@@ -25,7 +27,7 @@ export interface AuthActionResult {
 
 type LoginResult =
   | { error: string; credentialsRejected?: true }
-  | { destination: string; profile: { username: string; avatarUrl: string | null } };
+  | { destination: string };
 type SignupOtpResult = AuthActionResult & { alreadyRegistered?: true };
 
 const emailField = z.string().trim().toLowerCase().pipe(z.email().max(254));
@@ -44,6 +46,34 @@ function reportAuthEmailFailure(purpose: string, error: AuthError) {
   console.warn('[auth] Email request failed', { purpose, code, status: error.status });
 }
 
+export async function startGoogleSignIn(next: string) {
+  const store = await cookies();
+  const supabase = await createSupabaseServerClient();
+  if (sessionCookies(store).length) {
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error || sessionCookies(store).length) {
+      return { error: 'Could not sign out of the previous account. Please try again.' };
+    }
+  }
+
+  const origin = appOrigin((await headers()).get('host'));
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: `${origin}/auth/callback`,
+      queryParams: { prompt: 'select_account' },
+      skipBrowserRedirect: true,
+    },
+  });
+  if (error || !data.url) return { error: 'Could not start Google sign-in. Please try again.' };
+
+  // Keep the return path out of the provider URL so the callback is an exact match.
+  store.set(googleReturnCookie, localPath(authDestination(next)), {
+    ...supabaseCookieOptions, path: '/auth/callback', httpOnly: true, maxAge: 600,
+  });
+  return { url: data.url };
+}
+
 export async function login(formData: FormData): Promise<LoginResult> {
   const credentials = loginFields.safeParse({ email: formData.get('email'), password: formData.get('password') });
   if (!credentials.success) return { error: 'Enter a valid email and password.', credentialsRejected: true };
@@ -55,16 +85,14 @@ export async function login(formData: FormData): Promise<LoginResult> {
   if (error?.code && credentialRejectionCodes.has(error.code)) {
     return { error: 'Sign-in failed. Check your email and password.', credentialsRejected: true };
   }
-  if (error || !data.user) {
+  if (error || !data.user || data.session?.user.id !== data.user.id) {
     return { error: 'Sign-in is unavailable right now. Try again.' };
   }
 
   const user = data.user;
   const profile = await getProfileSetup(user.id);
-  const username = profile?.username || credentials.data.email.split('@')[0];
-  const { avatarUrl } = resolveUserAvatar(profile?.avatar_url, getGoogleAvatar(user));
   const destination = authDestination(formData.get('redirectedFrom'));
-  return { destination: profileSetupDestination(profile, localPath(destination)), profile: { username, avatarUrl } };
+  return { destination: profileSetupDestination(profile, localPath(destination)) };
 }
 
 export async function sendLoginOtpAction(formData: FormData): Promise<AuthActionResult> {

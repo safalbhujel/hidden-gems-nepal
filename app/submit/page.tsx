@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getSafeServerUser } from '@/lib/supabase/server';
 import { getCategories, getDistricts } from '@/lib/queries/places';
 import { SubmitGemForm } from '@/components/places/SubmitGemForm';
 import { getMapboxPublicToken } from '@/lib/maps/server';
@@ -10,10 +10,7 @@ export const metadata = {
 };
 
 export default async function SubmitGemPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getSafeServerUser();
 
   if (!user) {
     redirect('/login?redirectedFrom=/submit');

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useActionFeedback } from '@/components/layout/action-feedback'
+import { siteOrigin } from '@/lib/site-origin'
 
 export function CopyPlaceLink({ path }: { path: string }) {
   const report = useActionFeedback()
@@ -18,7 +19,7 @@ export function CopyPlaceLink({ path }: { path: string }) {
   async function copy() {
     setState('pending')
     try {
-      await navigator.clipboard.writeText(new URL(path, window.location.origin).href)
+      await navigator.clipboard.writeText(new URL(path, siteOrigin).href)
       setState('copied')
       report('success', 'Place link copied.')
     } catch {
