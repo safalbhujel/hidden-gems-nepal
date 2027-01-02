@@ -4,12 +4,14 @@ import { Suspense, use, useCallback, useEffect, useId, useRef, useState, type CS
 import { usePrefersReducedMotion, useSitePreference } from '@/lib/site-preferences'
 import Image, { getImageProps } from 'next/image'
 import Link from 'next/link'
-import { ArrowUpRight, Book, BookOpen, ChevronLeft, ChevronRight, MapPin, Pause, Play } from 'lucide-react'
-import { HERO_DEMO_PHOTOS, PHOTO_LICENSES, shuffleHeroSlides, type HeroFrame, type HeroSlide } from '@/lib/utils/hero-photo'
+import { ArrowUpRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
+import { HERO_DEMO_PHOTOS, PHOTO_LICENSES, albumPages, turnPage, type HeroFrame, type HeroSlide } from '@/lib/utils/hero-photo'
 import { canOptimizePlaceImage } from '@/lib/utils/media'
+import './hero-book.css'
 
-const SLIDE_DURATION = 2200
-const FLIP_DURATION_MS = 600
+const COVER_HOLD_MS = 2100
+const SLIDE_DURATION = 5200
+const FLIP_DURATION_MS = 950
 const SWIPE_DISTANCE = 42
 const REFRESH_INTERVAL = 60_000
 const HERO_SIZES = '(max-width: 767px) 92vw, (max-width: 1406px) 51vw, 730px'
@@ -66,19 +68,16 @@ async function decodePhoto(src: string, unoptimized = !canOptimizePlaceImage(src
   return { src, unoptimized }
 }
 
+function PagePhoto({ photo, half }: { photo: PreparedPhoto; half: 'left' | 'right' }) {
+  return (
+    <div className="home-hero-book-crop" data-crop={half}>
+      <HeroPhotoLayer photo={photo} priority={photo.src === LEAD_PHOTO.src} />
+    </div>
+  )
+}
+
 function mergeSlides(rotation: Rotation, slides: HeroSlide[]): Rotation {
-  const live = new Map<string, HeroFrame>([...HERO_DEMO_PHOTOS, ...slides].map((slide) => [slide.src, slide]))
-  const retained: HeroFrame[] = []
-  for (const previous of rotation.order) {
-    const current = live.get(previous.src)
-    if (current) retained.push(current)
-    live.delete(previous.src)
-  }
-
-  const activeIndex = retained.findIndex(({ src }) => src === rotation.active.frame.src)
-  const added = shuffleHeroSlides([...live.values()])
-  retained.splice(activeIndex + 1, 0, ...added)
-
+  const retained = albumPages(slides)
   if (retained.length === rotation.order.length && retained.every((slide, index) => {
     const previous = rotation.order[index]
     return slide.src === previous.src && slide.enhancedSrc === previous.enhancedSrc &&
@@ -137,9 +136,19 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
     if (cached) return cached
 
     const load = decodePhoto(frame.enhancedSrc ?? frame.src)
-      .catch(() => decodePhoto(frame.src, true))
+      .catch((error) => {
+        if (!frame.enhancedSrc && !canOptimizePlaceImage(frame.src)) throw error
+        return decodePhoto(frame.src, true)
+      })
       .catch(() => {
-        if (photoLoads.current.get(frame.src) === load) photoLoads.current.delete(frame.src)
+        if (photoLoads.current.get(frame.src) !== load) return
+        photoLoads.current.delete(frame.src)
+        // Skip unavailable photos in both directions, including the last page.
+        // The next catalog refresh can restore them.
+        setRotation((current) => {
+          if (frame.src === LEAD_PHOTO.src || frame.src === current.active.frame.src) return current
+          return { ...current, order: current.order.filter((slide) => slide.src !== frame.src) }
+        })
         return undefined
       })
     photoLoads.current.set(frame.src, load)
@@ -148,37 +157,33 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
 
   const advance = useCallback(async (direction: -1 | 1, animate: boolean, keepPlaying?: () => boolean) => {
     const id = ++navigation.current
-    let track = order
-    let nextIndex = (activeIndex + direction + track.length) % track.length
-    if (keepPlaying && nextIndex === 0) {
-      track = shuffleHeroSlides(order)
-      if (track[0].src === activeSlide.src) track.push(...track.splice(0, 1))
-    }
-
-    const failed = new Set<string>()
-    for (let attempt = 0; attempt < track.length; attempt++) {
-      const frame = track[nextIndex]
+    let nextIndex = turnPage(coverOpen ? activeIndex : null, order.length, direction)
+    while (nextIndex !== null) {
+      const frame = order[nextIndex]
       const photo = frame.src === activeSlide.src ? active.photo : await prepare(frame)
       if (id !== navigation.current || (keepPlaying && !keepPlaying())) return
       if (photo) {
         setRotation((current) => {
           const currentFrame = current.order.find((slide) => slide.src === frame.src)
           if (!currentFrame) return current
-          const currentOrder = current.order === order ? track : current.order
-          const shouldFlip = animate && currentFrame.src !== current.active.frame.src
+          const shouldFlip = coverOpen && animate && currentFrame.src !== current.active.frame.src
           return {
-            order: currentOrder.filter((slide) => !failed.has(slide.src) || slide.src === LEAD_PHOTO.src),
+            order: current.order,
             active: { frame: currentFrame, photo, animate: shouldFlip, direction },
             previous: shouldFlip ? current.active.photo : undefined,
             flipId: shouldFlip ? current.flipId + 1 : current.flipId,
           }
         })
+        setCover('open')
         return
       }
-      failed.add(frame.src)
-      nextIndex = (nextIndex + direction + track.length) % track.length
+      nextIndex = turnPage(nextIndex, order.length, direction)
     }
-  }, [active.photo, activeIndex, activeSlide.src, order, prepare])
+
+    // Keep the last photograph under the closing board until the next turn.
+    setCover('closed')
+    setPaused(true)
+  }, [active.photo, activeIndex, activeSlide.src, coverOpen, order, prepare])
 
   useEffect(() => () => { navigation.current++ }, [])
 
@@ -190,13 +195,13 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
     return () => observer.disconnect()
   }, [])
 
-  // Start the intro only once the book is visible. A manually closed cover stays put.
+  // Only the first arrival opens automatically, once the album is in view.
   useEffect(() => {
     if (cover !== 'intro' || !inView || reducedMotion || autoplay === 'off') return
     let timer: number | undefined
     function schedule() {
       window.clearTimeout(timer)
-      if (!document.hidden) timer = window.setTimeout(() => setCover('open'), SLIDE_DURATION)
+      if (!document.hidden) timer = window.setTimeout(() => setCover('open'), COVER_HOLD_MS)
     }
     schedule()
     document.addEventListener('visibilitychange', schedule)
@@ -240,7 +245,7 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
   }, [inView, loadCatalog])
 
   useEffect(() => {
-    if (!multiple || dragging || hovered || captionFocused || paused || reducedMotion || autoplay === 'off' || !inView) return
+    if (!coverOpen || !multiple || dragging || hovered || captionFocused || paused || reducedMotion || autoplay === 'off' || !inView) return
     let timer: number | undefined
     let playback = 0
 
@@ -248,9 +253,8 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
       window.clearTimeout(timer)
       const session = ++playback
       if (document.hidden) return
-      void prepare(order[(activeIndex + 1) % order.length])
-      if (order.length > 2) void prepare(order[(activeIndex + 2) % order.length])
-      if (coverOpen) timer = window.setTimeout(() => {
+      for (const frame of order.slice(activeIndex + 1, activeIndex + 3)) void prepare(frame)
+      timer = window.setTimeout(() => {
         void advance(1, true, () => session === playback && !document.hidden)
       }, SLIDE_DURATION)
     }
@@ -293,16 +297,22 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
 
     const x = event.clientX - start.x
     const y = event.clientY - start.y
+    if (!coverOpen && Math.hypot(x, y) < 8) {
+      browse(1)
+      return
+    }
     if (Math.abs(x) < SWIPE_DISTANCE || Math.abs(x) <= Math.abs(y) * 1.25) return
-    browse(x < 0 ? 1 : -1, !reducedMotion)
+    browse(x < 0 ? 1 : -1)
   }
 
-  function browse(direction: -1 | 1, animate: boolean) {
-    setCover('open')
+  function browse(direction: -1 | 1) {
     setPaused(true)
-    void advance(direction, animate)
+    void advance(direction, !reducedMotion)
   }
 
+  const forward = active.direction === 1
+  const movingHalf = forward ? 'right' : 'left'
+  const landingHalf = forward ? 'left' : 'right'
   return (
     <div
       ref={sceneRef}
@@ -320,16 +330,16 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
       }}
       onKeyDown={(event) => {
         if (!multiple) return
-        if (event.key === ' ' && event.target === event.currentTarget && !reducedMotion && autoplay === 'on') {
+        if (event.target === event.currentTarget && !coverOpen && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault()
-          if (!event.repeat) {
-            if (coverOpen) setPaused((value) => !value)
-            else setCover('open')
-          }
+          if (!event.repeat) browse(1)
+        } else if (event.key === ' ' && event.target === event.currentTarget && !reducedMotion && autoplay === 'on') {
+          event.preventDefault()
+          if (!event.repeat) setPaused((value) => !value)
         } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()
           if (event.target !== event.currentTarget) event.currentTarget.focus({ preventScroll: true })
-          browse(event.key === 'ArrowLeft' ? -1 : 1, false)
+          browse(event.key === 'ArrowLeft' ? -1 : 1)
         }
       }}
     >
@@ -351,96 +361,53 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
           onPointerCancel={cancelSwipe}
           onLostPointerCapture={cancelSwipe}
         >
-          {isFlipping && previous ? (
-            <div className="home-hero-book" style={{ '--hero-page-turn-duration': `${FLIP_DURATION_MS}ms` } as CSSProperties}>
-              <div className="home-hero-book-half" data-half="left">
-                <div className="home-hero-book-crop" data-crop="left">
-                  <HeroPhotoLayer photo={active.direction === 1 ? previous : active.photo} />
-                </div>
-                <div
-                  className="home-hero-book-shade"
-                  data-shade="spine-left"
-                  data-role={active.direction === 1 ? 'cover' : 'uncover'}
-                />
-              </div>
-
-              <div className="home-hero-book-half" data-half="right">
-                <div className="home-hero-book-crop" data-crop="right">
-                  <HeroPhotoLayer photo={active.direction === 1 ? active.photo : previous} />
-                </div>
-                <div
-                  className="home-hero-book-shade"
-                  data-shade="spine-right"
-                  data-role={active.direction === 1 ? 'uncover' : 'cover'}
-                />
-              </div>
-
-              <div className="home-hero-book-spine" />
-
-              <div
-                key={flipId}
-                className="home-hero-book-leaf"
-                data-dir={active.direction === 1 ? 'forward' : 'backward'}
-                onAnimationEnd={(event) => {
-                  if (event.target === event.currentTarget) {
-                    setSettledFlipId((current) => (current < flipId ? flipId : current))
-                  }
-                }}
-              >
-                <div className="home-hero-book-face" data-face="front">
-                  <div className="home-hero-book-crop" data-crop={active.direction === 1 ? 'right' : 'left'}>
-                    <HeroPhotoLayer photo={previous} />
-                  </div>
-                  <div
-                    className="home-hero-book-shade"
-                    data-shade={active.direction === 1 ? 'paper-forward' : 'paper-backward'}
-                    data-role="leaf-front"
-                  />
-                </div>
-                <div className="home-hero-book-face" data-face="back">
-                  <div className="home-hero-book-crop" data-crop={active.direction === 1 ? 'left' : 'right'}>
-                    <HeroPhotoLayer photo={active.photo} />
-                  </div>
-                  <div
-                    className="home-hero-book-shade"
-                    data-shade={active.direction === 1 ? 'paper-backward' : 'paper-forward'}
-                    data-role="leaf-back"
-                  />
-                </div>
+          <div className="album-board album-right">
+            <PagePhoto photo={active.photo} half="right" />
+          </div>
+          <div className="album-hinge">
+            <div className="home-hero-cover">
+              <div className="album-stamp">
+                <Image src="/icons/hidden-gems-pin.svg" alt="" width={49} height={58} loading="eager" />
+                <p>HiddenGems</p>
+                <em>Nepal</em>
               </div>
             </div>
-          ) : (
-            <div className="home-hero-frame-photo">
-              <HeroPhotoLayer photo={active.photo} priority={activeSlide.src === LEAD_PHOTO.src} />
-            </div>
-          )}
-          <div className="home-hero-cover">
-            <HeroPhotoLayer photo={LEAD_ACTIVE.photo} />
-            <div className="home-hero-cover-content">
-              <Image src="/icons/hidden-gems-pin.svg" alt="" width={49} height={58} loading="eager" className="home-hero-cover-mark" />
-              <p className="home-hero-cover-title">HiddenGems <em>Nepal</em></p>
-              <p className="home-hero-cover-line">Discover the Nepal That Everyone Misses.</p>
+            <div className="album-board album-left">
+              <PagePhoto photo={active.photo} half="left" />
             </div>
           </div>
+
+          {isFlipping && previous && coverOpen && (
+            <div className="home-hero-book" key={flipId}
+              style={{ '--hero-page-turn-duration': `${FLIP_DURATION_MS}ms` } as CSSProperties}>
+              <div className="album-still" data-half={landingHalf}>
+                <PagePhoto photo={previous} half={landingHalf} />
+              </div>
+              <div className="album-cast" data-half={movingHalf} />
+              <div className="home-hero-book-leaf" data-half={movingHalf}
+                onAnimationEnd={(event) => {
+                  if (event.target === event.currentTarget) setSettledFlipId(flipId)
+                }}>
+                <div className="album-face" data-side="front">
+                  <PagePhoto photo={previous} half={movingHalf} />
+                </div>
+                <div className="album-face" data-side="back">
+                  <PagePhoto photo={active.photo} half={landingHalf} />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      <button type="button" className="home-cover-toggle" onClick={() => {
-        navigation.current++
-        setCover(coverOpen ? 'closed' : 'open')
-      }}>
-        {coverOpen ? <Book aria-hidden="true" size={16} /> : <BookOpen aria-hidden="true" size={16} />}
-        {coverOpen ? 'View cover' : 'Open book'}
-      </button>
-
-      <div className="home-photo-footer" inert={!coverOpen}>
+      <div className="home-photo-footer">
         <div
           className="home-photo-caption"
+          inert={!coverOpen}
           aria-live={paused || captionFocused || reducedMotion || autoplay === 'off' ? 'polite' : 'off'}
           onFocus={() => setCaptionFocused(true)}
           onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setCaptionFocused(false) }}
         >
-          <MapPin aria-hidden="true" className="size-4 shrink-0" />
           {activeSlide.slug ? (
             <div className="min-w-0">
               <Link href={`/places/${encodeURIComponent(activeSlide.slug)}`} prefetch={false} className="home-photo-name">
@@ -453,7 +420,7 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
             </div>
           ) : (
             <div className="min-w-0">
-              <p className="font-semibold">{activeSlide.name}{activeSlide.district && `, ${activeSlide.district}`}</p>
+              <p className="home-photo-name">{activeSlide.name}{activeSlide.district && `, ${activeSlide.district}`}</p>
               {activeSlide.credit && <p className="home-photo-credit">
                 <a href={activeSlide.credit.source}>© {activeSlide.credit.author}</a>
                 {' · '}
@@ -464,11 +431,12 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
           )}
         </div>
         {multiple && <div className="home-photo-controls" role="group" aria-label="Book controls">
-          <button type="button" aria-label="Previous page" title="Previous page" onClick={() => browse(-1, !reducedMotion)}><ChevronLeft aria-hidden="true" size={19} /></button>
-          {!reducedMotion && autoplay === 'on' && <button type="button" aria-label={paused ? 'Play page turns' : 'Pause page turns'} title={paused ? 'Play page turns' : 'Pause page turns'} onClick={() => setPaused((value) => !value)}>
+          {coverOpen && <span className="album-folio">{String(activeIndex + 1).padStart(2, '0')} / {String(order.length).padStart(2, '0')}</span>}
+          <button type="button" aria-label="Previous page" onClick={() => browse(-1)}><ChevronLeft aria-hidden="true" size={19} /></button>
+          {coverOpen && !reducedMotion && autoplay === 'on' && <button type="button" aria-label={paused ? 'Play page turns' : 'Pause page turns'} title={paused ? 'Play page turns' : 'Pause page turns'} onClick={() => setPaused((value) => !value)}>
             {paused ? <Play aria-hidden="true" size={16} /> : <Pause aria-hidden="true" size={16} />}
           </button>}
-          <button type="button" aria-label="Next page" title="Next page" onClick={() => browse(1, !reducedMotion)}><ChevronRight aria-hidden="true" size={19} /></button>
+          <button type="button" aria-label="Next page" onClick={() => browse(1)}><ChevronRight aria-hidden="true" size={19} /></button>
         </div>}
       </div>
     </div>

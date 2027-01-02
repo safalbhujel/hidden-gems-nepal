@@ -66,15 +66,17 @@ export const HERO_DEMO_PHOTOS: readonly [HeroFrame, ...HeroFrame[]] = [
   },
 ]
 
-export function shuffleHeroSlides<T extends Pick<HeroSlide, 'src'>>(slides: readonly T[]): T[] {
-  const shuffled = [...slides]
-  for (let index = shuffled.length - 1; index > 0; index--) {
-    const other = Math.floor(Math.random() * (index + 1))
-    const slide = shuffled[index]
-    shuffled[index] = shuffled[other]
-    shuffled[other] = slide
-  }
-  return shuffled
+// The catalog arrives newest first. Keep the newest place at the end of the book.
+export function albumPages(slides: readonly HeroSlide[]): HeroFrame[] {
+  const photos = new Map<string, HeroFrame>(HERO_DEMO_PHOTOS.map(frame => [frame.src, frame]))
+  for (const slide of [...slides].reverse()) photos.set(slide.src, slide)
+  return [...photos.values()]
+}
+
+// A null page is the front cover, reached from either end of the spread.
+export function turnPage(index: number | null, count: number, direction: -1 | 1) {
+  const next = index === null ? (direction === 1 ? 0 : count - 1) : index + direction
+  return next < 0 || next >= count ? null : next
 }
 
 export function getEnhancedHeroPhoto(src: string): string | undefined {
