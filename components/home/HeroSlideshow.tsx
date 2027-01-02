@@ -10,6 +10,7 @@ import { canOptimizePlaceImage } from '@/lib/utils/media'
 import './hero-book.css'
 
 const COVER_HOLD_MS = 2100
+const COVER_SUBTITLE = 'Uncover a quieter Nepal'
 const SLIDE_DURATION = 5200
 const FLIP_DURATION_MS = 950
 const SWIPE_DISTANCE = 42
@@ -100,6 +101,7 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
   const [autoplay] = useSitePreference('photos')
   const instructionsId = useId()
   const sceneRef = useRef<HTMLDivElement>(null)
+  const progressRef = useRef<SVGCircleElement>(null)
   const swipe = useRef<{ id: number; x: number; y: number } | null>(null)
   const photoLoads = useRef(new Map<string, Promise<PreparedPhoto | undefined>>())
   const navigation = useRef(0)
@@ -114,7 +116,6 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
   const coverOpen = cover === 'open'
   const [inView, setInView] = useState(false)
   const [dragging, setDragging] = useState(false)
-  const [hovered, setHovered] = useState(false)
   const [captionFocused, setCaptionFocused] = useState(false)
   const [paused, setPaused] = useState(false)
   const reducedMotion = usePrefersReducedMotion()
@@ -245,18 +246,24 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
   }, [inView, loadCatalog])
 
   useEffect(() => {
-    if (!coverOpen || !multiple || dragging || hovered || captionFocused || paused || reducedMotion || autoplay === 'off' || !inView) return
+    if (!coverOpen || !multiple || dragging || captionFocused || paused || reducedMotion || autoplay === 'off' || !inView) return
     let timer: number | undefined
+    let countdown: Animation | undefined
     let playback = 0
 
     function schedule() {
       window.clearTimeout(timer)
+      countdown?.cancel()
       const session = ++playback
       if (document.hidden) return
       for (const frame of order.slice(activeIndex + 1, activeIndex + 3)) void prepare(frame)
       timer = window.setTimeout(() => {
         void advance(1, true, () => session === playback && !document.hidden)
       }, SLIDE_DURATION)
+      countdown = progressRef.current?.animate(
+        [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
+        { duration: SLIDE_DURATION, fill: 'forwards' },
+      )
     }
 
     schedule()
@@ -264,9 +271,10 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
     return () => {
       playback++
       window.clearTimeout(timer)
+      countdown?.cancel()
       document.removeEventListener('visibilitychange', schedule)
     }
-  }, [activeIndex, advance, autoplay, captionFocused, coverOpen, dragging, hovered, inView, multiple, order, paused, prepare, reducedMotion])
+  }, [activeIndex, advance, autoplay, captionFocused, coverOpen, dragging, inView, multiple, order, paused, prepare, reducedMotion])
 
   useEffect(() => {
     if (!isFlipping) return
@@ -319,11 +327,9 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
       className="home-photo"
       data-cover={cover}
       role="group"
-      aria-label="Featured destination photos"
+      aria-label={coverOpen ? 'Featured destination photos' : `HiddenGems Nepal. ${COVER_SUBTITLE}`}
       aria-describedby={multiple ? instructionsId : undefined}
       tabIndex={multiple ? 0 : undefined}
-      onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
-      onPointerLeave={() => setHovered(false)}
       onFocus={(event) => {
         if (cover === 'intro') setCover('closed')
         if (event.target === event.currentTarget) setPaused(true)
@@ -370,6 +376,7 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
                 <Image src="/icons/hidden-gems-pin.svg" alt="" width={49} height={58} loading="eager" />
                 <p>HiddenGems</p>
                 <em>Nepal</em>
+                <span>{COVER_SUBTITLE}</span>
               </div>
             </div>
             <div className="album-board album-left">
@@ -433,9 +440,20 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
         {multiple && <div className="home-photo-controls" role="group" aria-label="Book controls">
           {coverOpen && <span className="album-folio">{String(activeIndex + 1).padStart(2, '0')} / {String(order.length).padStart(2, '0')}</span>}
           <button type="button" aria-label="Previous page" onClick={() => browse(-1)}><ChevronLeft aria-hidden="true" size={19} /></button>
-          {coverOpen && !reducedMotion && autoplay === 'on' && <button type="button" aria-label={paused ? 'Play page turns' : 'Pause page turns'} title={paused ? 'Play page turns' : 'Pause page turns'} onClick={() => setPaused((value) => !value)}>
-            {paused ? <Play aria-hidden="true" size={16} /> : <Pause aria-hidden="true" size={16} />}
-          </button>}
+          {coverOpen && !reducedMotion && autoplay === 'on' && (
+            <button
+              type="button"
+              className="album-playback"
+              aria-label={paused ? 'Play page turns' : 'Pause page turns'}
+              title={paused ? 'Play page turns' : 'Pause page turns'}
+              onClick={() => setPaused((value) => !value)}
+            >
+              <svg className="album-countdown" viewBox="0 0 44 44" aria-hidden="true">
+                <circle ref={progressRef} cx="22" cy="22" r="21" pathLength="1" strokeDasharray="1" strokeDashoffset="1" />
+              </svg>
+              {paused ? <Play aria-hidden="true" size={16} /> : <Pause aria-hidden="true" size={16} />}
+            </button>
+          )}
           <button type="button" aria-label="Next page" onClick={() => browse(1)}><ChevronRight aria-hidden="true" size={19} /></button>
         </div>}
       </div>

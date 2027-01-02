@@ -92,7 +92,8 @@
     border-radius: 1.3cqw 0.8cqw 0.8cqw 1.3cqw;
     color: #ffe2a4;
     background:
-      url('/hero/journal.webp') center / 100% 100% no-repeat #0b282b;
+      linear-gradient(#052f30 10%, transparent 24%),
+      url('/hero/journal.webp') center bottom / 100% 90% no-repeat #0b282b;
     box-shadow: inset 0 1px 1px #e8f3cf70, inset -1px -1px 1px #0008, 0 3px 2px #041b1fc4;
   }
 
@@ -120,8 +121,8 @@
   .album-stamp {
     position: relative;
     display: flex;
-    height: 45%;
-    padding-top: 6%;
+    height: 47%;
+    padding-top: 5%;
     margin-inline: 10% 5.5%;
     flex-direction: column;
     align-items: center;
@@ -132,13 +133,13 @@
   }
 
   .album-stamp img {
-    width: 4.4cqw;
+    width: 4cqw;
     height: auto;
     filter: sepia(1) saturate(1.8) brightness(1.22);
   }
 
   .album-stamp p {
-    margin-top: 2cqw;
+    margin-top: 1.2cqw;
     padding-left: 0.32em;
     font: 600 2.25cqw/1.15 var(--font-geist-sans), sans-serif;
     text-transform: uppercase;
@@ -146,7 +147,7 @@
   }
 
   .album-stamp em {
-    font-size: 12.5cqw;
+    font-size: 11.4cqw;
     line-height: 1.1;
     letter-spacing: -0.06em;
     padding-right: 0.06em;
@@ -159,8 +160,16 @@
     filter: drop-shadow(0 1px 0 #0009);
   }
 
+  .album-stamp span {
+    font-size: 2.9cqw;
+    font-style: italic;
+    line-height: 1.2;
+    letter-spacing: .035em;
+    color: #ffdfa1;
+  }
+
   .album-stamp::before, .album-stamp::after {
-    top: 28%;
+    top: 22%;
     width: 26%;
     height: 1px;
     background: linear-gradient(90deg, transparent, #edcc81);
@@ -264,8 +273,18 @@
     border: 1px solid hsl(var(--border));
     background: hsl(var(--background));
   }
-  .home-photo-controls button:has(svg.lucide-pause),
-  .home-photo-controls button:has(svg.lucide-play) { border-color: transparent; }
+  .home-photo-controls .album-playback { position: relative; }
+  .album-countdown {
+    position: absolute;
+    inset: -1px;
+    width: calc(100% + 2px);
+    height: calc(100% + 2px);
+    transform: rotate(-90deg);
+    fill: none;
+    stroke: hsl(var(--primary-ink));
+    stroke-width: 1.8;
+    pointer-events: none;
+  }
   .home-photo:not([data-cover="open"]) .home-photo-controls {
     position: absolute;
     inset: 50% 6% auto;
@@ -291,7 +310,6 @@
   }
   @container (width < 32rem) {
     .album-folio { display: none; }
-    .home-photo-controls { gap: 0; }
     .home-photo-footer { gap: 0.3rem; }
     .home-photo-caption .home-photo-name { font-size: 1rem; }
     .home-photo:not([data-cover="open"]) .home-photo-controls { inset-inline: 2%; }
