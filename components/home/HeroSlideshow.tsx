@@ -4,7 +4,7 @@ import { Suspense, use, useCallback, useEffect, useId, useRef, useState, type CS
 import { usePrefersReducedMotion, useSitePreference } from '@/lib/site-preferences'
 import Image, { getImageProps } from 'next/image'
 import Link from 'next/link'
-import { ArrowUpRight, ChevronLeft, ChevronRight, MapPin, Pause, Play } from 'lucide-react'
+import { ArrowUpRight, Book, BookOpen, ChevronLeft, ChevronRight, MapPin, Pause, Play } from 'lucide-react'
 import { HERO_DEMO_PHOTOS, PHOTO_LICENSES, shuffleHeroSlides, type HeroFrame, type HeroSlide } from '@/lib/utils/hero-photo'
 import { canOptimizePlaceImage } from '@/lib/utils/media'
 
@@ -101,7 +101,6 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
   const [autoplay] = useSitePreference('photos')
   const instructionsId = useId()
   const sceneRef = useRef<HTMLDivElement>(null)
-  const coverRef = useRef<HTMLDivElement>(null)
   const swipe = useRef<{ id: number; x: number; y: number } | null>(null)
   const photoLoads = useRef(new Map<string, Promise<PreparedPhoto | undefined>>())
   const navigation = useRef(0)
@@ -112,7 +111,8 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
     flipId: 0,
   }))
   const [settledFlipId, setSettledFlipId] = useState(0)
-  const [coverOpen, setCoverOpen] = useState(false)
+  const [cover, setCover] = useState<'intro' | 'closed' | 'open'>('intro')
+  const coverOpen = cover === 'open'
   const [inView, setInView] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [hovered, setHovered] = useState(false)
@@ -130,14 +130,6 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
     const live = new Set([...HERO_DEMO_PHOTOS, ...catalog].map(({ src }) => src))
     for (const src of photoLoads.current.keys()) if (!live.has(src)) photoLoads.current.delete(src)
     setRotation((current) => mergeSlides(current, catalog))
-  }, [])
-
-  useEffect(() => {
-    const cover = coverRef.current?.getAnimations()[0]
-    if (!cover) return
-    let mounted = true
-    void cover.finished.then(() => { if (mounted) setCoverOpen(true) }, () => {})
-    return () => { mounted = false }
   }, [])
 
   const prepare = useCallback((frame: HeroFrame) => {
@@ -193,10 +185,26 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
   useEffect(() => {
     const scene = sceneRef.current
     if (!scene) return
-    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting))
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.intersectionRatio >= 0.5), { threshold: 0.5 })
     observer.observe(scene)
     return () => observer.disconnect()
   }, [])
+
+  // Start the intro only once the book is visible. A manually closed cover stays put.
+  useEffect(() => {
+    if (cover !== 'intro' || !inView || reducedMotion || autoplay === 'off') return
+    let timer: number | undefined
+    function schedule() {
+      window.clearTimeout(timer)
+      if (!document.hidden) timer = window.setTimeout(() => setCover('open'), SLIDE_DURATION)
+    }
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [autoplay, cover, inView, reducedMotion])
 
   useEffect(() => {
     if (!inView) return
@@ -290,7 +298,7 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
   }
 
   function browse(direction: -1 | 1, animate: boolean) {
-    setCoverOpen(true)
+    setCover('open')
     setPaused(true)
     void advance(direction, animate)
   }
@@ -299,18 +307,25 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
     <div
       ref={sceneRef}
       className="home-photo"
+      data-cover={cover}
       role="group"
       aria-label="Featured destination photos"
       aria-describedby={multiple ? instructionsId : undefined}
       tabIndex={multiple ? 0 : undefined}
       onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
       onPointerLeave={() => setHovered(false)}
-      onFocus={(event) => { setCoverOpen(true); if (event.target === event.currentTarget) setPaused(true) }}
+      onFocus={(event) => {
+        if (cover === 'intro') setCover('closed')
+        if (event.target === event.currentTarget) setPaused(true)
+      }}
       onKeyDown={(event) => {
         if (!multiple) return
         if (event.key === ' ' && event.target === event.currentTarget && !reducedMotion && autoplay === 'on') {
           event.preventDefault()
-          if (!event.repeat) setPaused((value) => !value)
+          if (!event.repeat) {
+            if (coverOpen) setPaused((value) => !value)
+            else setCover('open')
+          }
         } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()
           if (event.target !== event.currentTarget) event.currentTarget.focus({ preventScroll: true })
@@ -322,7 +337,7 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
       {multiple && (
         <p id={instructionsId} className="sr-only">
           Swipe or drag left or right to browse photos. With a keyboard, use the arrow keys to browse.
-          {!reducedMotion && autoplay === 'on' && (paused ? ' Press Space to resume autoplay.' : ' Press Space to pause autoplay.')}
+          {coverOpen && !reducedMotion && autoplay === 'on' && (paused ? ' Press Space to resume autoplay.' : ' Press Space to pause autoplay.')}
         </p>
       )}
       <div className="home-photo-plane">
@@ -399,20 +414,26 @@ export function HeroSlideshow({ slides }: { slides: Promise<HeroSlide[]> }) {
               <HeroPhotoLayer photo={active.photo} priority={activeSlide.src === LEAD_PHOTO.src} />
             </div>
           )}
-          {!coverOpen && <div ref={coverRef} className="home-hero-cover" onAnimationEnd={(event) => {
-            if (event.target === event.currentTarget) setCoverOpen(true)
-          }}>
+          <div className="home-hero-cover">
             <HeroPhotoLayer photo={LEAD_ACTIVE.photo} />
             <div className="home-hero-cover-content">
               <Image src="/icons/hidden-gems-pin.svg" alt="" width={49} height={58} loading="eager" className="home-hero-cover-mark" />
               <p className="home-hero-cover-title">HiddenGems <em>Nepal</em></p>
-              <p className="home-hero-cover-line">Discover the Nepal You’ve Been Missing.</p>
+              <p className="home-hero-cover-line">Discover the Nepal That Everyone Misses.</p>
             </div>
-          </div>}
+          </div>
         </div>
       </div>
 
-      <div className="home-photo-footer">
+      <button type="button" className="home-cover-toggle" onClick={() => {
+        navigation.current++
+        setCover(coverOpen ? 'closed' : 'open')
+      }}>
+        {coverOpen ? <Book aria-hidden="true" size={16} /> : <BookOpen aria-hidden="true" size={16} />}
+        {coverOpen ? 'View cover' : 'Open book'}
+      </button>
+
+      <div className="home-photo-footer" inert={!coverOpen}>
         <div
           className="home-photo-caption"
           aria-live={paused || captionFocused || reducedMotion || autoplay === 'off' ? 'polite' : 'off'}

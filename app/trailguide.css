@@ -482,7 +482,34 @@
   .home-hero-book-half[data-half="left"]::after { inset-inline-end: 0; border-inline-end: 0; }
   .home-hero-book-half[data-half="right"]::after { inset-inline-start: 0; border-inline-start: 0; }
 
-  .home-hero-cover { display: none; }
+  .home-cover-toggle {
+    position: absolute;
+    z-index: 4;
+    inset: clamp(1rem, 2vw, 1.65rem) clamp(1rem, 2vw, 1.65rem) auto auto;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2.75rem;
+    padding-inline: 0.85rem;
+    border: 1px solid #fff0cd59;
+    border-radius: var(--radius-md);
+    background: #211a14ed;
+    color: #fffaf5;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .home-cover-toggle:focus-visible {
+    outline: 2px solid #fffaf5;
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .home-cover-toggle:hover { background: #483626; }
+  }
+
+  .home-photo-footer[inert] { visibility: hidden; }
 
   .home-hero-book {
     position: absolute;
@@ -1220,7 +1247,24 @@
       gap: 1.15rem;
     }
 
-    .home-photo { grid-area: auto; }
+    .home-photo {
+      grid-area: auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .home-photo:not([data-cover="open"]) .home-cover-toggle {
+      position: relative;
+      grid-area: 2 / 1;
+      inset: auto;
+      align-self: center;
+      justify-content: center;
+      margin: 0.55rem 0.25rem 0;
+      background: hsl(var(--foreground));
+      color: hsl(var(--background));
+    }
+
+    .home-photo:not([data-cover="open"]) .home-cover-toggle:focus-visible { outline-color: hsl(var(--ring)); }
 
     .home-hero-title {
       max-width: 15ch;
@@ -1244,6 +1288,7 @@
 
     .home-photo-footer {
       position: relative;
+      grid-area: 2 / 1;
       inset: auto;
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
@@ -1343,6 +1388,9 @@
   .home-hero-search { animation: hero-brand-enter 480ms var(--ease-ui-out) 260ms both; }
   .home-hero-search:focus-within { animation: none; }
   .home-photo { animation: hero-album-enter 560ms var(--ease-ui-out) 60ms both; }
+}
+
+@layer components {
   .home-hero-cover {
     position: absolute;
     z-index: 3;
@@ -1360,8 +1408,9 @@
     backface-visibility: hidden;
     transform-origin: left center;
     pointer-events: none;
-    animation: hero-book-open 620ms var(--ease-ui-in-out) 1100ms both;
+    transform: perspective(1100px) rotateY(0deg);
   }
+  .home-photo[data-cover="open"] .home-hero-cover { transform: perspective(1100px) rotateY(-112deg); }
   .home-hero-cover > .home-hero-image { object-position: 50% 58%; }
   .home-hero-cover::after {
     position: absolute;
@@ -1399,14 +1448,12 @@
     border: 1px solid #e6b980a8;
     border-radius: 50%;
     background: #17241cbb;
-    animation: hero-brand-enter 420ms var(--ease-ui-out) 60ms both;
   }
   .home-hero-cover-title {
     font-family: Georgia, "Times New Roman", serif;
     font-size: clamp(1.8rem, 5.4vw, 5rem);
     line-height: 0.9;
     letter-spacing: -0.055em;
-    animation: hero-brand-enter 420ms var(--ease-ui-out) 120ms both;
   }
   .home-hero-cover-title em { display: block; margin-top: 0.13em; color: #f5c88b; font-weight: normal; }
   .home-hero-cover-line {
@@ -1417,13 +1464,16 @@
     font-size: clamp(0.76rem, 1.5vw, 1.14rem);
     line-height: 1.35;
     text-wrap: balance;
-    animation: hero-brand-enter 420ms var(--ease-ui-out) 180ms both;
   }
-  .home-photo:has(.home-hero-cover) .home-photo-footer {
-    animation: hero-caption-enter 200ms var(--ease-ui-out) 1440ms both;
-  }
-  @media (max-width: 47.99rem) {
-    body:has(.home-hero-cover) .site-cookie-banner { visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-hero-cover { transition: transform 620ms var(--ease-ui-in-out); }
+  .home-hero-cover-mark { animation: hero-brand-enter 420ms var(--ease-ui-out) 60ms both; }
+  .home-hero-cover-title { animation: hero-brand-enter 420ms var(--ease-ui-out) 120ms both; }
+  .home-hero-cover-line { animation: hero-brand-enter 420ms var(--ease-ui-out) 180ms both; }
+  .home-photo[data-cover="open"] .home-photo-footer {
+    animation: hero-caption-enter 200ms var(--ease-ui-out) 320ms both;
   }
   .home-hero-book-leaf[data-dir="forward"] { animation: hero-book-flip-forward var(--hero-page-turn-duration) var(--ease-ui-out) both; }
   .home-hero-book-leaf[data-dir="backward"] { animation: hero-book-flip-backward var(--hero-page-turn-duration) var(--ease-ui-out) both; }
@@ -1450,11 +1500,6 @@
 @keyframes hero-album-enter {
   from { opacity: 0; transform: translateY(3%) scale(0.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes hero-book-open {
-  from { transform: perspective(1100px) rotateY(0deg); }
-  to { transform: perspective(1100px) rotateY(-112deg); }
 }
 
 @keyframes hero-book-flip-forward {
