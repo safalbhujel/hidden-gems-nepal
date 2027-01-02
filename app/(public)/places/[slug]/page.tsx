@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: PlaceDetailsPageProps): Promi
     }
   }
 
-  // Enhance approved results only. Preserve the existing pending share preview.
+  // Both kinds of place inherit the site's tab title and keep their own share previews.
   if (place.status === 'APPROVED') return approvedMetadata(place)
 
   const coverImage = place.place_images[0]?.image_url
@@ -60,7 +60,6 @@ export async function generateMetadata({ params }: PlaceDetailsPageProps): Promi
   const description = summary.replace(/\s+/g, ' ').slice(0, 160).trim()
 
   return {
-    title: place.name,
     description,
     ...(place.status === 'PENDING' && { robots: { index: false } }),
     openGraph: {

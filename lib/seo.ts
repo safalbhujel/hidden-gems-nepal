@@ -49,7 +49,7 @@ function describe(place: Place) {
 
 export function approvedMetadata(place: Place): Metadata {
   const { title, description, image } = describe(place)
-  return { title, description, ...social(title + ' | ' + brand, description, placePath(place.slug), image) }
+  return { description, ...social(title + ' | ' + brand, description, placePath(place.slug), image) }
 }
 
 export function placeJsonLd(place: Place) {
