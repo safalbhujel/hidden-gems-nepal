@@ -3,7 +3,6 @@ import 'server-only';
 import { cache } from "react";
 import { createServerClient, isChunkLike } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import type { User } from "@supabase/supabase-js";
 import { createTimedSupabaseFetch } from "@/lib/supabase/fetch";
 import { getGoogleAvatar, resolveUserAvatar } from "@/lib/constants/avatars";
 import { getSupabasePublicConfig, supabaseCookieOptions } from "./public-config";
@@ -19,7 +18,7 @@ const fetchWithTimeout = createTimedSupabaseFetch({
   retryDelayMs: 150,
 });
 
-export function sessionCookies(store: Awaited<ReturnType<typeof cookies>>) {
+export function sessionCookies(store: { getAll(): { name: string; value: string }[] }) {
   const { url } = getSupabasePublicConfig();
   const key = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
   return store.getAll().filter(({ name, value }) => value && isChunkLike(name, key));
@@ -56,11 +55,26 @@ export async function createSupabaseServerClient() {
   );
 }
 
-export async function getActiveUser(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>) {
+type ServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+export function sessionCheckUnavailable(error: { status?: number } | null) {
+  return !!error && ![400, 401, 403].includes(error.status ?? 0);
+}
+
+async function checkActiveSession(supabase: ServerClient) {
   const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) return null;
-  const session = await supabase.rpc('ops_active_session');
-  return !session.error && session.data === true ? user : null;
+  if (error || !user) {
+    return { user: null, unavailable: sessionCheckUnavailable(error) };
+  }
+
+  // This stable, read-only RPC can use the same transient retry as other reads.
+  const session = await supabase.rpc('ops_active_session', {}, { get: true });
+  if (session.error) return { user: null, unavailable: ![401, 403].includes(session.status) };
+  return { user: session.data === true ? user : null, unavailable: false };
+}
+
+export async function getActiveUser(supabase: ServerClient) {
+  return (await checkActiveSession(supabase)).user;
 }
 
 /**
@@ -69,23 +83,20 @@ export async function getActiveUser(supabase: Awaited<ReturnType<typeof createSu
  * - Deduplicates across RootLayout + Page in the same render via React `cache()`.
  * - Never renders a signed-in identity if the live session cannot be confirmed.
  */
-export const getSafeServerUser = cache(async (): Promise<{
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
-  user: User | null;
-}> => {
+export const getSafeServerUser = cache(async () => {
   const cookieStore = await cookies();
   const hasAuthCookie = sessionCookies(cookieStore).length > 0;
 
   const supabase = await createSupabaseServerClient();
 
   if (!hasAuthCookie) {
-    return { supabase, user: null };
+    return { supabase, user: null, unavailable: false };
   }
 
   try {
-    return { supabase, user: await getActiveUser(supabase) };
+    return { supabase, ...await checkActiveSession(supabase) };
   } catch {
-    return { supabase, user: null };
+    return { supabase, user: null, unavailable: true };
   }
 });
 

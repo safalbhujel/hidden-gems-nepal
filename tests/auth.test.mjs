@@ -33,11 +33,11 @@ Object.assign(process.env, {
   NODE_ENV: 'production',
 })
 
-const { startGoogleSignIn } = await import('../app/(auth)/actions.ts')
+const { startGoogleSignIn, login, verifyEmailOtpAction } = await import('../app/(auth)/actions.ts')
 const { GET } = await import('../app/auth/callback/route.ts')
 const { proxy } = await import('../proxy.ts')
 const { default: config } = await import('../next.config.ts')
-const { sessionCookies, getServerUserProfile } = await import('../lib/supabase/server.ts')
+const { sessionCookies, getServerUserProfile, getSafeServerUser } = await import('../lib/supabase/server.ts')
 
 const identity = id => ({
   id, email: id + '@example.test', identities: [{ provider: 'google', user_id: id }],
@@ -45,32 +45,55 @@ const identity = id => ({
 })
 const callback = query => GET(new Request(siteOrigin + '/auth/callback?' + query))
 const sessions = () => sessionCookies(globalThis.testCookies)
-let failure, logouts, profiles
+function token(id, version = 1) {
+  const user = identity(id)
+  // A refresh can shrink the initial multi-cookie provider response.
+  if (version > 1) delete user.user_metadata.padding
+  return Response.json({
+    user, access_token: id + ':' + version, refresh_token: id + '-refresh-' + version,
+    expires_in: 3600, token_type: 'bearer',
+  })
+}
+let failure, logouts, profiles, refreshes
 beforeEach(t => {
   globalThis.testCookies = cookies()
   failure = null
   logouts = []
   profiles = []
+  refreshes = []
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const request = new URL(url)
     assert.equal(request.hostname, 'fixture.example.test')
     assert.equal(init.cache, 'no-store')
-    const id = new Headers(init.headers).get('authorization')?.split(' ').pop()
+    const id = new Headers(init.headers).get('authorization')?.split(' ').pop().split(':')[0]
     switch (request.pathname) {
       case '/auth/v1/token': {
+        const grant = request.searchParams.get('grant_type')
+        if (grant === 'password') return token(JSON.parse(init.body).email.split('@')[0])
+        if (grant === 'refresh_token') {
+          const { refresh_token } = JSON.parse(init.body)
+          refreshes.push(refresh_token)
+          if (failure === 'expired') return Response.json({ error_code: 'refresh_token_not_found' }, { status: 400 })
+          const [account, version] = refresh_token.split('-refresh-')
+          return token(account, Number(version) + 1)
+        }
         const { auth_code, code_verifier } = JSON.parse(init.body)
         assert.ok(code_verifier)
         if (failure === 'exchange') return Response.json({ error: 'invalid_grant' }, { status: 400 })
-        return Response.json({
-          user: identity(auth_code), access_token: auth_code, refresh_token: 'fixture', expires_in: 3600, token_type: 'bearer',
-        })
+        return token(auth_code)
       }
+      case '/auth/v1/verify':
+        return token(JSON.parse(init.body).email.split('@')[0])
       case '/auth/v1/user':
+        if (failure === 'offline') return Response.json({ error: 'unavailable' }, { status: 500 })
         return Response.json(identity(failure === 'mismatch' ? 'other' : id))
       case '/auth/v1/logout':
         logouts.push([id, request.searchParams.get('scope')])
         return new Response(null, { status: 204 })
+      case '/rest/v1/rpc/ops_take_attempt':
+        return Response.json(true)
       case '/rest/v1/rpc/ops_active_session':
+        if (failure === 'database') return Response.json({ message: 'unavailable' }, { status: 429 })
         return Response.json(failure !== 'revoked')
       case '/rest/v1/profiles': {
         const username = request.searchParams.get('id').slice(3)
@@ -81,6 +104,101 @@ beforeEach(t => {
         assert.fail('Unexpected call to ' + request.pathname)
     }
   })
+})
+
+function visitProfile() {
+  const request = new NextRequest(siteOrigin + '/profile', { headers: { host: new URL(siteOrigin).host } })
+  for (const { name, value } of sessions()) request.cookies.set(name, value)
+  return proxy(request)
+}
+
+for (const method of ['Google', 'password', 'email code']) {
+  test(method + ' sessions survive a browser restart and rotate on subsequent visits', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+    if (method === 'Google') {
+      await startGoogleSignIn('/profile')
+      await callback('code=asha')
+    } else {
+      const form = new FormData()
+      form.set('email', 'asha@example.test')
+      form.set('password', 'test-only')
+      form.set('token', '123456')
+      const result = await (method === 'password' ? login(form) : verifyEmailOtpAction(form))
+      assert.equal(result.destination, '/')
+    }
+    const saved = sessions()
+    assert.ok(saved.length > 1)
+    globalThis.testCookies = cookies()
+    for (const cookie of saved) {
+      assert.ok(cookie.maxAge > 86400 && cookie.secure && cookie.sameSite === 'lax')
+      assert.equal(cookie.path, '/')
+      assert.equal(cookie.domain, undefined)
+      globalThis.testCookies.set(cookie)
+    }
+    assert.equal((await visitProfile()).status, 200)
+    assert.deepEqual(refreshes, [])
+
+    for (let version = 1; version <= 2; version++) {
+      t.mock.timers.tick(2 * 3600 * 1000)
+      const response = await visitProfile()
+      assert.equal(response.status, 200)
+      assert.match(response.headers.get('cache-control'), /no-store/)
+      const forwarded = new NextRequest(siteOrigin, { headers: { cookie: response.headers.get('x-middleware-request-cookie') } })
+      for (const cookie of response.cookies.getAll()) {
+        assert.ok(cookie.secure)
+        if (cookie.maxAge === 0) {
+          assert.equal(forwarded.cookies.has(cookie.name), false)
+          globalThis.testCookies.delete(cookie.name)
+        } else {
+          assert.ok(cookie.maxAge > 86400)
+          globalThis.testCookies.set(cookie)
+        }
+      }
+      assert.equal(sessions().length, 1)
+      for (const { name, value } of sessions()) assert.equal(forwarded.cookies.get(name)?.value, value)
+      assert.equal((await getServerUserProfile()).id, 'asha')
+      assert.equal(refreshes.length, version)
+      assert.equal(refreshes.at(-1), 'asha-refresh-' + version)
+    }
+    assert.deepEqual(logouts, [])
+  })
+}
+
+test('an unavailable session check withholds account data and recovers without another login', async () => {
+  await startGoogleSignIn('/profile')
+  await callback('code=asha')
+  const saved = sessions()
+  for (const reason of ['offline', 'database']) {
+    failure = reason
+    const response = await visitProfile()
+    assert.equal(response.headers.get('location'), null)
+    assert.deepEqual(response.cookies.getAll(), [])
+    const { user, unavailable } = await getSafeServerUser()
+    assert.equal(user, null)
+    assert.equal(unavailable, true)
+    assert.deepEqual(sessions(), saved)
+  }
+  failure = null
+  assert.equal((await getServerUserProfile()).id, 'asha')
+  failure = 'revoked'
+  const { user, unavailable } = await getSafeServerUser()
+  assert.equal(user, null)
+  assert.equal(unavailable, false)
+})
+
+test('a rejected refresh expires every cookie chunk and returns to login', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  await startGoogleSignIn('/profile')
+  await callback('code=asha')
+  t.mock.timers.tick(2 * 3600 * 1000)
+  failure = 'expired'
+  // Supabase warns on the expected rejection during session initialization.
+  const warn = t.mock.method(console, 'warn', () => {})
+  const response = await visitProfile()
+  for (const call of warn.mock.calls) assert.equal(call.arguments[0].code, 'refresh_token_not_found')
+  assert.equal(new URL(response.headers.get('location')).pathname, '/login')
+  assert.ok(sessions().length > 1)
+  for (const { name } of sessions()) assert.equal(response.cookies.get(name)?.maxAge, 0)
 })
 
 test('Google always asks for an account and uses the exact HTTPS callback', async () => {

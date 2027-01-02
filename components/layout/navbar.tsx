@@ -38,9 +38,10 @@ export interface NavbarUserProfile {
 
 interface NavbarProps {
   initialUserProfile?: NavbarUserProfile | null;
+  sessionUnavailable: boolean;
 }
 
-export function Navbar({ initialUserProfile = null }: NavbarProps) {
+export function Navbar({ initialUserProfile = null, sessionUnavailable }: NavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const report = useActionFeedback();
@@ -69,11 +70,13 @@ export function Navbar({ initialUserProfile = null }: NavbarProps) {
     }
 
     document.addEventListener('visibilitychange', checkTab);
+    window.addEventListener('online', refresh);
     window.addEventListener('pageshow', onPageShow);
     window.addEventListener('hgn:profile-updated', refresh);
     return () => {
       subscription.unsubscribe();
       document.removeEventListener('visibilitychange', checkTab);
+      window.removeEventListener('online', refresh);
       window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('hgn:profile-updated', refresh);
     };
@@ -92,7 +95,7 @@ export function Navbar({ initialUserProfile = null }: NavbarProps) {
     return null;
   }
 
-  const frameProps = { pathname, userProfile, onLogout: handleLogout };
+  const frameProps = { pathname, userProfile, sessionUnavailable, onLogout: handleLogout };
   return (
     <Suspense fallback={<NavbarFrame {...frameProps} />}>
       <NavbarWithSearch {...frameProps} />
@@ -103,6 +106,7 @@ export function Navbar({ initialUserProfile = null }: NavbarProps) {
 type NavbarFrameProps = {
   pathname: string;
   userProfile: NavbarUserProfile | null;
+  sessionUnavailable: boolean;
   onLogout: () => Promise<void>;
   view?: string | null;
   sort?: string | null;
@@ -129,7 +133,7 @@ function DestinationLinks({ items, current, onNavigate }: {
   ));
 }
 
-function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab }: NavbarFrameProps) {
+function NavbarFrame({ pathname, userProfile, sessionUnavailable, onLogout, view, sort, status, tab }: NavbarFrameProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -145,8 +149,8 @@ function NavbarFrame({ pathname, userProfile, onLogout, view, sort, status, tab 
       : sort === 'highest_rated' || sort === 'most_hidden' ? `/explore?sort=${sort}&status=verified`
         : status === 'verified' ? '/explore?status=verified' : '/explore'
     : undefined;
-  const accountLinks = userProfile
-    ? [{ href: '/profile', label: 'Your profile', icon: UserRound }]
+  const accountLinks = userProfile || sessionUnavailable
+    ? [{ href: '/profile', label: sessionUnavailable ? 'Check sign-in' : 'Your profile', icon: UserRound }]
     : [
       { href: '/login', label: 'Log in', icon: UserRound },
       { href: '/signup', label: 'Sign up', icon: Plus },

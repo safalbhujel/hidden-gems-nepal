@@ -5,8 +5,12 @@ export function createSupabaseBrowserClient() {
   const { url, key } = getSupabasePublicConfig();
   return createBrowserClient(url, key, {
     cookieOptions: supabaseCookieOptions,
-    // Only the server callback may exchange a Google authorization code.
-    auth: { detectSessionInUrl: false },
+    auth: {
+      persistSession: true,
+      autoRefreshToken: typeof window !== 'undefined',
+      // Only the server callback may exchange a Google authorization code.
+      detectSessionInUrl: false,
+    },
   });
 }
 

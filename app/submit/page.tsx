@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getSafeServerUser } from '@/lib/supabase/server';
+import { SessionUnavailable } from '@/components/auth/SessionUnavailable';
 import { getCategories, getDistricts } from '@/lib/queries/places';
 import { SubmitGemForm } from '@/components/places/SubmitGemForm';
 import { getMapboxPublicToken } from '@/lib/maps/server';
@@ -10,8 +11,9 @@ export const metadata = {
 };
 
 export default async function SubmitGemPage() {
-  const { user } = await getSafeServerUser();
+  const { user, unavailable } = await getSafeServerUser();
 
+  if (unavailable) return <SessionUnavailable />;
   if (!user) {
     redirect('/login?redirectedFrom=/submit');
   }

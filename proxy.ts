@@ -5,6 +5,7 @@ import { contentSecurityPolicy } from '@/lib/security/csp'
 import { canonicalTarget } from '@/lib/site-origin'
 import { createTimedSupabaseFetch } from '@/lib/supabase/fetch'
 import { getSupabasePublicConfig, supabaseCookieOptions } from '@/lib/supabase/public-config'
+import { sessionCheckUnavailable, sessionCookies } from '@/lib/supabase/server'
 
 const authFetch = createTimedSupabaseFetch({ authTimeoutMs: 3500, retryTransientReads: true })
 const privateHeaders = { 'Cache-Control': 'private, no-store' }
@@ -57,7 +58,7 @@ export async function proxy(request: NextRequest) {
   if (pathname === '/auth/callback' ||
     (request.method === 'POST' && ['/login', '/signup', '/forgot-password'].includes(pathname))) return nextResponse()
 
-  if (!request.cookies.getAll().some(({ name }) => name.startsWith('sb-'))) {
+  if (!sessionCookies(request.cookies).length) {
     if (adminRoute) return adminNotFound()
     return protectedRoute ? loginRedirect() : nextResponse()
   }
@@ -70,9 +71,13 @@ export async function proxy(request: NextRequest) {
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(cookiesToSet, headers) {
-        for (const { name, value } of cookiesToSet) request.cookies.set(name, value)
+        for (const { name, value } of cookiesToSet) {
+          if (value) request.cookies.set(name, value)
+          else request.cookies.delete(name)
+        }
         requestHeaders.set('cookie', request.cookies.toString())
-        response = nextResponse()
+        // The SDK can write more than once while rotating a chunked session.
+        response = copyCookies(nextResponse(), response)
         for (const [name, value] of Object.entries(headers)) response.headers.set(name, value)
         for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options)
       },
@@ -96,8 +101,13 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  const user = await supabase.auth.getUser().then(({ data }) => data.user, () => null)
-  return protectedRoute && !user ? copyCookies(loginRedirect(), response) : response
+  // A timeout is inconclusive. Private pages verify the user and live session
+  // again before loading data and offer a retry if Supabase is still offline.
+  const rejected = await supabase.auth.getUser().then(
+    ({ data, error }) => !data.user && !sessionCheckUnavailable(error),
+    () => false,
+  )
+  return protectedRoute && rejected ? copyCookies(loginRedirect(), response) : response
 }
 
 export const config = {

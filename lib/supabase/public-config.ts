@@ -1,4 +1,10 @@
-export const supabaseCookieOptions = { sameSite: 'lax', secure: process.env.NODE_ENV === 'production' } as const
+// Keep the same host-only cookie across deployments. Supabase SSR supplies the
+// persistent lifetime on sign-in/refresh and expires every chunk on sign-out.
+export const supabaseCookieOptions = {
+  path: '/',
+  sameSite: 'lax',
+  secure: process.env.NODE_ENV === 'production',
+} as const
 
 export function getSupabasePublicConfig() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL

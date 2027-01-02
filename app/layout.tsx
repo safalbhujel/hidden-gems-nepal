@@ -9,7 +9,7 @@ import { Footer } from "@/components/layout/footer";
 import { ActionFeedbackProvider } from "@/components/layout/action-feedback";
 import { CookiePreferences } from "@/components/layout/cookie-preferences";
 import { SiteUtilities } from "@/components/layout/site-utilities";
-import { getServerUserProfile } from "@/lib/supabase/server";
+import { getSafeServerUser, getServerUserProfile } from "@/lib/supabase/server";
 import { headers } from "next/headers";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
@@ -27,7 +27,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const initialUserProfile = await getServerUserProfile().catch(() => null);
+  const [initialUserProfile, sessionUnavailable] = await Promise.all([
+    getServerUserProfile().catch(() => null),
+    getSafeServerUser().then(({ unavailable }) => unavailable, () => true),
+  ]);
   const nonce = (await headers()).get('x-nonce') ?? undefined;
   const copyrightYear = new Intl.DateTimeFormat("en", {
     year: "numeric",
@@ -51,7 +54,7 @@ export default async function RootLayout({
           <ActionFeedbackProvider key={initialUserProfile?.id ?? 'guest'}>
             <div className="flex min-h-dvh flex-col bg-background">
               <a className="site-skip-link" href="#main-content">Skip to content</a>
-              <Navbar initialUserProfile={initialUserProfile} />
+              <Navbar initialUserProfile={initialUserProfile} sessionUnavailable={sessionUnavailable} />
               <main id="main-content" tabIndex={-1} className="min-w-0 flex-1">{children}</main>
               <Footer copyrightYear={copyrightYear} />
               <SiteUtilities />
